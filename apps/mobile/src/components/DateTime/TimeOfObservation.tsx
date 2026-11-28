@@ -47,6 +47,7 @@ export function TimeOfObservation({ observationTime, onChange, label = "Time", e
                     display="spinner"
                     onChange={handleChange}
                     themeVariant="dark"
+                    style={styles.picker}
                 />
             }
 
@@ -55,6 +56,10 @@ export function TimeOfObservation({ observationTime, onChange, label = "Time", e
 }
 
 const styles = StyleSheet.create({
+    // The iOS spinner has a fixed intrinsic width, so centre it on wide screens (iPad).
+    picker: {
+        alignSelf: "center",
+    },
 
     displayRow: {
         flexDirection: "row",

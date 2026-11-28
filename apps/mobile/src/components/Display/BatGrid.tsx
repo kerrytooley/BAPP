@@ -1,4 +1,5 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { gridColumns } from "@utils/layout";
 import { BatItem, Bat } from "./BatItem";
 import { Button } from "../Common/Button";
 
@@ -8,7 +9,13 @@ export interface BatGridProps {
     isLoading: boolean;
 }
 const groups = ["Pipistrelle", "Myotis", "Long-eared", "Nyctalus", "Horseshoe", "Other"]
+
 export const BatGrid = ({ bats, onPress, isLoading }: BatGridProps) => {
+    const columns = gridColumns(useWindowDimensions().width);
+    // Gap between cells as a % of row width: 4% keeps the phone's 2 × 48% layout.
+    const gapPercent = columns === 2 ? 4 : 2;
+    const cellWidth = `${(100 - gapPercent * (columns - 1)) / columns}%` as const;
+
     return (
         <View>
             {
@@ -19,8 +26,11 @@ export const BatGrid = ({ bats, onPress, isLoading }: BatGridProps) => {
                         <View key={group} style={styles.grid}>
                             {bats
                                 .filter((bat) => bat.group === group)
-                                .map((bat) => (
-                                    <View key={bat.id} style={styles.cell}>
+                                .map((bat, index) => (
+                                    <View
+                                        key={bat.id}
+                                        style={{ width: cellWidth, marginLeft: index % columns === 0 ? 0 : `${gapPercent}%` }}
+                                    >
                                         <BatItem
                                             bat={bat}
                                             onPress={() => onPress(bat.species)}
@@ -43,9 +53,5 @@ const styles = StyleSheet.create({
         rowGap: 16,
         flexDirection: "row",
         flexWrap: "wrap",
-        justifyContent: "space-between",
     },
-    cell: {
-        width: "48%",
-    }
 })

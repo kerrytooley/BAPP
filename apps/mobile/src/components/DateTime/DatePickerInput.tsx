@@ -65,6 +65,7 @@ export const DatePickerInput = ({
                     minimumDate={minimumDate}
                     onChange={handleChange}
                     themeVariant="dark"
+                    style={styles.picker}
                 />
             )}
         </View>
@@ -72,6 +73,10 @@ export const DatePickerInput = ({
 };
 
 const styles = StyleSheet.create({
+    // The iOS spinner has a fixed intrinsic width, so centre it on wide screens (iPad).
+    picker: {
+        alignSelf: "center",
+    },
     field: {
         width: '100%',
         alignItems: 'flex-start',

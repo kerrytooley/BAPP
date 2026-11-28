@@ -106,6 +106,30 @@ describe('FlightPathCanvas', () => {
         expect(onCommitPath).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a landscape image upright when the canvas is landscape (iPad)', () => {
+        mockGetSize((_uri, success) => success(200, 100));
+        const { onCommitPath } = renderCanvas([]);
+        // Upright fits 400x200; rotated would only fit 100x200.
+        fireLayout(400, 200);
+
+        drawPath([{ x: 0, y: 0 }, { x: 400, y: 200 }]);
+
+        const [[committed]] = onCommitPath.mock.calls;
+        expect(committed[0].points).toEqual([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+    });
+
+    it('rotates a landscape image when the canvas is portrait (phone)', () => {
+        mockGetSize((_uri, success) => success(200, 100));
+        const { onCommitPath } = renderCanvas([]);
+        // Rotated fits 100x200; upright would only fit 100x50.
+        fireLayout(100, 300);
+
+        drawPath([{ x: 0, y: 0 }, { x: 100, y: 200 }]);
+
+        const [[committed]] = onCommitPath.mock.calls;
+        expect(committed[0].points).toEqual([{ x: 0, y: 1 }, { x: 1, y: 0 }]);
+    });
+
     it('does not commit when the gesture has a single point', () => {
         mockGetSize((_uri, success) => success(50, 100));
         const { onCommitPath } = renderCanvas([]);
