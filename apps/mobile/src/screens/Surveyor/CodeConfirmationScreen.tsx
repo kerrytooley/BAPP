@@ -31,12 +31,14 @@ export function CodeConfirmationScreen(
         ? (navigation.navigate as unknown as (name: string) => void)("Welcome")
         : navigation.goBack();
 
-    const surveyTitle = survey?.name && survey?.postcode
-        ? `${survey.name} - ${survey.postcode}`
-        : "Survey name not found";
+    // No context yet means the survey is still loading, not that its details are missing.
+    const surveyTitle = !survey
+        ? "Loading survey…"
+        : survey.name && survey.postcode
+            ? `${survey.name} - ${survey.postcode}`
+            : "Survey name not found";
 
-
-    const surveyDate = survey?.date ? formatDate(survey.date) : "Survey date not found";
+    const surveyDate = !survey ? "" : survey.date ? formatDate(survey.date) : "Survey date not found";
 
     return (
         <View style={styles.screen}>

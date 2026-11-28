@@ -89,8 +89,9 @@ function reportServerReadFailure(error: unknown, label: string): void {
 
 /**
  * Cache-first single-doc read: return the locally-cached doc (instant,
- * offline-safe, reflects pending writes); on a cache miss fall back to the
- * server (resolves online, rejects fast offline).
+ * offline-safe, reflects pending writes); on a cache miss — or a cached
+ * "doesn't exist" — fall back to the server (resolves online; offline it returns
+ * the cached "doesn't exist" if there is one, otherwise rejects fast).
  *
  * Default-source reads (`getDoc`) try the network first while offline, which is
  * slow and can fail — this flips that ordering so a read-your-own-write is
@@ -99,17 +100,18 @@ function reportServerReadFailure(error: unknown, label: string): void {
 export async function getDocCacheFirst(
   ref: FirebaseFirestoreTypes.DocumentReference,
 ): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
+  const cached = await getDocFromCache(ref).catch(() => null);
+  // A cached "doesn't exist" can be stale (e.g. a listener saw the doc before the
+  // creator's write synced), so only trust the cache when it has the doc.
+  if (cached?.exists()) return cached;
   try {
-    return await getDocFromCache(ref);
-  } catch {
-    try {
-      const snap = await getDocFromServer(ref);
-      repoLog(`server read ${ref.path}: ${snap.exists() ? 'found' : 'not found'}`);
-      return snap;
-    } catch (error) {
-      reportServerReadFailure(error, ref.path);
-      throw error;
-    }
+    const snap = await getDocFromServer(ref);
+    repoLog(`server read ${ref.path}: ${snap.exists() ? 'found' : 'not found'}`);
+    return snap;
+  } catch (error) {
+    if (cached) return cached;
+    reportServerReadFailure(error, ref.path);
+    throw error;
   }
 }
 

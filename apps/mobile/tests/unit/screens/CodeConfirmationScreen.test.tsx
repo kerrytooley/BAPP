@@ -17,6 +17,7 @@ import {
     setRouteParams,
 } from '../../helpers/reactNavigationMock';
 import { formatDate } from '@utils/dateTimeUtils';
+import type { SurveyContext } from '@bapp/domain';
 
 beforeEach(() => {
     resetNavigationMock();
@@ -38,6 +39,16 @@ describe('CodeConfirmationScreen', () => {
             expect(screen.getByText('Dusk count - SW1A 1AA')).toBeOnTheScreen(),
         );
         expect(screen.getByText(formatDate(date))).toBeOnTheScreen();
+    });
+
+    it('shows a loading state, not "not found", before the survey has loaded', () => {
+        const service = createMockService({
+            subscribeSurveyContext: jest.fn((_id: string, _cb: (ctx: SurveyContext) => void) => jest.fn()),
+        });
+        renderWithActiveSurvey(<CodeConfirmationScreen />, service);
+        expect(screen.getByText('Loading survey…')).toBeOnTheScreen();
+        expect(screen.queryByText('Survey name not found')).toBeNull();
+        expect(screen.queryByText('Survey date not found')).toBeNull();
     });
 
     it('shows fallbacks when the survey details are missing', async () => {
