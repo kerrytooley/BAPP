@@ -30,6 +30,7 @@ import {
   getDocCacheFirst,
   getDocsCacheFirst,
 } from '../config/firestore-mapping';
+import { repoLog } from '../config/logger';
 import { fromLocationDoc } from '../locations/firebase-location-repository';
 import { fromSurveyorDoc } from '../surveyors/firebase-surveyor-repository';
 import { fromObservationDoc } from '../observations/firebase-observation-repository';
@@ -138,11 +139,15 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     const db = getDb();
     const [surveySnap, locationsSnap, surveyorsSnap, observationsSnap] = await Promise.all([
       getDocCacheFirst(doc(db, COLLECTION, surveyId)),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations')),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors')),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations')),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations'), `surveys/${surveyId}/locations`),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors'), `surveys/${surveyId}/surveyors`),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations'), `surveys/${surveyId}/observations`),
     ]);
     if (!surveySnap.exists()) throw new Error(`Survey ${surveyId} not found`);
+    repoLog(
+      `survey context ${surveyId}: ${locationsSnap.size} location(s), ` +
+        `${surveyorsSnap.size} surveyor(s), ${observationsSnap.size} observation(s)`,
+    );
     return {
       survey: fromSurveyDoc(surveySnap),
       locations: locationsSnap.docs.map(fromLocationDoc),
@@ -204,7 +209,17 @@ export class FirebaseSurveyRepository implements SurveyRepository {
   }
 
   private async findByField(field: 'adminCode' | 'surveyorCode', value: string): Promise<Survey | null> {
-    const snap = await getDocsCacheFirst(query(collection(getDb(), COLLECTION), where(field, '==', value)));
+    repoLog(`survey lookup by ${field} "${value}"`);
+    const snap = await getDocsCacheFirst(
+      query(collection(getDb(), COLLECTION), where(field, '==', value)),
+      `surveys where ${field} == "${value}"`,
+    );
+    const source = snap.metadata?.fromCache ? 'cache' : 'server';
+    repoLog(
+      snap.empty
+        ? `survey lookup by ${field} "${value}": not found (${source})`
+        : `survey lookup by ${field} "${value}": found ${snap.docs[0].id} (${source})`,
+    );
     return snap.empty ? null : fromSurveyDoc(snap.docs[0]);
   }
 }

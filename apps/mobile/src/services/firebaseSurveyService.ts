@@ -1,4 +1,5 @@
 import { FieldValidator, SurveyService } from '@bapp/domain';
+import { identifyUser, logEvent, reportError } from '@services/crashReporting';
 
 /**
  * Firebase (react-native-firebase) backend wiring. Kept in its own module so the
@@ -22,6 +23,8 @@ function emulatorOptions(defaultHost: string): { host: string } | undefined {
 export async function createFirebaseSurveyService(): Promise<SurveyService> {
     const {
         initFirebase,
+        setRepositoryLogger,
+        getFirebaseAuth,
         DEFAULT_EMULATOR_CONFIG,
         FirebaseSurveyRepository,
         FirebaseLocationRepository,
@@ -29,11 +32,18 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         FirebaseObservationRepository,
         FirebaseMediaRepository,
     } = await import('@bapp/repository/firebase');
+    const { onAuthStateChanged } = await import('@react-native-firebase/auth');
+
+    setRepositoryLogger({
+        log: (message) => logEvent(`[firebase] ${message}`),
+        error: (error, context) => reportError(error, `[firebase] ${context}`),
+    });
 
     const host = emulatorOptions(DEFAULT_EMULATOR_CONFIG.host);
     await initFirebase({
         emulator: host ? { ...DEFAULT_EMULATOR_CONFIG, host: host.host } : undefined,
     });
+    onAuthStateChanged(getFirebaseAuth(), (user) => identifyUser(user?.uid ?? null));
 
     const surveyRepo = new FirebaseSurveyRepository();
     const locationRepo = new FirebaseLocationRepository();
@@ -54,7 +64,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     // exited (killed mid-upload, or offline). Fire-and-forget so startup isn't
     // blocked; still-offline devices simply re-queue again next launch.
     void mediaRepo.resumePendingUploads().catch((error) => {
-        console.error('[firebase] failed to resume pending media uploads:', error);
+        reportError(error, '[firebase] failed to resume pending media uploads');
     });
 
     return new SurveyService(

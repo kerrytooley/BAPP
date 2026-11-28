@@ -18,6 +18,7 @@ import {
   getDocsFromServer,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
+import { describeError, repoError, repoLog } from './logger';
 
 /** Convert a Firestore Timestamp (or Date/null) read back from a document to a Date | null. */
 export function toDateOrNull(value: unknown): Date | null {
@@ -69,9 +70,21 @@ export function nowTimestamp(): Date {
  * never make the domain operation wait on it.
  */
 export function queueWrite(write: Promise<unknown>, context: string): void {
+  repoLog(`write queued: ${context}`);
   void write.catch((error) => {
-    console.error(`[firebase] queued write failed to sync (${context}):`, error);
+    repoError(error, `queued write failed to sync (${context}): ${describeError(error)}`);
   });
+}
+
+/** Server read failed. Offline (`unavailable`) is routine for this app, so it's
+ *  only a breadcrumb; anything else (e.g. `permission-denied`) is reported. */
+function reportServerReadFailure(error: unknown, label: string): void {
+  const reason = describeError(error);
+  if (reason === 'unavailable') {
+    repoLog(`server read offline: ${label}`);
+  } else {
+    repoError(error, `server read failed (${label}): ${reason}`);
+  }
 }
 
 /**
@@ -89,7 +102,14 @@ export async function getDocCacheFirst(
   try {
     return await getDocFromCache(ref);
   } catch {
-    return getDocFromServer(ref);
+    try {
+      const snap = await getDocFromServer(ref);
+      repoLog(`server read ${ref.path}: ${snap.exists() ? 'found' : 'not found'}`);
+      return snap;
+    } catch (error) {
+      reportServerReadFailure(error, ref.path);
+      throw error;
+    }
   }
 }
 
@@ -100,12 +120,18 @@ export async function getDocCacheFirst(
  */
 export async function getDocsCacheFirst(
   query: FirebaseFirestoreTypes.Query,
+  label = 'query',
 ): Promise<FirebaseFirestoreTypes.QuerySnapshot> {
   const cached = await getDocsFromCache(query).catch(() => null);
   if (cached && !cached.empty) return cached;
   try {
-    return await getDocsFromServer(query);
-  } catch {
+    const snap = await getDocsFromServer(query);
+    repoLog(`server query ${label}: ${snap.size} doc(s)`);
+    return snap;
+  } catch (error) {
+    // Falling back to the (empty) cache makes a failed lookup look like "no
+    // match", so record why the server read failed.
+    reportServerReadFailure(error, label);
     return cached ?? (await getDocsFromCache(query));
   }
 }

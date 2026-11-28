@@ -12,6 +12,7 @@ import { useSurveyService } from "@services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
 import { isBlank, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
+import { logEvent, reportError } from "@services/crashReporting";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
@@ -50,11 +51,12 @@ export function AdminCodeScreen(): React.JSX.Element {
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
                             try {
+                                logEvent(`Resuming survey with admin code "${code}"`);
                                 const { survey } = await service.resumeSurvey(code);
                                 void recordRecentSurvey(survey, "admin");
                                 navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
                             } catch (e) {
-                                console.error("Error resuming survey:", e);
+                                reportError(e, `Error resuming survey for admin code "${code}"`);
                                 setNotFound(true);
                             }
                         }}

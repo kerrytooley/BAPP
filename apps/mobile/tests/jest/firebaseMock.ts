@@ -1,4 +1,4 @@
-// Stub for @react-native-firebase/{app,firestore,auth,storage}. The native SDK
+// Stub for @react-native-firebase/{app,firestore,auth,storage,crashlytics}. The native SDK
 // can't load under Jest; the suites never exercise the Firebase repos (they use
 // in-memory repos or mocked services), so this just satisfies the imports if any
 // module under '@bapp/repository/firebase' is ever pulled into a test's graph.
@@ -47,3 +47,10 @@ export const deleteObject = jest.fn();
 export const getAuth = jest.fn(() => ({ currentUser: null }));
 export const signInAnonymously = jest.fn(() => Promise.resolve());
 export const connectAuthEmulator = jest.fn();
+export const onAuthStateChanged = jest.fn(() => () => undefined);
+
+// Crashlytics (modular)
+export const getCrashlytics = jest.fn(() => ({}));
+export const log = jest.fn();
+export const recordError = jest.fn();
+export const setUserId = jest.fn(() => Promise.resolve(null));
