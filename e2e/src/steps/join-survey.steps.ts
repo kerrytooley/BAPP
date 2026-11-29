@@ -56,6 +56,8 @@ Then(
 );
 
 When('the surveyor confirms the survey they are joining', async () => {
+    // Wait for the screen first, or `~Continue` can match the code screen's button.
+    await expect(codeConfirmationScreen.heading()).toBeDisplayed();
     await tap(codeConfirmationScreen.continue());
 });
 

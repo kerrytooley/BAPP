@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "build:e2e:ios": "rm -rf \"${TMPDIR:-/tmp}/metro-cache\" && EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=127.0.0.1 EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080 EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT=19099 EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT=19199 expo run:ios --configuration Release --no-bundler",
-    "build:e2e:android": "rm -rf \"${TMPDIR:-/tmp}/metro-cache\" && EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2 EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080 EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT=19099 EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT=19199 expo run:android --variant release --no-bundler",
+    "build:e2e:android": "rm -rf \"${TMPDIR:-/tmp}/metro-cache\" && export EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2 EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080 EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT=19099 EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT=19199 && expo prebuild --platform android --no-install && rm -rf android/app/build/generated/assets/createBundleReleaseJsAndAssets android/app/build/generated/res/createBundleReleaseJsAndAssets && expo run:android --variant release --no-bundler",
     "web": "expo start --web",
     "storybook": "sb-rn-get-stories && EXPO_PUBLIC_STORYBOOK=true expo start --clear",
     "storybook-generate": "sb-rn-get-stories",

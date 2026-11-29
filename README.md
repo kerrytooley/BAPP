@@ -198,7 +198,14 @@ Re-run `npx expo prebuild` and rebuild the dev client (`pnpm ios` / `pnpm androi
 - a file in `patches/` changes.
 
 JS-only changes just need Metro. Never hand-edit `ios/` or `android/`; change
-`app.json` or a config plugin instead.
+`app.json` or a config plugin instead. A stale `android/` fails at runtime rather
+than at build time: one generated before Crashlytics was added builds fine but
+crashes on launch with "The Crashlytics build ID is missing".
+
+`build:e2e:android` re-runs prebuild in e2e mode, which lets `android/` send
+plain HTTP to the emulator hosts (see [e2e/README.md](e2e/README.md#building-the-app-binary)).
+Run `npx expo prebuild --platform android` again before a normal Android build
+to remove that.
 
 ### 4. Choose a backend
 
@@ -348,11 +355,16 @@ it started afterwards. You need the Firebase CLI, a JDK and Toxiproxy installed
 [`e2e/README.md`](e2e/README.md)):
 
 ```bash
-pnpm --filter @bapp/e2e exec appium driver install xcuitest   # one-time
+# Appium drivers are registered by `pnpm install`; don't run `appium driver install`.
 pnpm --filter @bapp/mobile build:e2e:ios   # Release build wired to the emulators
 IOS_APP_PATH=$(ls -d ~/Library/Developer/Xcode/DerivedData/BAPP-*/Build/Products/Release-iphonesimulator/BAPP.app) \
 IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
   pnpm --filter @bapp/e2e test:ios
+
+# Android: boot an AVD first
+pnpm --filter @bapp/mobile build:e2e:android
+ANDROID_APP_PATH=$PWD/apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
+ANDROID_DEVICE=emulator-5554 pnpm --filter @bapp/e2e test:android
 ```
 
 Always build with `build:e2e:ios` (or `build:e2e:android`) rather than a plain

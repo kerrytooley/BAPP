@@ -20,7 +20,9 @@ async function currentValue(element: ChainablePromiseElement): Promise<string> {
  * Types into a single-line text input and submits it, which also dismisses the
  * keyboard so it can't cover buttons. XCUITest occasionally drops a keystroke
  * (most often the second character, as the keyboard leaves shift mode), so the
- * value is read back and retyped until it matches.
+ * value is read back and retyped until it matches. On iOS a trailing newline
+ * submits the field; on Android it would be typed into the field as text, so the
+ * keyboard's "done" action submits it instead.
  */
 export async function enterText(
     element: ChainablePromiseElement,
@@ -31,7 +33,12 @@ export async function enterText(
     for (let attempt = 0; attempt < TYPING_ATTEMPTS; attempt++) {
         await element.click();
         await element.clearValue();
-        await element.setValue(`${value}\n`);
+        if (driver.isIOS) {
+            await element.setValue(`${value}\n`);
+        } else {
+            await element.setValue(value);
+            await driver.execute('mobile: performEditorAction', { action: 'done' });
+        }
         typed = await currentValue(element);
         if (typed === value) return;
     }
@@ -49,9 +56,11 @@ export async function readText(
 export async function scrollIntoView(
     element: ChainablePromiseElement,
 ): Promise<void> {
-    await element.waitForExist({ timeout: DEFAULT_TIMEOUT });
+    // iOS reports off-screen elements; Android's tree only has what is on
+    // screen, so there the element may only appear after scrolling.
+    if (driver.isIOS) await element.waitForExist({ timeout: DEFAULT_TIMEOUT });
     for (let attempt = 0; attempt < SCROLL_ATTEMPTS; attempt++) {
-        if (await element.isDisplayed()) return;
+        if ((await element.isExisting()) && (await element.isDisplayed())) return;
         if (driver.isIOS) {
             await driver.execute('mobile: swipe', { direction: 'up' });
         } else {

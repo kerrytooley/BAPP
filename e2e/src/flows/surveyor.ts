@@ -51,6 +51,9 @@ export async function skipEquipmentDetails(): Promise<void> {
 export async function joinAsLeadAndCompleteSetup(lead: string): Promise<void> {
     await tap(welcomeScreen.joinAsSurveyor());
     await enterSharedSurveyorCode();
+    // The code screen looks the survey up before navigating; without this wait
+    // `~Continue` can still match its button rather than the confirmation's.
+    await expect(codeConfirmationScreen.heading()).toBeDisplayed();
     await tap(codeConfirmationScreen.continue());
     await tap(selectSurveyorScreen.lead(lead));
     await expect(confirmSurveyorDetailsScreen.heading()).toBeDisplayed();

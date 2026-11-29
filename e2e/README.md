@@ -45,10 +45,12 @@ signal ("the phone loses signal" / "the phone gets signal again") or slow it
 down ("the connection to Firebase has 1500ms of latency"). See
 [The network proxy](#the-network-proxy).
 
-The date/time picker helpers (`src/support/pickers.ts`) only work on iOS so
-far. They step the native picker wheels, because typing into them is
-unreliable. Android will need its own implementation before the scheduled
-scenarios can run there.
+The date/time picker helpers (`src/support/pickers.ts`) step the native picker
+wheels, because typing into them is unreliable. iOS has wheel pickers that
+open inline; Android has a spinner dialog of `NumberPicker`s (stepped by
+tapping the neighbouring value) that is confirmed with OK. Text entry on
+Android submits with an IME "done" action, because a trailing `\n` ends up in
+the field.
 
 ## Layout
 
@@ -59,7 +61,7 @@ scenarios can run there.
   `joinAsLeadAndCompleteSetup`) shared by the step definitions.
 - `src/support/` — `selectors.ts` (accessibility-id / testID / text lookups),
   `actions.ts` (tap / enterText with verify-and-retry / readText /
-  scrollIntoView), `pickers.ts` (iOS date/time wheels), `app.ts` (relaunch as
+  scrollIntoView), `pickers.ts` (iOS and Android date/time wheels), `app.ts` (relaunch as
   a new phone), `emulators.ts` (start/stop the Firebase emulators, clear and
   query Firestore, wait for sign-in and sync), `network.ts` (start/stop
   Toxiproxy, drop the signal, add latency), `world.ts` (per-scenario state).
@@ -72,11 +74,20 @@ scenarios can run there.
    ```
    pnpm install
    ```
-2. Register the Appium drivers (installing the npm package is not enough):
+2. The Appium drivers come from `e2e/package.json`. A `postinstall` script
+   (`scripts/link-appium-drivers.cjs`) links any driver pnpm hoisted to the
+   repo root into `e2e/node_modules`, where Appium looks for them. Check with:
    ```
-   pnpm --filter @bapp/e2e exec appium driver install xcuitest      # iOS
-   pnpm --filter @bapp/e2e exec appium driver install uiautomator2   # Android
+   pnpm --filter @bapp/e2e exec appium driver list --installed
    ```
+   **Don't run `appium driver install`.** It runs npm inside the pnpm-managed
+   `e2e/` folder and replaces dependencies with versions the lockfile doesn't
+   pin. That broke XCUITest with "Cannot read properties of undefined (reading
+   'UID')". If it happens, delete `e2e/node_modules` and `e2e/package-lock.json`
+   and run `pnpm install` again.
+
+   `e2e/package.json` pins `appium-uiautomator2-driver` to 8.x, the last
+   major release that supports Appium 3. Version 9 and later need Appium 4.
 3. Verify native prerequisites:
    ```
    pnpm --filter @bapp/e2e appium:doctor
@@ -121,6 +132,26 @@ invalidate its cache when only these env vars change**. A plain
 silently produce an in-memory binary again. Extra flags are passed through,
 e.g. `-- --device "iPhone 17 Pro"`.
 
+The Android script also runs `expo prebuild --platform android` first, for two
+reasons:
+
+- **A stale `android/` crashes on launch.** `android/` is gitignored and
+  generated from `app.json`, so an old copy can be missing newer native
+  config. One without the Crashlytics Gradle plugin crashes with "The
+  Crashlytics build ID is missing".
+- **Android release builds block plain HTTP**, which the emulators speak. In
+  e2e mode, `plugins/withEmulatorCleartext.js` adds a network security config
+  that allows HTTP only to the emulator host, `localhost` and `127.0.0.1`. Any
+  other prebuild removes it again, and EAS builds never set
+  `EXPO_PUBLIC_FIREBASE_EMULATOR`.
+
+It also deletes the previous JS bundle output. React Native's Gradle plugin
+only watches `apps/mobile` for changes, so edits in `packages/*` alone would
+otherwise leave `createBundleReleaseJsAndAssets` "UP-TO-DATE" and ship the old
+JS.
+
+A first Android build downloads the NDK and takes 15–30 minutes.
+
 Then point the runner at the produced artifact:
 
 - `IOS_APP_PATH` → the built `BAPP.app` (under DerivedData / `ios/build`).
@@ -138,8 +169,9 @@ IOS_APP_PATH=/path/to/BAPP.app IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
 # A single feature
 IOS_APP_PATH=/path/to/BAPP.app pnpm --filter @bapp/e2e test:ios --spec features/join-survey.feature
 
-# Android
-ANDROID_APP_PATH=/path/to/app-release.apk pnpm --filter @bapp/e2e test:android
+# Android (boot the AVD first; `adb devices` lists its name)
+ANDROID_APP_PATH=$PWD/apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
+  ANDROID_DEVICE=emulator-5554 pnpm --filter @bapp/e2e test:android
 ```
 
 Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
@@ -224,7 +256,15 @@ project. Override it with `FIREBASE_PROJECT_ID` if the native config changes.
 - **Every scenario fails at the first Firebase call, or the app never signs
   in**: the binary wasn't built with the proxy ports, or the proxies aren't
   running. Rebuild with `build:e2e:ios` / `build:e2e:android` (not a plain
-  `expo run`).
+  `expo run`). On Android, `adb logcat | grep -i cleartext` showing
+  "Cleartext HTTP traffic to 10.0.2.2 not permitted" means `android/` wasn't
+  prebuilt in e2e mode; `build:e2e:android` does that for you.
+- **Android: "MainActivity never started" / "BAPP keeps stopping"**: check
+  `adb logcat -b crash`. "The Crashlytics build ID is missing" means a stale
+  `android/`. Rebuild with `build:e2e:android`, which re-runs prebuild.
+- **Android: "Gradle build daemon disappeared unexpectedly"**: Gradle ran out
+  of memory, which is likely on a 16 GB machine with the emulator running.
+  Close other apps and re-run; a second run resumes from the build cache.
 - **"No survey with admin code … in the Firestore emulator"**: the binary
   isn't using the emulators. It was built for the in-memory backend, or from a
   stale Metro cache. Rebuild with `pnpm --filter @bapp/mobile build:e2e:ios`.

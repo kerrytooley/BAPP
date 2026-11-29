@@ -54,6 +54,7 @@
       "@react-native-firebase/app",
       "@react-native-firebase/crashlytics",
       "./plugins/withAppCheck",
+      "./plugins/withEmulatorCleartext",
       [
         "expo-build-properties",
         {

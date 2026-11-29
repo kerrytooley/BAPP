@@ -61,7 +61,9 @@ export const surveyStatusScreen = {
     text: (value: string) => byText(value),
     // The value shown next to a row label, e.g. "Start time" -> "20:00".
     valueOf: (rowLabel: string) => textAfter(rowLabel),
-    surveyorCode: (code: string) => byText(`Surveyor code ${code}`),
+    // The code's accessibility label ("Surveyor code <code>") differs from its
+    // text, so it is matched by label: Android content-desc, iOS accessibility id.
+    surveyorCode: (code: string) => byId(`Surveyor code ${code}`),
     // Expandable sections: "Survey setup", "Lead Surveyor: <name>" or "<name>".
     expandable: (label: string) => byId(label),
 };
