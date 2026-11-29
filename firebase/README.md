@@ -50,21 +50,22 @@ backend (that's why `@bapp/repository` does not export the Firebase repos; they
 live behind `@bapp/repository/firebase`). Runtime verification must happen on a
 booted simulator/emulator (see "Verification handoff" below).
 
-## Device setup — DONE (opt-in via env), verification still pending
+## Device setup (opt-in via env)
 
-The native wiring below is now applied to `apps/mobile`. It stays **dormant by
+The native wiring below is applied to `apps/mobile`. It stays **dormant by
 default** (the in-memory backend runs unless you opt in), so no existing flow
 changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
 
 1. **Native SDKs added** to `apps/mobile/package.json`:
-   `@react-native-firebase/{app,auth,firestore,storage}@^22.4.0` +
-   `expo-build-properties`. (`packages/repository` already depended on RNFB.)
+   `@react-native-firebase/{app,auth,firestore,storage,app-check}@^22.4.0` +
+   `expo-build-properties`. App Check setup (per-developer debug token) is in
+   the root `README.md`. (`packages/repository` already depended on RNFB.)
 
 2. **Config plugins added** to `apps/mobile/app.json` under `expo.plugins`:
    `"@react-native-firebase/app"` and
    `["expo-build-properties", { "ios": { "useFrameworks": "static" } }]`, with
-   `ios.googleServicesFile` / `android.googleServicesFile` pointing at the demo
-   files below and `extra.eas.projectId` set for EAS.
+   `ios.googleServicesFile` / `android.googleServicesFile` pointing at the native
+   config files below and `extra.eas.projectId` set for EAS.
 
 3. **Native config files committed** at `apps/mobile/`:
    `google-services.json` (Android) + `GoogleService-Info.plist` (iOS), both for

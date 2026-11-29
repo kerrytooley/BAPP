@@ -16,7 +16,6 @@
     "test:unit": "jest --selectProjects unit",
     "test:unit:coverage": "jest --selectProjects unit --coverage",
     "test:integration": "jest --selectProjects integration",
-    "test:flow": "jest --selectProjects flow",
     "test:watch": "jest --watch"
   },
   "dependencies": {

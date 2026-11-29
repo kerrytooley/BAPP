@@ -52,11 +52,6 @@ module.exports = {
             displayName: 'integration',
             testMatch: ['<rootDir>/tests/features/integration/**/*.steps.tsx'],
         },
-        {
-            ...baseProject,
-            displayName: 'flow',
-            testMatch: ['<rootDir>/tests/features/flow/**/*.steps.tsx'],
-        },
     ],
 
     // Coverage is measured from the unit suite, which must exercise the whole

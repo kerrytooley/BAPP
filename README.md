@@ -145,24 +145,224 @@ BAPP/
 │   └── mobile/          # React Native (Expo) app
 ├── packages/
 │   ├── domain/          # Models, repository interfaces, services
-│   └── repository/      # Firebase implementation
+│   ├── repository/      # In-memory + Firebase repository implementations
+│   └── export/          # Survey export (XLSX / HTML)
+├── e2e/                 # Appium + Cucumber end-to-end tests (see e2e/README.md)
+├── firebase/            # Firestore/Storage rules, indexes, emulator config (see firebase/README.md)
+├── patches/             # pnpm patches for third-party packages
 ├── package.json         # pnpm workspace root
 └── pnpm-workspace.yaml
 ```
 
 ## Development
 
+### 1. Install tools
+
+| Tool | Version | Needed for |
+| --- | --- | --- |
+| [Node.js](https://nodejs.org/) | 22 (matches CI) | Everything |
+| pnpm (via Corepack) | 9.15.9 (pinned by `packageManager`) | Everything: `corepack enable pnpm` |
+| Xcode + Command Line Tools + an iOS Simulator runtime | Xcode 26 | iOS builds (macOS only) |
+| [CocoaPods](https://cocoapods.org/) | latest | iOS builds: `brew install cocoapods` |
+| Android Studio (SDK, platform tools, an AVD) + JDK 17 | latest | Android builds; set `ANDROID_HOME` and put `adb` on your `PATH` |
+| [Firebase CLI](https://firebase.google.com/docs/cli) + JDK 21 | latest | Optional: the local Firebase Emulator Suite. Requires Java 11+; Firestore will soon require 21. `npm i -g firebase-tools` |
+| EAS CLI | repo dev dependency | Cloud builds: `pnpm --filter @bapp/mobile exec eas …` (no global install needed) |
+
+You don't need Expo Go. BAPP uses native modules (React Native Firebase), so it
+runs in a **dev client** that you build locally or with EAS.
+
+### 2. Install and build
+
 ```bash
-# Install dependencies
 corepack enable pnpm
-pnpm install
-
-# Build domain + repository
-pnpm build
-
-# Typecheck all packages
-pnpm typecheck
-
-# Start the mobile app
-cd apps/mobile && pnpm start
+pnpm install          # also applies patches/ (see "Patched dependencies" below)
+pnpm build            # build @bapp/domain + @bapp/repository
+pnpm typecheck        # typecheck all packages
+pnpm lint
 ```
+
+### 3. Run the mobile app
+
+```bash
+cd apps/mobile
+npx expo prebuild     # generate ios/ + android/ (gitignored, regenerated from app.json + plugins/)
+pnpm ios              # build + install the dev client on a simulator, start Metro
+pnpm android          # same for Android
+pnpm start            # Metro only, once a dev client is already installed
+```
+
+Re-run `npx expo prebuild` and rebuild the dev client (`pnpm ios` / `pnpm android`) whenever:
+- a native dependency is added or upgraded,
+- `app.json` or anything in `apps/mobile/plugins/` changes, or
+- a file in `patches/` changes.
+
+JS-only changes just need Metro. Never hand-edit `ios/` or `android/`; change
+`app.json` or a config plugin instead.
+
+### 4. Choose a backend
+
+The app picks its backend at startup from two env vars (see
+`apps/mobile/src/services/firebaseSurveyService.ts`). Set them inline or in
+`apps/mobile/.env.local`, which is gitignored and per-developer:
+
+| `EXPO_PUBLIC_USE_FIREBASE` | `EXPO_PUBLIC_FIREBASE_EMULATOR` | Backend |
+| --- | --- | --- |
+| unset (default) | — | **In-memory.** Starts empty, lost on restart, no network |
+| `true` | `true` | **Local Firebase Emulator Suite** (Firestore :8080, Auth :9099, Storage :9199) |
+| `true` | unset | **Real Firebase project `bapp-ca44b`** |
+
+```bash
+# In-memory (default)
+pnpm ios
+
+# Local emulators: start them first (one-time: create firebase/.firebaserc,
+# see firebase/README.md)
+(cd ../../firebase && firebase emulators:start)
+EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true pnpm ios
+# On the Android emulator, also set EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2
+
+# Real project
+EXPO_PUBLIC_USE_FIREBASE=true pnpm ios
+```
+
+> ⚠️ **There is currently only one real Firebase project, and production uses
+> it.** The committed `GoogleService-Info.plist` and `google-services.json` point
+> at `bapp-ca44b`, and the `development`, `preview` and `production` EAS profiles
+> (`apps/mobile/eas.json`) all set `EXPO_PUBLIC_USE_FIREBASE=true` without the
+> emulator flag. Running locally against "real" Firebase therefore reads and
+> writes **production data**, under open v1 rules. Prefer the in-memory backend
+> or the emulators for day-to-day work, and clean up any test data you create.
+
+`EXPO_PUBLIC_*` values are compiled into the JS bundle at build time. After
+changing one, restart Metro with `pnpm start --clear`. Expo also reads
+`.env.local` for Release builds, so anything set there (e.g.
+`EXPO_PUBLIC_USE_FIREBASE=true`) changes which backend e2e builds use.
+
+### Firebase App Check (one-time, per developer)
+
+Firebase App Check verifies that backend requests come from the genuine app:
+release builds use Play Integrity on Android and App Attest/DeviceCheck on iOS.
+Simulators, emulators and dev builds can't pass those checks, so dev builds use
+the **debug provider**, which requires each developer to register their own
+debug token. Use one token per developer, so a single token can be revoked
+without affecting anyone else, and treat it like a password: anyone holding
+it can pass App Check as the app.
+
+1. Generate a token and add it to `apps/mobile/.env.local` (gitignored):
+
+   ```bash
+   cd apps/mobile
+   echo "EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN=$(uuidgen)" >> .env.local
+   ```
+
+2. In the Firebase Console, open **App Check > Apps**. For **both** the iOS and
+   the Android app, open the ⋮ menu, choose **Manage debug tokens > Add debug
+   token**, and paste the same value under a name that identifies you
+   (e.g. "Kerry – MacBook").
+
+3. App Check is a native module, so if your dev client was built before it was
+   added, rebuild it:
+
+   ```bash
+   cd apps/mobile
+   npx expo prebuild
+   EXPO_PUBLIC_USE_FIREBASE=true pnpm ios        # or: pnpm android
+   ```
+
+   Restart Metro with `--clear` after changing `.env.local`. `EXPO_PUBLIC_*`
+   values are compiled into the JS bundle.
+
+#### Confirming your debug token works
+
+App Check only runs when the Firebase backend is enabled
+(`EXPO_PUBLIC_USE_FIREBASE=true`). It is skipped when
+`EXPO_PUBLIC_FIREBASE_EMULATOR=true`, because the Emulator Suite doesn't verify App Check.
+On startup, dev builds request a token and log the result to the Metro
+terminal:
+
+| Log line | Meaning |
+| --- | --- |
+| `[appCheck] token check OK — Firebase accepted the debug token` | ✅ Working. |
+| `[appCheck] token check FAILED (is the debug token registered?)` | Token missing from the console or mistyped, or `.env.local` wasn't picked up (restart Metro with `--clear`). The error printed after it shows the reason. |
+| `[appCheck] native module missing; rebuild the dev client…` | Your installed dev client predates App Check; rebuild it (step 3). |
+| No `[appCheck]` lines | Firebase isn't enabled, or emulator mode is on. |
+
+You can also check **Firebase Console > App Check > APIs**: after a few
+minutes, requests from your build appear as *verified*. Release builds ignore
+`EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN` and always use real attestation.
+
+## Testing
+
+### Test suites and the backend each one uses
+
+No automated suite touches a real Firebase project or the Emulator Suite today.
+The Firebase adapters (`packages/repository/src/firebase`, which wrap the React
+Native Firebase SDK) can't run under Node, so they are only verified by hand on
+a device or simulator (see `firebase/README.md`).
+
+| Suite | Command (from repo root) | Runner | Backend | In CI? |
+| --- | --- | --- | --- | --- |
+| Lint | `pnpm lint` | ESLint | — | ✅ |
+| Typecheck | `pnpm build && pnpm typecheck` | tsc | — | ✅ |
+| Domain | `pnpm --filter @bapp/domain test` | Vitest | None (pure logic) | ✅ |
+| Repository | `pnpm --filter @bapp/repository test` | Vitest | In-memory repos; Firebase SDK mocked with `vi.mock` | ✅ |
+| Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
+| Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
+| Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
+| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | In-memory, on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining and checking the status of a survey. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
+
+To run everything CI runs:
+
+```bash
+pnpm install && pnpm lint && pnpm build && pnpm typecheck
+pnpm --filter @bapp/domain test
+pnpm --filter @bapp/repository test
+pnpm --filter @bapp/export test
+pnpm --filter @bapp/mobile test:unit:coverage
+pnpm --filter @bapp/mobile test:integration
+```
+
+CI (`.github/workflows/ci.yml`) runs each of these as a separate job on Node 22
+for every push and pull request.
+
+### End-to-end tests
+
+The e2e build doesn't set `EXPO_PUBLIC_USE_FIREBASE`, so it uses the in-memory
+backend. Make sure your `apps/mobile/.env.local` doesn't set it either, because
+Expo reads that file at build time. The short version (full setup is in
+[`e2e/README.md`](e2e/README.md)):
+
+```bash
+pnpm --filter @bapp/e2e exec appium driver install xcuitest   # one-time
+cd apps/mobile && npx expo run:ios --configuration Release --no-bundler
+IOS_APP_PATH=$(ls -d ~/Library/Developer/Xcode/DerivedData/BAPP-*/Build/Products/Release-iphonesimulator/BAPP.app) \
+IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
+  pnpm --filter @bapp/e2e test:ios
+```
+
+Set `IOS_DEVICE`/`IOS_VERSION` to a simulator you have installed
+(`xcrun simctl list devices available`); the default is "iPhone 15". The
+Release build embeds the JS bundle, so rebuild after changing app code. The
+full suite takes about 5 minutes.
+
+If Appium fails at startup with
+`The requested module 'minimatch' does not provide an export named 'Minimatch'`,
+your `e2e/node_modules` was left in an old layout by an earlier install.
+Delete it and reinstall: `rm -rf e2e/node_modules && pnpm install`.
+
+### Future direction
+
+Today every automated suite runs against in-memory repositories or mocks, and
+the only real Firebase project (`bapp-ca44b`) is production. Over time we
+intend to:
+
+- move selected suites (likely repository and integration tests of the Firebase
+  adapters, and some e2e scenarios) onto the **Firebase Emulator Suite**, so
+  that Firestore/Storage rules and adapter behaviour are tested automatically;
+- create a **separate development Firebase project** for any test that needs
+  a real backend, so tests and local runs never touch production data;
+- run more of this (emulator-backed tests, and possibly e2e) in CI.
+
+None of this is in place yet. Until it is, keep tests on in-memory or the
+emulators, and treat `EXPO_PUBLIC_USE_FIREBASE=true` without the emulator as
+"touching production".
