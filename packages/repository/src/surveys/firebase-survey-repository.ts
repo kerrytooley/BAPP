@@ -210,9 +210,12 @@ export class FirebaseSurveyRepository implements SurveyRepository {
 
   private async findByField(field: 'adminCode' | 'surveyorCode', value: string): Promise<Survey | null> {
     repoLog(`survey lookup by ${field} "${value}"`);
+    // Rejects when the server can't be reached and nothing is cached, so callers
+    // can tell "no such code" apart from "couldn't check" (e.g. no signal).
     const snap = await getDocsCacheFirst(
       query(collection(getDb(), COLLECTION), where(field, '==', value)),
       `surveys where ${field} == "${value}"`,
+      { fallbackToCache: false },
     );
     const source = snap.metadata?.fromCache ? 'cache' : 'server';
     repoLog(

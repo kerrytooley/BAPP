@@ -78,6 +78,16 @@ describe('SurveyService', () => {
       expect(s1.adminCode).not.toBe(s2.adminCode);
       expect(s1.surveyorCode).not.toBe(s2.surveyorCode);
     });
+
+    it("still creates a survey when the uniqueness check can't reach the backend", async () => {
+      const { service, surveyRepo } = createService();
+      const offline = new Error('offline');
+      vi.spyOn(surveyRepo, 'findByAdminCode').mockRejectedValue(offline);
+      vi.spyOn(surveyRepo, 'findBySurveyorCode').mockRejectedValue(offline);
+      const survey = await service.createSurvey();
+      expect(survey.adminCode).toMatch(/^[a-z0-9]{6}$/);
+      expect(survey.surveyorCode).toMatch(/^[a-z0-9]{6}$/);
+    });
   });
 
   describe('resumeSurvey', () => {
@@ -126,6 +136,13 @@ describe('SurveyService', () => {
     it('throws for unknown surveyor code', async () => {
       const { service } = createService();
       await expect(service.joinSurvey('badcode')).rejects.toThrow();
+    });
+
+    it('passes a connection failure through rather than reporting "not found"', async () => {
+      const { service, surveyRepo } = createService();
+      const offline = new Error('offline');
+      vi.spyOn(surveyRepo, 'findBySurveyorCode').mockRejectedValue(offline);
+      await expect(service.joinSurvey('abc123')).rejects.toBe(offline);
     });
   });
 

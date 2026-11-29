@@ -47,20 +47,30 @@ describe('FirebaseSurveyRepository lookup logging', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('reports a server failure that would otherwise look like "not found"', async () => {
+  it('reports a server failure and rejects rather than returning "not found"', async () => {
     const denied = Object.assign(new Error('denied'), { code: 'permission-denied' });
     getDocsFromServer.mockRejectedValue(denied);
-    await expect(repo.findBySurveyorCode('abc123')).resolves.toBeNull();
+    await expect(repo.findBySurveyorCode('abc123')).rejects.toBe(denied);
     expect(logger.error).toHaveBeenCalledWith(
       denied,
       'server read failed (surveys where surveyorCode == "abc123"): permission-denied',
     );
   });
 
-  it('only breadcrumbs an offline failure', async () => {
-    getDocsFromServer.mockRejectedValue(Object.assign(new Error('offline'), { code: 'unavailable' }));
-    await repo.findBySurveyorCode('abc123');
+  it('only breadcrumbs an offline failure, and rejects so callers can show a connection error', async () => {
+    const offline = Object.assign(new Error('offline'), { code: 'unavailable' });
+    getDocsFromServer.mockRejectedValue(offline);
+    await expect(repo.findByAdminCode('abc123')).rejects.toBe(offline);
     expect(logger.error).not.toHaveBeenCalled();
-    expect(logger.log).toHaveBeenCalledWith('server read offline: surveys where surveyorCode == "abc123"');
+    expect(logger.log).toHaveBeenCalledWith('server read offline: surveys where adminCode == "abc123"');
+  });
+
+  it('serves a cached match without asking the server', async () => {
+    const doc = { id: 's1', data: () => ({ adminCode: 'abc123', surveyorCode: 'def456' }) };
+    getDocsFromCache.mockResolvedValue({ empty: false, size: 1, docs: [doc], metadata: { fromCache: true } });
+    const survey = await repo.findByAdminCode('abc123');
+    expect(survey?.id).toBe('s1');
+    expect(getDocsFromServer).not.toHaveBeenCalled();
+    expect(logger.log).toHaveBeenCalledWith('survey lookup by adminCode "abc123": found s1 (cache)');
   });
 });

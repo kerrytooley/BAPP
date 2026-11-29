@@ -436,7 +436,10 @@ export class SurveyService {
     lookup: (code: string) => Promise<Survey | null>,
   ): Promise<string> {
     let code = generateSurveyCode();
-    while (await lookup(code)) {
+    // If the backend can't be reached (e.g. creating a survey with no signal),
+    // accept the code: a clash among ~2 billion codes is negligible, and
+    // creating a survey offline must still work.
+    while (await lookup(code).catch(() => null)) {
       code = generateSurveyCode();
     }
     return code;

@@ -117,12 +117,15 @@ export async function getDocCacheFirst(
 
 /**
  * Cache-first query read: return cached matches if any; otherwise try the server
- * for freshness (online), falling back to the (empty) cache result offline rather
- * than hanging or throwing.
+ * for freshness (online). If the server read fails, fall back to the (empty)
+ * cache result rather than hanging or throwing, unless `fallbackToCache` is
+ * false, in which case the error is re-thrown. Use that for lookups where "no
+ * match" and "couldn't check" need different handling (e.g. join codes).
  */
 export async function getDocsCacheFirst(
   query: FirebaseFirestoreTypes.Query,
   label = 'query',
+  { fallbackToCache = true }: { fallbackToCache?: boolean } = {},
 ): Promise<FirebaseFirestoreTypes.QuerySnapshot> {
   const cached = await getDocsFromCache(query).catch(() => null);
   if (cached && !cached.empty) return cached;
@@ -134,6 +137,7 @@ export async function getDocsCacheFirst(
     // Falling back to the (empty) cache makes a failed lookup look like "no
     // match", so record why the server read failed.
     reportServerReadFailure(error, label);
+    if (!fallbackToCache) throw error;
     return cached ?? (await getDocsFromCache(query));
   }
 }
