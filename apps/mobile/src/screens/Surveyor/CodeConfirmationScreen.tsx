@@ -32,13 +32,14 @@ export function CodeConfirmationScreen(
         : navigation.goBack();
 
     // No context yet means the survey is still loading, not that its details are missing.
+    // Postcode and date are optional when an admin creates a survey, so leave them out when absent.
     const surveyTitle = !survey
         ? "Loading survey…"
-        : survey.name && survey.postcode
-            ? `${survey.name} - ${survey.postcode}`
+        : survey.name
+            ? [survey.name, survey.postcode].filter(Boolean).join(" - ")
             : "Survey name not found";
 
-    const surveyDate = !survey ? "" : survey.date ? formatDate(survey.date) : "Survey date not found";
+    const surveyDate = survey?.date ? formatDate(survey.date) : null;
 
     return (
         <View style={styles.screen}>
@@ -48,7 +49,7 @@ export function CodeConfirmationScreen(
                 <Title testID="confirmation-heading" title={returning ? "Is this your survey?" : "You are joining:"} />
                 <View style={{ paddingVertical: 24 }}>
                     <Text testID="confirmation-survey-title" style={styles.text}>{surveyTitle}</Text>
-                    <Text testID="confirmation-survey-date" style={styles.text}>{surveyDate.toString()} </Text>
+                    {surveyDate && <Text testID="confirmation-survey-date" style={styles.text}>{surveyDate}</Text>}
                 </View>
             </View>
 
