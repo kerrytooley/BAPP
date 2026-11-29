@@ -1,0 +1,94 @@
+import { Given, When, Then } from '@wdio/cucumber-framework';
+import { expect } from '@wdio/globals';
+
+import { welcomeScreen } from '../screens/welcome.screen';
+import { shareCodeScreen } from '../screens/admin.screen';
+import {
+    inputCodeScreen,
+    codeConfirmationScreen,
+    selectSurveyorScreen,
+    confirmSurveyorDetailsScreen,
+    setupCompleteScreen,
+    surveyScreen,
+} from '../screens/surveyor.screen';
+import { setUpSurvey } from '../flows/admin';
+import {
+    enterSharedSurveyorCode,
+    enterSurveyorCode,
+    enterStartWeather,
+    skipLocationPhotos,
+    skipEquipmentDetails,
+} from '../flows/surveyor';
+import { tap, readText } from '../support/actions';
+
+Given(
+    /^an admin has set up the survey "([^"]*)" in "([^"]*)" with lead surveyor "([^"]*)"$/,
+    (name: string, postcode: string, lead: string) => setUpSurvey({ name, postcode, lead }),
+);
+
+Given('the admin has returned to the welcome screen', async () => {
+    await tap(shareCodeScreen.returnHome());
+    await expect(welcomeScreen.joinAsSurveyor()).toBeDisplayed();
+});
+
+When('the surveyor chooses to join as a surveyor', async () => {
+    await tap(welcomeScreen.joinAsSurveyor());
+});
+
+When('enters the shared surveyor code', enterSharedSurveyorCode);
+
+When(/^enters the surveyor code "(.*)"$/, enterSurveyorCode);
+
+Then(/^the surveyor sees the error "(.*)"$/, async (message: string) => {
+    await expect(inputCodeScreen.error(message)).toBeDisplayed();
+});
+
+Then(
+    /^the survey details "(.*)" are shown for confirmation$/,
+    async (expectedTitle: string) => {
+        await expect(codeConfirmationScreen.heading()).toBeDisplayed();
+        expect(await readText(codeConfirmationScreen.surveyTitle())).toEqual(expectedTitle);
+    },
+);
+
+When('the surveyor confirms the survey they are joining', async () => {
+    await tap(codeConfirmationScreen.continue());
+});
+
+When(/^selects the lead surveyor "(.*)"$/, async (name: string) => {
+    await tap(selectSurveyorScreen.lead(name));
+});
+
+Then(
+    /^their surveyor details show "(.*)" on the survey "(.*)"$/,
+    async (name: string, surveyName: string) => {
+        await expect(confirmSurveyorDetailsScreen.heading()).toBeDisplayed();
+        await expect(confirmSurveyorDetailsScreen.text(name)).toBeDisplayed();
+        await expect(confirmSurveyorDetailsScreen.text(surveyName)).toBeDisplayed();
+    },
+);
+
+When('the surveyor confirms their details', async () => {
+    await tap(confirmSurveyorDetailsScreen.continue());
+});
+
+When(
+    /^enters the start weather as "(.*)" degrees and "(Wet|Dry)"$/,
+    (temperature: string, rain: 'Wet' | 'Dry') => enterStartWeather(temperature, rain),
+);
+
+When('skips the location photos', skipLocationPhotos);
+
+When('skips the equipment details', skipEquipmentDetails);
+
+Then('the survey setup is complete', async () => {
+    await expect(setupCompleteScreen.heading()).toBeDisplayed();
+});
+
+When('the surveyor continues to the survey', async () => {
+    await tap(setupCompleteScreen.next());
+});
+
+Then('they can add a new bat observation', async () => {
+    await expect(surveyScreen.addObservation()).toBeDisplayed();
+});

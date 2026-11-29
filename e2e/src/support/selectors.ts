@@ -20,3 +20,28 @@ export const byId = (id: string) => $(`~${id}`);
  */
 export const byTestId = (testId: string) =>
     driver.isIOS ? $(`~${testId}`) : $(`//*[@resource-id="${testId}"]`);
+
+/** Selects a static text element (e.g. a heading or error message) by its exact text. */
+export const byText = (text: string) =>
+    driver.isIOS
+        ? $(`-ios predicate string:type == "XCUIElementTypeStaticText" AND label == "${text}"`)
+        : $(`//android.widget.TextView[@text="${text}"]`);
+
+/**
+ * Selects the text displayed immediately after a label within the same row,
+ * e.g. the status ("Complete", "Missing", "20:00") next to a status-screen row
+ * label.
+ */
+export const textAfter = (label: string) =>
+    driver.isIOS
+        ? $(`//XCUIElementTypeStaticText[@label="${label}"]/following-sibling::XCUIElementTypeStaticText[1]`)
+        : $(`//android.widget.TextView[@text="${label}"]/following-sibling::android.widget.TextView[1]`);
+
+/**
+ * Selects any element whose accessibility label starts with the given text.
+ * Useful for containers (e.g. modals) that merge their children into one label.
+ */
+export const byLabelPrefix = (text: string) =>
+    driver.isIOS
+        ? $(`-ios predicate string:label BEGINSWITH "${text}"`)
+        : $(`//*[starts-with(@content-desc, "${text}") or starts-with(@text, "${text}")]`);

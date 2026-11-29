@@ -1,0 +1,67 @@
+import { When, Then } from '@wdio/cucumber-framework';
+import { expect } from '@wdio/globals';
+
+import {
+    createSurveyScreen,
+    saveAdminCodeScreen,
+    uploadBoundaryScreen,
+    reviewScreen,
+    shareCodeScreen,
+} from '../screens/admin.screen';
+import {
+    startNewSurvey,
+    enterSurveyDetails,
+    scheduleSurvey,
+    saveAdminCode,
+    addLeadSurveyor,
+    captureSurveyorCode,
+} from '../flows/admin';
+import { tap } from '../support/actions';
+import { state } from '../support/world';
+
+When('the admin starts a new survey', startNewSurvey);
+
+When(
+    /^(?:the admin )?enters the survey name "(.*)" and postcode "(.*)"$/,
+    enterSurveyDetails,
+);
+
+When(
+    /^schedules the survey a year from today, starting at "(.*)" with sunset at "(.*)" and ending at "(.*)"$/,
+    (start: string, sunset: string, end: string) => scheduleSurvey({ start, sunset, end }),
+);
+
+When('continues past the survey details', async () => {
+    await tap(createSurveyScreen.continue());
+});
+
+Then(/^the error "(.*)" is shown$/, async (message: string) => {
+    await expect(createSurveyScreen.error(message)).toBeDisplayed();
+});
+
+Then('an admin code is shown to keep safe', saveAdminCode);
+
+When('the admin continues past the admin code', async () => {
+    await tap(saveAdminCodeScreen.continue());
+});
+
+When('skips the red line boundary upload', async () => {
+    await tap(uploadBoundaryScreen.skip());
+});
+
+When(/^names the lead surveyor "(.*)"$/, addLeadSurveyor);
+
+Then('the survey details are shown for review', async () => {
+    await expect(reviewScreen.heading()).toBeDisplayed();
+});
+
+When('the admin completes the survey setup', async () => {
+    await tap(reviewScreen.completeSetup());
+});
+
+Then('a shareable surveyor code is displayed', captureSurveyorCode);
+
+Then('the surveyor code differs from the admin code', async () => {
+    expect(state.surveyCode).not.toEqual(state.adminCode);
+    await expect(shareCodeScreen.returnHome()).toBeDisplayed();
+});

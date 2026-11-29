@@ -1,8 +1,9 @@
-import { byId, byTestId } from '../support/selectors';
+import { byId, byTestId, byText } from '../support/selectors';
 
 export const inputCodeScreen = {
     codeInput: () => byId('survey-code-input'),
     continue: () => byId('Continue'),
+    error: (message: string) => byText(message),
 };
 
 export const codeConfirmationScreen = {
@@ -10,6 +11,7 @@ export const codeConfirmationScreen = {
     // The survey title carries a dynamic value (name - postcode), so it is
     // located by its testID rather than by an accessibility label.
     surveyTitle: () => byTestId('confirmation-survey-title'),
+    surveyDate: () => byTestId('confirmation-survey-date'),
     continue: () => byId('Continue'),
 };
 
@@ -22,6 +24,8 @@ export const selectSurveyorScreen = {
 };
 
 export const confirmSurveyorDetailsScreen = {
+    heading: () => byText('Confirm Surveyor Details'),
+    text: (value: string) => byText(value),
     continue: () => byId('Continue'),
 };
 
@@ -31,12 +35,24 @@ export const weatherConditionsScreen = {
     continue: () => byId('Continue'),
 };
 
-export const confirmLocationScreen = {
-    continue: () => byId('Continue'),
+export const capturePhotoScreen = {
+    frontViewHeading: () => byText('Front View of Property'),
+    equipmentHeading: () => byText('Equipment Setup'),
+    skip: () => byId('Skip'),
 };
 
-export const selectSpeciesScreen = {
-    // Each bat tile sets its species as testID / accessibility-id.
-    species: (species: string) => byId(species),
-    unknown: () => byId('Unknown'),
+export const equipmentDetailsScreen = {
+    audioInput: () => byId('audio-equipment-input'),
+    skip: () => byId('Skip'),
+};
+
+export const setupCompleteScreen = {
+    heading: () => byText('Survey Setup Complete!'),
+    next: () => byId('Next'),
+};
+
+export const surveyScreen = {
+    addObservation: () => byId('Add new bat observation'),
+    addNote: () => byId('Add survey note'),
+    returnHome: () => byId('Return home'),
 };
