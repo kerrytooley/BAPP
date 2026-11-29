@@ -1,0 +1,25 @@
+diff --git a/ios/RNFBAppCheck/RNFBAppCheckProviderFactory.m b/ios/RNFBAppCheck/RNFBAppCheckProviderFactory.m
+index 85a3646c2baf38ba330edfd16442fe1ef85bcb95..3c3b107878dc85b70b815ef3aeada6cbf775e0ac 100644
+--- a/ios/RNFBAppCheck/RNFBAppCheckProviderFactory.m
++++ b/ios/RNFBAppCheck/RNFBAppCheckProviderFactory.m
+@@ -32,10 +32,18 @@ @implementation RNFBAppCheckProviderFactory
+   }
+ 
+   if (self.providers[app.name] == nil) {
+-    DLog(@"provider initializing (with default to debug) for app %@", app.name);
++    // Firebase calls this during FirebaseApp.configure(), before JS configures a provider.
++    // Defaulting to "debug" here made release builds exchange debug tokens
++    // (invertase/react-native-firebase#9116), so only DEBUG builds default to it.
++#if DEBUG
++    NSString *defaultProviderName = @"debug";
++#else
++    NSString *defaultProviderName = @"appAttestWithDeviceCheckFallback";
++#endif
++    DLog(@"provider initializing (with default to %@) for app %@", defaultProviderName, app.name);
+     self.providers[app.name] = [RNFBAppCheckProvider new];
+     RNFBAppCheckProvider *provider = self.providers[app.name];
+-    [provider configure:app providerName:@"debug" debugToken:nil];
++    [provider configure:app providerName:defaultProviderName debugToken:nil];
+   }
+ 
+   return self.providers[app.name];

@@ -1,5 +1,6 @@
 import { FieldValidator, SurveyService } from '@bapp/domain';
 import { identifyUser, logEvent, reportError } from '@services/crashReporting';
+import { initAppCheck } from '@services/appCheck';
 
 /**
  * Firebase (react-native-firebase) backend wiring. Kept in its own module so the
@@ -40,6 +41,9 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     });
 
     const host = emulatorOptions(DEFAULT_EMULATOR_CONFIG.host);
+    // Before initFirebase, so the first Auth/Firestore/Storage requests carry a
+    // token. The Emulator Suite doesn't verify App Check, so skip it there.
+    if (!host) await initAppCheck();
     await initFirebase({
         emulator: host ? { ...DEFAULT_EMULATOR_CONFIG, host: host.host } : undefined,
     });
