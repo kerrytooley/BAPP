@@ -429,10 +429,11 @@ For full declarative IaC including Auth config, use the `google` Terraform provi
 Firebase provides a local emulator suite — Firestore, Auth, Storage, and Functions all run locally:
 
 ```bash
+cd firebase
 firebase emulators:start
 ```
 
-No cloud project needed for development. No costs incurred. The in-memory repositories serve the same purpose for now, but the emulators are needed when testing the Firebase repository implementations.
+This needs a local `firebase/.firebaserc` first; see `firebase/README.md`. No cloud project needed for development. No costs incurred. The in-memory repositories serve the same purpose for now, but the emulators are needed when testing the Firebase repository implementations.
 
 ## Cost protection
 

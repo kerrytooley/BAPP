@@ -63,7 +63,12 @@ scenarios can run there.
 ## Building the app binary
 
 The runner installs a prebuilt binary onto the device. BAPP is a managed Expo
-app, so generate the native project and build it first (from `apps/mobile`):
+app, so generate the native project and build it first (from `apps/mobile`).
+
+The scenarios expect the in-memory backend, so make sure
+`apps/mobile/.env.local` doesn't set `EXPO_PUBLIC_USE_FIREBASE`. Expo reads that
+file at build time, and the Firebase backend would point the run at the real
+`bapp-ca44b` project.
 
 ```
 # iOS simulator build

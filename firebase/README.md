@@ -156,8 +156,10 @@ emulators running:
   stays `null` locally. The on-device (client/hybrid) path needs a concrete
   `Rasterizer` — see "Media normalization & rasterization" above.
 
-Recommended: drive it through the WebdriverIO/Appium `e2e/` suite (or a manual
-dev-client session) with the app pointed at the emulators.
+Today this is done by hand in a dev-client session with the app pointed at the
+emulators. The `e2e/` suite currently runs against the in-memory backend only;
+running some of it against the emulators is a future goal (see "Future
+direction" under Testing in the root `README.md`).
 
 ## Deferred follow-ups (tracked)
 
