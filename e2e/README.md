@@ -15,8 +15,10 @@ that not every contributor has installed.
 | Feature | Scenarios |
 | --- | --- |
 | `features/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
-| `features/join-survey.feature` | Using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
-| `features/survey-status.feature` | The admin reopens the survey with the admin code and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins. An unknown admin code shows "Survey not found". |
+| `features/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
+| `features/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
+| `features/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
+| `features/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup, and reopened by the admin from another phone. |
 
 The app under test runs against the local **Firebase Emulator Suite** (Auth,
 Firestore, Storage), so every scenario goes through the real Firebase adapters
@@ -25,10 +27,23 @@ The admin scenario also checks that the survey it created is stored in the
 Firestore emulator. This step fails if the binary was built for the in-memory
 backend or the real project.
 
-Each scenario starts from an empty Firestore and a fresh app launch (the
-`Before` hook in `src/steps/common.steps.ts` clears the emulator and restarts
-the app). Scenarios that need a survey create one through the UI first, using
-the flows in `src/flows/`.
+Each scenario starts with a good connection, an empty Firestore and the app
+launched as if on a new phone (the `Before` hook in `src/steps/common.steps.ts`
+resets the network proxy, clears the emulator, clears the app's data and
+keychain, and waits for the app to sign in). Scenarios that need a survey
+create one through the UI first, using the flows in `src/flows/`.
+
+**Different phones.** There's only one simulator, so "opens the app on a
+different phone" waits until the survey in the emulator has stopped changing
+(the first phone has synced its queued writes), then clears the app's data and
+relaunches it. The survey then has to come from Firebase, not the device's
+cache, as it would for a second person.
+
+**Network conditions.** The app reaches the emulators through
+[Toxiproxy](https://github.com/Shopify/toxiproxy), so steps can cut the
+signal ("the phone loses signal" / "the phone gets signal again") or slow it
+down ("the connection to Firebase has 1500ms of latency"). See
+[The network proxy](#the-network-proxy).
 
 The date/time picker helpers (`src/support/pickers.ts`) only work on iOS so
 far. They step the native picker wheels, because typing into them is
@@ -44,9 +59,10 @@ scenarios can run there.
   `joinAsLeadAndCompleteSetup`) shared by the step definitions.
 - `src/support/` — `selectors.ts` (accessibility-id / testID / text lookups),
   `actions.ts` (tap / enterText with verify-and-retry / readText /
-  scrollIntoView), `pickers.ts` (iOS date/time wheels), `app.ts` (restart),
-  `emulators.ts` (start/stop the Firebase emulators, clear and query
-  Firestore), `world.ts` (per-scenario state).
+  scrollIntoView), `pickers.ts` (iOS date/time wheels), `app.ts` (relaunch as
+  a new phone), `emulators.ts` (start/stop the Firebase emulators, clear and
+  query Firestore, wait for sign-in and sync), `network.ts` (start/stop
+  Toxiproxy, drop the signal, add latency), `world.ts` (per-scenario state).
 - `wdio.shared.conf.ts` + `wdio.ios.conf.ts` / `wdio.android.conf.ts` — runner
   config.
 
@@ -75,6 +91,14 @@ scenarios can run there.
    No Firebase login or `firebase/.firebaserc` is needed. The runner passes the
    project id itself, and the Auth, Firestore and Storage emulators run fully
    offline.
+5. Install Toxiproxy, which simulates a poor connection between the app and the
+   emulators:
+   ```
+   brew install toxiproxy
+   toxiproxy-server --version
+   ```
+   (On Linux, use the release binaries from
+   https://github.com/Shopify/toxiproxy/releases.)
 
 ## Building the app binary
 
@@ -87,9 +111,10 @@ pnpm --filter @bapp/mobile build:e2e:android    # Android build
 ```
 
 These scripts build with `EXPO_PUBLIC_USE_FIREBASE=true` and
-`EXPO_PUBLIC_FIREBASE_EMULATOR=true` (plus
-`EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2` on Android, so the emulator
-reaches the host). They clear Metro's transform cache first, because
+`EXPO_PUBLIC_FIREBASE_EMULATOR=true`, and point the app at the Toxiproxy ports
+rather than the emulators' own (`EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080`,
+`_AUTH_PORT=19099`, `_STORAGE_PORT=19199`). The host is `127.0.0.1` on iOS and
+`10.0.2.2` on Android, so the Android emulator reaches the host machine. They clear Metro's transform cache first, because
 `EXPO_PUBLIC_*` values are inlined into the bundle and Metro **doesn't
 invalidate its cache when only these env vars change**. A plain
 `npx expo run:ios --configuration Release` after an in-memory build can
@@ -137,12 +162,40 @@ The runner manages the emulators itself (`src/support/emulators.ts`, wired into
   `firebase emulators:start --only auth,firestore,storage --project bapp-ca44b`
   and stops it when the run ends.
 - Before each scenario the runner deletes every Firestore document. It also
-  relaunches the app with the simulator's keychains cleared, so the app signs
-  in anonymously against the emulator (see "stale sign-in" under
-  Troubleshooting). **This wipes
+  relaunches the app with its data and the simulator's keychains cleared, so
+  the app has no cached surveys and signs in anonymously against the emulator
+  (see "stale sign-in" under Troubleshooting). **This wipes
   every keychain on the test simulator**, so use one you don't mind resetting.
 - Emulator data lives only as long as the emulators run. Open the Emulator UI
   at http://127.0.0.1:4000 while a run is in progress to inspect it.
+
+### The network proxy
+
+The runner also manages Toxiproxy (`src/support/network.ts`). It reuses a
+`toxiproxy-server` already listening on port 8474, or starts one and stops it
+when the run ends. It then creates three proxies, which the e2e build talks to:
+
+| Proxy | App connects to | Forwards to |
+| --- | --- | --- |
+| `firestore` | 127.0.0.1:18080 | 127.0.0.1:8080 |
+| `auth` | 127.0.0.1:19099 | 127.0.0.1:9099 |
+| `storage` | 127.0.0.1:19199 | 127.0.0.1:9199 |
+
+Losing signal disables the proxies (open connections close and new ones are
+refused); latency adds a `latency` toxic each way. Every scenario starts with
+the proxies reset. The runner's own calls to the emulators skip the proxy.
+
+Caveats:
+
+- A phone whose very first launch is offline can't sign in anonymously until a
+  later launch, so its writes are rejected once the signal returns. The
+  scenarios avoid this: each new phone waits for its sign-in before a step
+  drops the signal.
+- Storage download URLs point at the emulator directly, not the proxy. The
+  scenarios skip photo uploads, so nothing depends on this yet.
+- After the signal returns, the Firestore SDK reconnects on its own backoff
+  timer, so a sync can take a few seconds. The "saved in the Firebase emulator"
+  step waits up to 60s.
 
 The project id must match the one in the app's `GoogleService-Info.plist` /
 `google-services.json` (`bapp-ca44b`), because the emulators run in
@@ -155,15 +208,23 @@ project. Override it with `FIREBASE_PROJECT_ID` if the native config changes.
   the value back and retries. A trailing newline submits the field and
   dismisses the keyboard, because `hideKeyboard()` doesn't work on these
   inputs.
-- **Merged labels:** a container with an accessibility label (e.g. a modal, or
-  an `Expandable` header) hides its children. Match it with `byLabelPrefix` or
-  its own label, not the inner text.
+- **Merged labels:** an accessible container (e.g. an `Expandable` header)
+  hides its children. Match it with `byLabelPrefix` or its own label, not the
+  inner text. `ConfirmModal` is deliberately not accessible as a whole, so its
+  title, message and buttons (e.g. `~OK`) can each be found.
 - **Quoted captures:** use `"([^"]*)"` rather than `"(.*)"` in step regexes
   when a longer step starts with the same words. Otherwise both match, and
   Cucumber skips the step as ambiguous.
 
 ## Troubleshooting
 
+- **"Toxiproxy isn't reachable" / "Couldn't start toxiproxy-server"**:
+  install it (`brew install toxiproxy`). If another `toxiproxy-server` holds
+  port 8474 or one of the proxy ports, stop it.
+- **Every scenario fails at the first Firebase call, or the app never signs
+  in**: the binary wasn't built with the proxy ports, or the proxies aren't
+  running. Rebuild with `build:e2e:ios` / `build:e2e:android` (not a plain
+  `expo run`).
 - **"No survey with admin code … in the Firestore emulator"**: the binary
   isn't using the emulators. It was built for the in-memory backend, or from a
   stale Metro cache. Rebuild with `pnpm --filter @bapp/mobile build:e2e:ios`.

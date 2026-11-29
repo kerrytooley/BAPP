@@ -5,7 +5,7 @@ import { adminCodeScreen, surveyStatusScreen } from '../screens/admin.screen';
 import { surveyScreen } from '../screens/surveyor.screen';
 import { setUpSurvey, openSurveyStatus, openSurveyWithAdminCode } from '../flows/admin';
 import { joinAsLeadAndCompleteSetup } from '../flows/surveyor';
-import { tap, readText, scrollIntoView } from '../support/actions';
+import { tap, readText, scrollIntoView, retryUntilDisplayed } from '../support/actions';
 import { state } from '../support/world';
 
 Given(
@@ -24,11 +24,29 @@ Given(
 
 When('the admin reopens the survey with their admin code', openSurveyStatus);
 
+When('the admin enters their admin code', async () => {
+    if (!state.adminCode) throw new Error('No admin code was captured from the admin flow');
+    await openSurveyWithAdminCode(state.adminCode);
+});
+
 When(/^the admin tries to reopen a survey with the admin code "(.*)"$/, openSurveyWithAdminCode);
 
 Then(/^the admin sees "Survey not found"$/, async () => {
     await expect(adminCodeScreen.notFound()).toBeDisplayed();
 });
+
+Then(/^the admin sees "Couldn't load the survey"$/, async () => {
+    await expect(adminCodeScreen.connectionError()).toBeDisplayed();
+    await expect(adminCodeScreen.notFound()).not.toBeDisplayed();
+});
+
+When('the admin dismisses the message and tries again', () =>
+    retryUntilDisplayed(async () => {
+        const dismiss = adminCodeScreen.dismissError();
+        if (await dismiss.isDisplayed().catch(() => false)) await tap(dismiss);
+        await tap(adminCodeScreen.continue());
+    }, surveyStatusScreen.heading),
+);
 
 Then(/^the survey status shows the survey "(.*)"$/, async (title: string) => {
     await expect(surveyStatusScreen.text(title)).toBeDisplayed();

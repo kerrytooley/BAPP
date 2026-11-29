@@ -90,6 +90,9 @@ changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
    `apps/mobile/src/services/firebaseSurveyService.ts`. Point it at the local
    emulator with `EXPO_PUBLIC_FIREBASE_EMULATOR=true` (and, on the **Android
    emulator**, `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2` to reach the host).
+   The ports default to those in `firebase.json`; override them with
+   `EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT`, `_AUTH_PORT` and
+   `_STORAGE_PORT` (the e2e build uses these to route through Toxiproxy).
    With the flag unset the app uses the in-memory backend exactly as before.
 
 
@@ -161,7 +164,9 @@ Today this is done by hand in a dev-client session with the app pointed at the
 emulators, plus the `e2e/` suite. The e2e suite runs against the Auth,
 Firestore and Storage emulators (started by the runner with
 `--project bapp-ca44b`), so it covers survey create/lookup/join round-trips and the security rules on
-the create, join and survey-status flows. Media upload and download aren't covered yet: the scenarios skip the
+the create, join and survey-status flows. It also covers offline/online sync
+and lookups on a fresh device (no local cache), with lost signal and high
+latency simulated by Toxiproxy between the app and the emulators. Media upload and download aren't covered yet: the scenarios skip the
 photo steps. See `e2e/README.md` and "Future direction" under Testing in the
 root `README.md`.
 

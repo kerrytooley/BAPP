@@ -13,6 +13,7 @@ export const PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? 'bapp-ca44b';
 const HOST = process.env.FIREBASE_EMULATOR_HOST ?? '127.0.0.1';
 const HUB = `http://${HOST}:4400`;
 const FIRESTORE = `http://${HOST}:8080`;
+const AUTH = `http://${HOST}:9099`;
 const DOCUMENTS = `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 const REQUIRED_EMULATORS = ['auth', 'firestore', 'storage'];
 // "owner" bypasses security rules on the Firestore emulator REST API.
@@ -140,4 +141,71 @@ export async function findSurveys(
     }
     const rows = (await res.json()) as { document?: Record<string, unknown> }[];
     return rows.flatMap((row) => (row.document ? [row.document] : []));
+}
+
+type FirestoreDoc = { name: string; updateTime: string };
+
+async function listChildren(parent: string, collectionId: string): Promise<FirestoreDoc[]> {
+    const res = await fetch(`${FIRESTORE}/v1/${parent}/${collectionId}?pageSize=300`, { headers: ADMIN_HEADERS });
+    if (!res.ok) {
+        throw new Error(`[e2e] Firestore emulator list failed: ${res.status} ${await res.text()}`);
+    }
+    return ((await res.json()) as { documents?: FirestoreDoc[] }).documents ?? [];
+}
+
+/** A fingerprint of the survey and its child documents, or undefined if it isn't saved yet. */
+async function surveySnapshot(adminCode: string): Promise<string | undefined> {
+    const [survey] = (await findSurveys('adminCode', adminCode)) as unknown as FirestoreDoc[];
+    if (!survey) return undefined;
+    const children = await Promise.all(
+        ['locations', 'surveyors', 'observations'].map((id) => listChildren(survey.name, id)),
+    );
+    return JSON.stringify([survey, ...children.flat()].map(({ name, updateTime }) => [name, updateTime]));
+}
+
+/**
+ * Wait until the survey with this admin code is in the emulator and has stopped
+ * changing, i.e. the phone that made the changes has finished syncing them. The
+ * app writes offline-first, so changes can still be queued on the phone just
+ * after the UI shows them.
+ */
+export async function waitForSurveyToSync(adminCode: string, timeoutMs = 30_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    let previous: string | undefined;
+    let stableSince = 0;
+    while (Date.now() < deadline) {
+        const current = await surveySnapshot(adminCode);
+        if (current && current === previous) {
+            if (Date.now() - stableSince >= 1500) return;
+        } else {
+            previous = current;
+            stableSince = Date.now();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error(`[e2e] The survey with admin code ${adminCode} didn't sync to the Firestore emulator within ${timeoutMs / 1000}s`);
+}
+
+/** How many users the Auth emulator has (each fresh app launch signs in anonymously). */
+export async function countAuthUsers(): Promise<number> {
+    const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:query`, {
+        method: 'POST',
+        headers: ADMIN_HEADERS,
+        body: JSON.stringify({ returnUserInfo: false }),
+    });
+    if (!res.ok) {
+        throw new Error(`[e2e] Auth emulator query failed: ${res.status} ${await res.text()}`);
+    }
+    return Number(((await res.json()) as { recordsCount?: string }).recordsCount ?? 0);
+}
+
+/** Wait until the Auth emulator has more than `count` users, i.e. the app has signed in. */
+export async function waitForNewSignIn(count: number, timeoutMs = 30_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while ((await countAuthUsers()) <= count) {
+        if (Date.now() > deadline) {
+            throw new Error(`[e2e] The app didn't sign in to the Auth emulator within ${timeoutMs / 1000}s`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
 }

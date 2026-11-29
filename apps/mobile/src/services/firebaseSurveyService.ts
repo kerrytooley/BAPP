@@ -13,11 +13,28 @@ export function isFirebaseEnabled(): boolean {
     return process.env.EXPO_PUBLIC_USE_FIREBASE === 'true';
 }
 
-/** Connect to the local Emulator Suite when `EXPO_PUBLIC_FIREBASE_EMULATOR=true`. */
-function emulatorOptions(defaultHost: string): { host: string } | undefined {
+type EmulatorConfig = { host: string; firestorePort: number; authPort: number; storagePort: number };
+
+function portOrDefault(value: string | undefined, fallback: number): number {
+    const port = Number(value);
+    return value && Number.isInteger(port) && port > 0 ? port : fallback;
+}
+
+/**
+ * Emulator Suite settings when `EXPO_PUBLIC_FIREBASE_EMULATOR=true`, else
+ * undefined. Host and ports can be overridden (the e2e build points the ports at
+ * a Toxiproxy in front of the emulators to simulate a poor connection). Each env
+ * var is read literally so Expo can inline it into the bundle.
+ */
+export function emulatorConfig(defaults: EmulatorConfig): EmulatorConfig | undefined {
     if (process.env.EXPO_PUBLIC_FIREBASE_EMULATOR !== 'true') return undefined;
-    // Android emulators reach the host machine via 10.0.2.2, not localhost.
-    return { host: process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST ?? defaultHost };
+    return {
+        // Android emulators reach the host machine via 10.0.2.2, not localhost.
+        host: process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || defaults.host,
+        firestorePort: portOrDefault(process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT, defaults.firestorePort),
+        authPort: portOrDefault(process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT, defaults.authPort),
+        storagePort: portOrDefault(process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT, defaults.storagePort),
+    };
 }
 
 /** Build the Firebase backend, initialising the native SDK (+ emulators if requested). */
@@ -40,13 +57,11 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         error: (error, context) => reportError(error, `[firebase] ${context}`),
     });
 
-    const host = emulatorOptions(DEFAULT_EMULATOR_CONFIG.host);
+    const emulator = emulatorConfig(DEFAULT_EMULATOR_CONFIG);
     // Before initFirebase, so the first Auth/Firestore/Storage requests carry a
     // token. The Emulator Suite doesn't verify App Check, so skip it there.
-    if (!host) await initAppCheck();
-    await initFirebase({
-        emulator: host ? { ...DEFAULT_EMULATOR_CONFIG, host: host.host } : undefined,
-    });
+    if (!emulator) await initAppCheck();
+    await initFirebase({ emulator });
     onAuthStateChanged(getFirebaseAuth(), (user) => identifyUser(user?.uid ?? null));
 
     const surveyRepo = new FirebaseSurveyRepository();

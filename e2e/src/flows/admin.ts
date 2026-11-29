@@ -1,4 +1,4 @@
-import { expect } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 
 import { welcomeScreen } from '../screens/welcome.screen';
 import {
@@ -53,8 +53,15 @@ export async function scheduleSurvey({ start, sunset, end }: SurveySchedule): Pr
 
 export async function saveAdminCode(): Promise<void> {
     await expect(saveAdminCodeScreen.heading()).toBeDisplayed();
-    const code = await readText(saveAdminCodeScreen.code());
-    expect(code).toMatch(CODE_PATTERN);
+    // The code shows once the survey has loaded from the device. Offline, that
+    // waits for Firestore to decide it has no connection.
+    let code = '';
+    const started = Date.now();
+    await browser.waitUntil(async () => CODE_PATTERN.test((code = await readText(saveAdminCodeScreen.code()))), {
+        timeoutMsg: `The admin code didn't appear (last read "${code}")`,
+    });
+    const waitedMs = Date.now() - started;
+    if (waitedMs > 2000) console.log(`[e2e] The admin code took ${(waitedMs / 1000).toFixed(1)}s to appear`);
     state.adminCode = code;
 }
 

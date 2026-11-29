@@ -1,20 +1,50 @@
-import { Before, Given } from '@wdio/cucumber-framework';
+import { Before, Given, When } from '@wdio/cucumber-framework';
 import { expect } from '@wdio/globals';
 
 import { welcomeScreen } from '../screens/welcome.screen';
-import { restartApp } from '../support/app';
-import { clearFirestore } from '../support/emulators';
-import { resetState } from '../support/world';
+import { launchOnFreshDevice } from '../support/app';
+import { clearFirestore, countAuthUsers, waitForNewSignIn, waitForSurveyToSync } from '../support/emulators';
+import { addLatency, loseSignal, resetNetwork, restoreSignal } from '../support/network';
+import { resetState, state } from '../support/world';
 
-// Each scenario starts with an empty Firestore emulator and a freshly launched,
-// signed-out app on the welcome screen. This includes the first scenario, so a
-// user left in the keychain from an earlier run is cleared too.
+/**
+ * Launch the app as a new phone and wait until it has signed in anonymously, so
+ * a scenario can then drop the signal knowing the phone already has a user. (A
+ * phone whose very first launch is offline can't sign in until a later launch.)
+ */
+async function startOnNewPhone(): Promise<void> {
+    const users = await countAuthUsers();
+    await launchOnFreshDevice();
+    await waitForNewSignIn(users);
+    await expect(welcomeScreen.joinAsAdmin()).toBeDisplayed();
+}
+
+// Each scenario starts with a good connection, an empty Firestore emulator, and
+// the app launched as if on a new phone (no local data, signed out) on the
+// welcome screen. This includes the first scenario, so nothing carries over
+// from an earlier run.
 Before(async () => {
     resetState();
+    await resetNetwork();
     await clearFirestore();
-    await restartApp();
+    await startOnNewPhone();
 });
 
 Given('the app is open on the welcome screen', async () => {
     await expect(welcomeScreen.joinAsAdmin()).toBeDisplayed();
 });
+
+// Models someone else picking up the survey on their own phone: once the first
+// phone has synced, the app starts again with no local data, so the survey has
+// to be fetched from Firebase rather than read from the device's cache.
+When(/^the (?:admin|surveyor) opens the app on a different phone$/, async () => {
+    if (!state.adminCode) throw new Error('No admin code was captured from the admin flow');
+    await waitForSurveyToSync(state.adminCode);
+    await startOnNewPhone();
+});
+
+Given('the phone loses signal', loseSignal);
+
+When('the phone gets signal again', restoreSignal);
+
+Given(/^the connection to Firebase has (\d+)ms of latency$/, (ms: string) => addLatency(Number(ms)));

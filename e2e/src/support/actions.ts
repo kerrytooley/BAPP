@@ -64,3 +64,28 @@ export async function scrollIntoView(
     }
     throw new Error(`Element ${element.selector} is still off screen after scrolling`);
 }
+
+/**
+ * Taps `retry` until `succeeded` appears, like a user trying again until the
+ * app gets through. After the signal returns, Firestore reconnects on its own
+ * backoff timer, so the first retries can still fail. Logs how long it took.
+ */
+export async function retryUntilDisplayed(
+    retry: () => Promise<void>,
+    succeeded: () => ChainablePromiseElement,
+    { timeoutMs = 60_000, attemptMs = 5_000 } = {},
+): Promise<void> {
+    const started = Date.now();
+    for (let attempt = 1; ; attempt++) {
+        await retry();
+        if (await succeeded().waitForDisplayed({ timeout: attemptMs }).catch(() => false)) {
+            if (attempt > 1) {
+                console.log(`[e2e] Got through on attempt ${attempt}, after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+            }
+            return;
+        }
+        if (Date.now() - started > timeoutMs) {
+            throw new Error(`[e2e] Still failing after ${attempt} attempts over ${timeoutMs / 1000}s`);
+        }
+    }
+}

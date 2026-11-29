@@ -52,6 +52,8 @@ export const adminCodeScreen = {
     continue: () => byId('Continue'),
     // The modal is exposed as one element labelled "<title>, <message>, OK".
     notFound: () => byLabelPrefix('Survey not found'),
+    connectionError: () => byLabelPrefix("Couldn't load the survey"),
+    dismissError: () => byId('OK'),
 };
 
 export const surveyStatusScreen = {

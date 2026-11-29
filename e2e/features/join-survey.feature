@@ -6,6 +6,7 @@ Feature: Surveyor joins a survey
   Background:
     Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
     And the admin has returned to the welcome screen
+    And the surveyor opens the app on a different phone
 
   Scenario: Lead surveyor joins with the shared code and completes setup
     When the surveyor chooses to join as a surveyor

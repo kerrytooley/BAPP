@@ -6,6 +6,7 @@ Feature: Admin views survey status
   Scenario: Admin reopens a scheduled survey and sees its details
     Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice", scheduled a year from today starting at "20:00" with sunset at "20:30" and ending at "23:00"
     And the admin has returned to the welcome screen
+    And the admin opens the app on a different phone
     When the admin reopens the survey with their admin code
     Then the survey status shows the survey "Dusk count - SW1A 1AA"
     And the survey status shows the scheduled date
@@ -30,7 +31,9 @@ Feature: Admin views survey status
   Scenario: Admin sees the lead surveyor's setup progress after they join
     Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
     And the admin has returned to the welcome screen
+    And the surveyor opens the app on a different phone
     And the lead surveyor "Alice" has joined, entered the start weather and skipped the photos and equipment
+    And the admin opens the app on a different phone
     When the admin reopens the survey with their admin code
     And the admin expands "Lead Surveyor: Alice"
     Then the survey status shows:

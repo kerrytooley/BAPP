@@ -19,7 +19,7 @@ import {
     skipLocationPhotos,
     skipEquipmentDetails,
 } from '../flows/surveyor';
-import { tap, readText } from '../support/actions';
+import { tap, readText, retryUntilDisplayed } from '../support/actions';
 
 Given(
     /^an admin has set up the survey "([^"]*)" in "([^"]*)" with lead surveyor "([^"]*)"$/,
@@ -38,6 +38,10 @@ When('the surveyor chooses to join as a surveyor', async () => {
 When('enters the shared surveyor code', enterSharedSurveyorCode);
 
 When(/^enters the surveyor code "(.*)"$/, enterSurveyorCode);
+
+When('the surveyor tries the code again', () =>
+    retryUntilDisplayed(() => tap(inputCodeScreen.continue()), codeConfirmationScreen.heading),
+);
 
 Then(/^the surveyor sees the error "(.*)"$/, async (message: string) => {
     await expect(inputCodeScreen.error(message)).toBeDisplayed();

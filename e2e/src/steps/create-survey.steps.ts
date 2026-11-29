@@ -69,14 +69,33 @@ Then('the surveyor code differs from the admin code', async () => {
 
 // Proves the build is wired to the emulator, not the in-memory backend or the
 // real project. Firestore writes are queued locally first, so poll for the sync.
+// The timeout allows for the SDK backing off its reconnects after lost signal.
 Then('the survey is saved in the Firebase emulator', async () => {
     await browser.waitUntil(
         async () => (await findSurveys('adminCode', state.adminCode!)).length === 1,
         {
-            timeout: 15000,
+            timeout: 60000,
+            interval: 1000,
             timeoutMsg: `No survey with admin code ${state.adminCode} in the Firestore emulator. Was the app built with EXPO_PUBLIC_USE_FIREBASE=true and EXPO_PUBLIC_FIREBASE_EMULATOR=true?`,
         },
     );
     const [survey] = await findSurveys('surveyorCode', state.surveyCode!);
     expect(survey).toBeDefined();
+});
+
+Then('the start weather is saved in the Firebase emulator', async () => {
+    await browser.waitUntil(
+        async () => {
+            const [survey] = (await findSurveys('adminCode', state.adminCode!)) as {
+                fields?: { startWeather?: { mapValue?: unknown } };
+            }[];
+            // An unset value comes back as { nullValue: null }.
+            return survey?.fields?.startWeather?.mapValue !== undefined;
+        },
+        { timeout: 60000, interval: 1000, timeoutMsg: 'The start weather never reached the Firestore emulator' },
+    );
+});
+
+Then('the survey is not yet saved in the Firebase emulator', async () => {
+    expect(await findSurveys('adminCode', state.adminCode!)).toHaveLength(0);
 });

@@ -1,5 +1,6 @@
 import type { Options } from '@wdio/types';
 import { ensureEmulatorsRunning, stopEmulators } from './src/support/emulators';
+import { ensureToxiproxyRunning, stopToxiproxy } from './src/support/network';
 
 // Shared WebdriverIO configuration for the BAPP mobile e2e suite.
 // Platform-specific configs (wdio.ios.conf.ts / wdio.android.conf.ts) extend
@@ -30,10 +31,22 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
         ],
     ],
 
-    // The app under test is built against the Firebase Emulator Suite. Start it
-    // for the run (or reuse one already running) and stop it afterwards.
-    onPrepare: ensureEmulatorsRunning,
-    onComplete: stopEmulators,
+    // The app under test is built against the Firebase Emulator Suite, reached
+    // through Toxiproxy so scenarios can degrade the connection. Start both for
+    // the run (or reuse ones already running) and stop them afterwards.
+    onPrepare: async () => {
+        await ensureEmulatorsRunning();
+        try {
+            await ensureToxiproxyRunning();
+        } catch (error) {
+            await stopEmulators();
+            throw error;
+        }
+    },
+    onComplete: async () => {
+        await stopToxiproxy();
+        await stopEmulators();
+    },
 
     framework: 'cucumber',
     reporters: ['spec'],

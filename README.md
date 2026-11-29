@@ -166,6 +166,7 @@ BAPP/
 | [CocoaPods](https://cocoapods.org/) | latest | iOS builds: `brew install cocoapods` |
 | Android Studio (SDK, platform tools, an AVD) + JDK 17 | latest | Android builds; set `ANDROID_HOME` and put `adb` on your `PATH` |
 | [Firebase CLI](https://firebase.google.com/docs/cli) + JDK 21 | latest | The local Firebase Emulator Suite, which the e2e tests run against. Requires Java 11+; Firestore will soon require 21. `npm i -g firebase-tools` |
+| [Toxiproxy](https://github.com/Shopify/toxiproxy) | latest | The e2e tests, which use it to simulate lost signal and a slow connection between the app and the emulators: `brew install toxiproxy` |
 | EAS CLI | repo dev dependency | Cloud builds: `pnpm --filter @bapp/mobile exec eas …` (no global install needed) |
 
 You don't need Expo Go. BAPP uses native modules (React Native Firebase), so it
@@ -316,7 +317,7 @@ by the e2e suite and by hand on a device or simulator (see `firebase/README.md`)
 | Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
 | Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
 | Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
-| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining and checking the status of a survey. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
+| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
 
 To run everything CI runs:
 
@@ -336,10 +337,14 @@ for every push and pull request.
 
 The e2e build uses the **Firebase Emulator Suite**, so scenarios go through
 the real Firebase adapters and Firestore rules without touching `bapp-ca44b`.
-The runner starts the emulators (or reuses ones already running), clears
-Firestore and the simulator keychain before each scenario, and stops the
-emulators afterwards. You need the Firebase CLI and a JDK installed (see
-"Tools"). The short version (full setup is in
+The app reaches the emulators through [Toxiproxy](https://github.com/Shopify/toxiproxy),
+so scenarios can drop the signal or add latency. Scenarios also switch to a
+"different phone" (the app relaunched with its data cleared) so that surveys
+are fetched from Firebase rather than the device's cache. The runner starts
+the emulators and Toxiproxy (or reuses ones already running), clears Firestore,
+the app's data and the simulator keychain before each scenario, and stops what
+it started afterwards. You need the Firebase CLI, a JDK and Toxiproxy installed
+(see "Tools"). The short version (full setup is in
 [`e2e/README.md`](e2e/README.md)):
 
 ```bash
@@ -351,15 +356,16 @@ IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
 ```
 
 Always build with `build:e2e:ios` (or `build:e2e:android`) rather than a plain
-`expo run:ios`. It sets the emulator env vars and clears the Metro cache,
-without which you can get an in-memory binary. The create-survey scenario
+`expo run:ios`. It sets the emulator env vars (pointing the app at the
+Toxiproxy ports) and clears the Metro cache, without which you can get an
+in-memory binary. The create-survey scenario
 checks that the survey reached the Firestore emulator, so a wrongly built
 binary fails fast.
 
 Set `IOS_DEVICE`/`IOS_VERSION` to a simulator you have installed
 (`xcrun simctl list devices available`); the default is "iPhone 15". The runner
 wipes that simulator's keychains. The Release build embeds the JS bundle, so
-rebuild after changing app code. The full suite takes about 5 minutes.
+rebuild after changing app code. The full suite takes about 9 minutes.
 
 If Appium fails at startup with
 `The requested module 'minimatch' does not provide an export named 'Minimatch'`,
