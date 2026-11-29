@@ -27,6 +27,8 @@ Firestore's client SDK has built-in offline persistence. When the device is offl
 
 **Reading back our own writes**: repositories queue writes without awaiting them (the promise only resolves on server ack) and return the doc from the cache via `readOwnWrite`. RNFB sends each call to the native SDK separately, and on Android they run on a thread pool, so an immediate `getDocFromCache` can overtake the write it follows. `readOwnWrite` polls the cache until the doc carries the write's `updatedAt` stamp.
 
+**Surveyor order**: Firestore returns subcollection docs in document-ID order, and IDs are random. Every surveyor read (`findBySurveyId`, `subscribeBySurveyId`, `getSurveyContext`, `subscribeSurveyContext`) therefore sorts with the domain's `compareSurveyors`: lead first, then by `createdAt`, then by ID. Screens can rely on the list order.
+
 **Recommended SDK**: use `@react-native-firebase/firestore` (native SDK) rather than the Firebase JS SDK. The native SDK has offline persistence enabled by default and uses SQLite, which is more robust for the offline-heavy field survey use case.
 
 **Typical surveyor experience:**

@@ -1,5 +1,6 @@
 import {
   applySurveyDefaults,
+  compareSurveyors,
   type Survey,
   type CreateSurveyInput,
   type UpdateSurveyInput,
@@ -152,7 +153,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     return {
       survey: fromSurveyDoc(surveySnap),
       locations: locationsSnap.docs.map(fromLocationDoc),
-      surveyors: surveyorsSnap.docs.map(fromSurveyorDoc),
+      surveyors: surveyorsSnap.docs.map(fromSurveyorDoc).sort(compareSurveyors),
       observations: observationsSnap.docs.map(fromObservationDoc),
     };
   }
@@ -195,7 +196,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
         emit('locations');
       }),
       onSnapshot(collection(db, COLLECTION, surveyId, 'surveyors'), options, (snap) => {
-        surveyors = snap.docs.map(fromSurveyorDoc);
+        surveyors = snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
         emit('surveyors');
       }),
       onSnapshot(collection(db, COLLECTION, surveyId, 'observations'), options, (snap) => {

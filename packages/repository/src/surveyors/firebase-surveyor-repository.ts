@@ -1,5 +1,6 @@
 import {
   applySurveyorDefaults,
+  compareSurveyors,
   type Surveyor,
   type CreateSurveyorInput,
   type UpdateSurveyorInput,
@@ -72,7 +73,7 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
 
   async findBySurveyId(surveyId: string): Promise<Surveyor[]> {
     const snap = await getDocsCacheFirst(collection(getDb(), 'surveys', surveyId, SUBCOLLECTION));
-    return snap.docs.map(fromSurveyorDoc);
+    return snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
   }
 
   async update(id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
@@ -98,6 +99,6 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
 
   subscribeBySurveyId(surveyId: string, callback: (surveyors: Surveyor[]) => void): Unsubscribe {
     const col = collection(getDb(), 'surveys', surveyId, SUBCOLLECTION);
-    return onSnapshot(col, (snap) => callback(snap.docs.map(fromSurveyorDoc)));
+    return onSnapshot(col, (snap) => callback(snap.docs.map(fromSurveyorDoc).sort(compareSurveyors)));
   }
 }
