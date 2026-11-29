@@ -165,7 +165,7 @@ BAPP/
 | Xcode + Command Line Tools + an iOS Simulator runtime | Xcode 26 | iOS builds (macOS only) |
 | [CocoaPods](https://cocoapods.org/) | latest | iOS builds: `brew install cocoapods` |
 | Android Studio (SDK, platform tools, an AVD) + JDK 17 | latest | Android builds; set `ANDROID_HOME` and put `adb` on your `PATH` |
-| [Firebase CLI](https://firebase.google.com/docs/cli) + JDK 21 | latest | Optional: the local Firebase Emulator Suite. Requires Java 11+; Firestore will soon require 21. `npm i -g firebase-tools` |
+| [Firebase CLI](https://firebase.google.com/docs/cli) + JDK 21 | latest | The local Firebase Emulator Suite, which the e2e tests run against. Requires Java 11+; Firestore will soon require 21. `npm i -g firebase-tools` |
 | EAS CLI | repo dev dependency | Cloud builds: `pnpm --filter @bapp/mobile exec eas …` (no global install needed) |
 
 You don't need Expo Go. BAPP uses native modules (React Native Firebase), so it
@@ -234,9 +234,15 @@ EXPO_PUBLIC_USE_FIREBASE=true pnpm ios
 > or the emulators for day-to-day work, and clean up any test data you create.
 
 `EXPO_PUBLIC_*` values are compiled into the JS bundle at build time. After
-changing one, restart Metro with `pnpm start --clear`. Expo also reads
-`.env.local` for Release builds, so anything set there (e.g.
-`EXPO_PUBLIC_USE_FIREBASE=true`) changes which backend e2e builds use.
+changing one, restart Metro with `pnpm start --clear`. Release builds don't
+take `--clear`, and Metro's cache doesn't notice env-only changes, so clear
+`"$TMPDIR/metro-cache"` before a Release build that switches backend (the
+`build:e2e:*` scripts do this). Expo also reads `.env.local` at build time.
+
+Firebase Auth keeps its anonymous user in the iOS keychain, which survives
+reinstalls. After switching between the real project and the emulators, that
+user can't refresh its token, so Firestore requests fail. Reset the
+simulator's keychain with `xcrun simctl keychain booted reset`.
 
 ### Firebase App Check (one-time, per developer)
 
@@ -295,10 +301,11 @@ minutes, requests from your build appear as *verified*. Release builds ignore
 
 ### Test suites and the backend each one uses
 
-No automated suite touches a real Firebase project or the Emulator Suite today.
-The Firebase adapters (`packages/repository/src/firebase`, which wrap the React
-Native Firebase SDK) can't run under Node, so they are only verified by hand on
-a device or simulator (see `firebase/README.md`).
+No automated suite touches a real Firebase project. The e2e suite runs against
+the local Firebase Emulator Suite. Everything else uses in-memory repositories
+or mocks. The Firebase adapters (`packages/repository/src/firebase`, which wrap
+the React Native Firebase SDK) can't run under Node, so they are exercised only
+by the e2e suite and by hand on a device or simulator (see `firebase/README.md`).
 
 | Suite | Command (from repo root) | Runner | Backend | In CI? |
 | --- | --- | --- | --- | --- |
@@ -309,7 +316,7 @@ a device or simulator (see `firebase/README.md`).
 | Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
 | Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
 | Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
-| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | In-memory, on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining and checking the status of a survey. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
+| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining and checking the status of a survey. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
 
 To run everything CI runs:
 
@@ -327,23 +334,32 @@ for every push and pull request.
 
 ### End-to-end tests
 
-The e2e build doesn't set `EXPO_PUBLIC_USE_FIREBASE`, so it uses the in-memory
-backend. Make sure your `apps/mobile/.env.local` doesn't set it either, because
-Expo reads that file at build time. The short version (full setup is in
+The e2e build uses the **Firebase Emulator Suite**, so scenarios go through
+the real Firebase adapters and Firestore rules without touching `bapp-ca44b`.
+The runner starts the emulators (or reuses ones already running), clears
+Firestore and the simulator keychain before each scenario, and stops the
+emulators afterwards. You need the Firebase CLI and a JDK installed (see
+"Tools"). The short version (full setup is in
 [`e2e/README.md`](e2e/README.md)):
 
 ```bash
 pnpm --filter @bapp/e2e exec appium driver install xcuitest   # one-time
-cd apps/mobile && npx expo run:ios --configuration Release --no-bundler
+pnpm --filter @bapp/mobile build:e2e:ios   # Release build wired to the emulators
 IOS_APP_PATH=$(ls -d ~/Library/Developer/Xcode/DerivedData/BAPP-*/Build/Products/Release-iphonesimulator/BAPP.app) \
 IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
   pnpm --filter @bapp/e2e test:ios
 ```
 
+Always build with `build:e2e:ios` (or `build:e2e:android`) rather than a plain
+`expo run:ios`. It sets the emulator env vars and clears the Metro cache,
+without which you can get an in-memory binary. The create-survey scenario
+checks that the survey reached the Firestore emulator, so a wrongly built
+binary fails fast.
+
 Set `IOS_DEVICE`/`IOS_VERSION` to a simulator you have installed
-(`xcrun simctl list devices available`); the default is "iPhone 15". The
-Release build embeds the JS bundle, so rebuild after changing app code. The
-full suite takes about 5 minutes.
+(`xcrun simctl list devices available`); the default is "iPhone 15". The runner
+wipes that simulator's keychains. The Release build embeds the JS bundle, so
+rebuild after changing app code. The full suite takes about 5 minutes.
 
 If Appium fails at startup with
 `The requested module 'minimatch' does not provide an export named 'Minimatch'`,
@@ -352,17 +368,16 @@ Delete it and reinstall: `rm -rf e2e/node_modules && pnpm install`.
 
 ### Future direction
 
-Today every automated suite runs against in-memory repositories or mocks, and
-the only real Firebase project (`bapp-ca44b`) is production. Over time we
-intend to:
+Today the e2e suite runs against the Firebase Emulator Suite, every other
+automated suite runs against in-memory repositories or mocks, and the only real
+Firebase project (`bapp-ca44b`) is production. Over time we intend to:
 
-- move selected suites (likely repository and integration tests of the Firebase
-  adapters, and some e2e scenarios) onto the **Firebase Emulator Suite**, so
-  that Firestore/Storage rules and adapter behaviour are tested automatically;
+- move more suites (likely repository and integration tests of the Firebase
+  adapters) onto the **Firebase Emulator Suite**, so that Firestore/Storage
+  rules and adapter behaviour are tested more directly;
 - create a **separate development Firebase project** for any test that needs
   a real backend, so tests and local runs never touch production data;
 - run more of this (emulator-backed tests, and possibly e2e) in CI.
 
-None of this is in place yet. Until it is, keep tests on in-memory or the
-emulators, and treat `EXPO_PUBLIC_USE_FIREBASE=true` without the emulator as
-"touching production".
+Until then, keep tests on in-memory or the emulators, and treat
+`EXPO_PUBLIC_USE_FIREBASE=true` without the emulator as "touching production".

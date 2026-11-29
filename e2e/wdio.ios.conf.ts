@@ -2,8 +2,8 @@ import path from 'node:path';
 import { shared } from './wdio.shared.conf';
 
 // Path to the built .app (simulator build). Override with IOS_APP_PATH.
-// Build it first, e.g. from apps/mobile:
-//   npx expo run:ios --configuration Release --no-bundler
+// Build it first (Release, wired to the Firebase emulators):
+//   pnpm --filter @bapp/mobile build:e2e:ios
 // then point IOS_APP_PATH at the produced `BAPP.app` in DerivedData / ios/build.
 const app =
     process.env.IOS_APP_PATH ??

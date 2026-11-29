@@ -1,0 +1,143 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
+
+/**
+ * Firebase Emulator Suite helpers for the e2e run. The app under test is built
+ * with `EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true`, so it
+ * talks to these emulators on localhost (ports from firebase/firebase.json).
+ */
+
+// Must match the project id in the app's GoogleService-Info.plist /
+// google-services.json: the emulators run in single-project mode.
+export const PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? 'bapp-ca44b';
+const HOST = process.env.FIREBASE_EMULATOR_HOST ?? '127.0.0.1';
+const HUB = `http://${HOST}:4400`;
+const FIRESTORE = `http://${HOST}:8080`;
+const DOCUMENTS = `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+const REQUIRED_EMULATORS = ['auth', 'firestore', 'storage'];
+// "owner" bypasses security rules on the Firestore emulator REST API.
+const ADMIN_HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+
+const FIREBASE_DIR = path.resolve(__dirname, '../../../firebase');
+const START_TIMEOUT_MS = 90_000;
+
+let emulatorProcess: ChildProcess | undefined;
+
+/** The emulators the hub reports as running, or undefined if no hub is up. */
+async function runningEmulators(): Promise<string[] | undefined> {
+    try {
+        const res = await fetch(`${HUB}/emulators`);
+        return res.ok ? Object.keys((await res.json()) as object) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+const hasRequired = (running: string[]) => REQUIRED_EMULATORS.every((name) => running.includes(name));
+
+/** Reuse running emulators, or start Auth/Firestore/Storage and wait until ready. */
+export async function ensureEmulatorsRunning(): Promise<void> {
+    const running = await runningEmulators();
+    if (running) {
+        if (!hasRequired(running)) {
+            throw new Error(
+                `[e2e] Firebase emulators are already running without ${REQUIRED_EMULATORS.join('/')} (found: ${running.join(', ')}). Stop them and rerun.`,
+            );
+        }
+        console.log('[e2e] Reusing the Firebase emulators already running.');
+        return;
+    }
+
+    console.log(`[e2e] Starting the Firebase emulators (project ${PROJECT_ID})...`);
+    // Drop wdio's tsx loader env: the CLI is plain Node and would otherwise try
+    // to load a tsconfig relative to firebase/.
+    const env = { ...process.env };
+    delete env.NODE_OPTIONS;
+    delete env.TSX_TSCONFIG_PATH;
+    const child = spawn(
+        'firebase',
+        ['emulators:start', '--only', 'auth,firestore,storage', '--project', PROJECT_ID],
+        // Not detached: a Ctrl-C on the run also reaches the CLI, which then
+        // shuts down its Java emulators itself.
+        { cwd: FIREBASE_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    emulatorProcess = child;
+
+    let output = '';
+    child.stdout?.on('data', (chunk) => (output += chunk));
+    child.stderr?.on('data', (chunk) => (output += chunk));
+    let exited = false;
+    child.on('exit', () => (exited = true));
+    child.on('error', (error) => {
+        exited = true;
+        output += String(error);
+    });
+
+    const deadline = Date.now() + START_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+        if (exited) {
+            emulatorProcess = undefined;
+            throw new Error(`[e2e] The Firebase emulators exited during startup:\n${output}`);
+        }
+        const started = await runningEmulators();
+        if (started && hasRequired(started)) {
+            console.log('[e2e] The Firebase emulators are ready.');
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    await stopEmulators();
+    throw new Error(`[e2e] The Firebase emulators did not start within ${START_TIMEOUT_MS / 1000}s:\n${output}`);
+}
+
+/** Stop the emulators, but only if this run started them. */
+export async function stopEmulators(): Promise<void> {
+    const child = emulatorProcess;
+    emulatorProcess = undefined;
+    if (!child?.pid || child.exitCode !== null) return;
+
+    // SIGINT lets the CLI stop its Java emulators; SIGKILL would orphan them.
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill('SIGINT');
+    const timeout = setTimeout(() => {
+        console.warn('[e2e] The Firebase emulators are slow to stop; check ports 4400/8080/9099/9199.');
+    }, 30_000);
+    await exited;
+    clearTimeout(timeout);
+}
+
+/** Delete every Firestore document in the emulator project. */
+export async function clearFirestore(): Promise<void> {
+    const res = await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
+        method: 'DELETE',
+    }).catch((error: unknown) => {
+        throw new Error(`[e2e] The Firestore emulator isn't reachable at ${FIRESTORE}: ${String(error)}`);
+    });
+    if (!res.ok) {
+        throw new Error(`[e2e] Failed to clear the Firestore emulator: ${res.status} ${await res.text()}`);
+    }
+}
+
+/** Find surveys in the emulator whose `field` equals `value`. */
+export async function findSurveys(
+    field: 'adminCode' | 'surveyorCode',
+    value: string,
+): Promise<Record<string, unknown>[]> {
+    const res = await fetch(`${DOCUMENTS}:runQuery`, {
+        method: 'POST',
+        headers: ADMIN_HEADERS,
+        body: JSON.stringify({
+            structuredQuery: {
+                from: [{ collectionId: 'surveys' }],
+                where: {
+                    fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } },
+                },
+            },
+        }),
+    });
+    if (!res.ok) {
+        throw new Error(`[e2e] Firestore emulator query failed: ${res.status} ${await res.text()}`);
+    }
+    const rows = (await res.json()) as { document?: Record<string, unknown> }[];
+    return rows.flatMap((row) => (row.document ? [row.document] : []));
+}

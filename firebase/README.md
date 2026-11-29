@@ -44,11 +44,12 @@ Ports are in `firebase.json` and mirrored by `DEFAULT_EMULATOR_CONFIG` in
 ## ⚠️ What cannot run in Node / CI (device-only)
 
 `@react-native-firebase` is a **native** module. It does not load under Node,
-Jest, or Vitest, so **none of the Firebase adapters are executed by the test
-suites** — they are typechecked only. The suites keep using the in-memory
-backend (that's why `@bapp/repository` does not export the Firebase repos; they
-live behind `@bapp/repository/firebase`). Runtime verification must happen on a
-booted simulator/emulator (see "Verification handoff" below).
+Jest, or Vitest, so **none of the Firebase adapters are executed by the
+Node-based test suites**. They are typechecked there and the suites use the
+in-memory backend (that's why `@bapp/repository` does not export the Firebase
+repos; they live behind `@bapp/repository/firebase`). Runtime verification
+happens on a booted simulator/emulator: the `e2e/` suite (against these
+emulators) and by hand (see "Verification handoff" below).
 
 ## Device setup (opt-in via env)
 
@@ -157,9 +158,12 @@ emulators running:
   `Rasterizer` — see "Media normalization & rasterization" above.
 
 Today this is done by hand in a dev-client session with the app pointed at the
-emulators. The `e2e/` suite currently runs against the in-memory backend only;
-running some of it against the emulators is a future goal (see "Future
-direction" under Testing in the root `README.md`).
+emulators, plus the `e2e/` suite. The e2e suite runs against the Auth,
+Firestore and Storage emulators (started by the runner with
+`--project bapp-ca44b`), so it covers survey create/lookup/join round-trips and the security rules on
+the create, join and survey-status flows. Media upload and download aren't covered yet: the scenarios skip the
+photo steps. See `e2e/README.md` and "Future direction" under Testing in the
+root `README.md`.
 
 ## Deferred follow-ups (tracked)
 

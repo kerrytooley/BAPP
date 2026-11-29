@@ -2,8 +2,8 @@ import path from 'node:path';
 import { shared } from './wdio.shared.conf';
 
 // Path to the built debug/release .apk. Override with ANDROID_APP_PATH.
-// Build it first, e.g. from apps/mobile:
-//   npx expo run:android --variant release --no-bundler
+// Build it first (Release, wired to the Firebase emulators):
+//   pnpm --filter @bapp/mobile build:e2e:android
 // then point ANDROID_APP_PATH at the produced apk under
 // android/app/build/outputs/apk/...
 const app =

@@ -433,7 +433,7 @@ cd firebase
 firebase emulators:start
 ```
 
-This needs a local `firebase/.firebaserc` first; see `firebase/README.md`. No cloud project needed for development. No costs incurred. The in-memory repositories serve the same purpose for now, but the emulators are needed when testing the Firebase repository implementations.
+This needs a local `firebase/.firebaserc` first; see `firebase/README.md`. No cloud project needed for development. No costs incurred. The Node test suites use the in-memory repositories; the `e2e/` suite runs the app's Firebase repository implementations against these emulators.
 
 ## Cost protection
 

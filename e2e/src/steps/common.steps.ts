@@ -3,19 +3,15 @@ import { expect } from '@wdio/globals';
 
 import { welcomeScreen } from '../screens/welcome.screen';
 import { restartApp } from '../support/app';
+import { clearFirestore } from '../support/emulators';
 import { resetState } from '../support/world';
 
-let firstScenario = true;
-
-// The session launches the app for the first scenario; later scenarios
-// relaunch it so each one starts on the welcome screen with an empty
-// in-memory backend.
+// Each scenario starts with an empty Firestore emulator and a freshly launched,
+// signed-out app on the welcome screen. This includes the first scenario, so a
+// user left in the keychain from an earlier run is cleared too.
 Before(async () => {
     resetState();
-    if (firstScenario) {
-        firstScenario = false;
-        return;
-    }
+    await clearFirestore();
     await restartApp();
 });
 

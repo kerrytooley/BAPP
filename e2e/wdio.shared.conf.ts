@@ -1,4 +1,5 @@
 import type { Options } from '@wdio/types';
+import { ensureEmulatorsRunning, stopEmulators } from './src/support/emulators';
 
 // Shared WebdriverIO configuration for the BAPP mobile e2e suite.
 // Platform-specific configs (wdio.ios.conf.ts / wdio.android.conf.ts) extend
@@ -28,6 +29,11 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
             },
         ],
     ],
+
+    // The app under test is built against the Firebase Emulator Suite. Start it
+    // for the run (or reuse one already running) and stop it afterwards.
+    onPrepare: ensureEmulatorsRunning,
+    onComplete: stopEmulators,
 
     framework: 'cucumber',
     reporters: ['spec'],

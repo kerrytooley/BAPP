@@ -1,5 +1,5 @@
 import { When, Then } from '@wdio/cucumber-framework';
-import { expect } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 
 import {
     createSurveyScreen,
@@ -17,6 +17,7 @@ import {
     captureSurveyorCode,
 } from '../flows/admin';
 import { tap } from '../support/actions';
+import { findSurveys } from '../support/emulators';
 import { state } from '../support/world';
 
 When('the admin starts a new survey', startNewSurvey);
@@ -64,4 +65,18 @@ Then('a shareable surveyor code is displayed', captureSurveyorCode);
 Then('the surveyor code differs from the admin code', async () => {
     expect(state.surveyCode).not.toEqual(state.adminCode);
     await expect(shareCodeScreen.returnHome()).toBeDisplayed();
+});
+
+// Proves the build is wired to the emulator, not the in-memory backend or the
+// real project. Firestore writes are queued locally first, so poll for the sync.
+Then('the survey is saved in the Firebase emulator', async () => {
+    await browser.waitUntil(
+        async () => (await findSurveys('adminCode', state.adminCode!)).length === 1,
+        {
+            timeout: 15000,
+            timeoutMsg: `No survey with admin code ${state.adminCode} in the Firestore emulator. Was the app built with EXPO_PUBLIC_USE_FIREBASE=true and EXPO_PUBLIC_FIREBASE_EMULATOR=true?`,
+        },
+    );
+    const [survey] = await findSurveys('surveyorCode', state.surveyCode!);
+    expect(survey).toBeDefined();
 });
