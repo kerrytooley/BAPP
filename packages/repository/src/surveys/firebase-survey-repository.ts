@@ -10,7 +10,6 @@ import {
 import {
   collection,
   doc,
-  getDocFromCache,
   getDocs,
   setDoc,
   updateDoc,
@@ -29,6 +28,7 @@ import {
   queueWrite,
   getDocCacheFirst,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
 import { repoLog } from '../config/logger';
 import { fromLocationDoc } from '../locations/firebase-location-repository';
@@ -81,7 +81,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
       }),
       `survey.create ${ref.id}`,
     );
-    return fromSurveyDoc(await getDocFromCache(ref));
+    return fromSurveyDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Survey | null> {
@@ -99,11 +99,12 @@ export class FirebaseSurveyRepository implements SurveyRepository {
 
   async update(id: string, input: UpdateSurveyInput): Promise<Survey> {
     const ref = doc(getDb(), COLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `survey.update ${id}`,
     );
-    return fromSurveyDoc(await getDocFromCache(ref));
+    return fromSurveyDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {

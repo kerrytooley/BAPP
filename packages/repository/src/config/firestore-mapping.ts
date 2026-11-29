@@ -76,6 +76,45 @@ export function queueWrite(write: Promise<unknown>, context: string): void {
   });
 }
 
+const OWN_WRITE_TIMEOUT_MS = 2_000;
+const OWN_WRITE_POLL_MS = 20;
+
+/**
+ * Read back a write we just queued, from the local cache.
+ *
+ * The SDK applies a mutation to the cache before acknowledging it, but RNFB
+ * dispatches each call to the native SDK separately — on Android on a thread
+ * pool — so a `getDocFromCache` issued straight after `setDoc`/`updateDoc` can
+ * run first. A create then misses (`firestore/unavailable`) and an update reads
+ * the stale doc. So poll the cache until the doc carries this write's
+ * `updatedAt` stamp (or a later one); every repository write sets it.
+ */
+export async function readOwnWrite(
+  ref: FirebaseFirestoreTypes.DocumentReference,
+  writtenAt: Date,
+): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
+  const deadline = Date.now() + OWN_WRITE_TIMEOUT_MS;
+  for (;;) {
+    let snap: FirebaseFirestoreTypes.DocumentSnapshot | null = null;
+    let failure: unknown;
+    try {
+      snap = await getDocFromCache(ref);
+    } catch (error) {
+      failure = error;
+    }
+    const stamp = snap?.exists() ? toDateOrNull(snap.data()?.updatedAt) : null;
+    if (stamp && stamp.getTime() >= writtenAt.getTime()) return snap!;
+    if (Date.now() >= deadline) {
+      if (snap?.exists()) {
+        repoLog(`read-own-write timed out for ${ref.path}; returning cached doc`);
+        return snap;
+      }
+      throw failure ?? new Error(`write to ${ref.path} not found in cache`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, OWN_WRITE_POLL_MS));
+  }
+}
+
 /** Server read failed. Offline (`unavailable`) is routine for this app, so it's
  *  only a breadcrumb; anything else (e.g. `permission-denied`) is reported. */
 function reportServerReadFailure(error: unknown, label: string): void {

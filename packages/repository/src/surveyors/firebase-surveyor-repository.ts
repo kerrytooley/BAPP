@@ -10,7 +10,6 @@ import {
   collection,
   collectionGroup,
   doc,
-  getDocFromCache,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -26,6 +25,7 @@ import {
   nowTimestamp,
   queueWrite,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
 
 /** Surveyors live under `surveys/{surveyId}/surveyors/{id}`. */
@@ -62,7 +62,7 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
       }),
       `surveyor.create ${ref.id}`,
     );
-    return fromSurveyorDoc(await getDocFromCache(ref));
+    return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Surveyor | null> {
@@ -79,11 +79,12 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
     const existing = await this.findById(id);
     if (!existing) throw new Error(`Surveyor ${id} not found`);
     const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `surveyor.update ${id}`,
     );
-    return fromSurveyorDoc(await getDocFromCache(ref));
+    return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {
