@@ -4,7 +4,7 @@ import { InputField } from "@components/Common/InputField";
 import { Title } from "@components/Common/Titles";
 import { screen } from "@theme/screen";
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
@@ -47,7 +47,7 @@ export function CreateSurvey(): React.JSX.Element {
     const errors = validate();
     const shown = (key: keyof Errors) => (submitted ? errors[key] : null);
 
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const fieldY = useRef<Record<string, number>>({});
     const createdSurveyId = useRef<string | undefined>(editing ? editParams.surveyId : undefined);
 

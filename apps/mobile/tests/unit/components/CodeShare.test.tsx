@@ -13,7 +13,7 @@ describe('CodeShare', () => {
     it('shares a message containing the code when pressed', async () => {
         const shareSpy = jest
             .spyOn(Share, 'share')
-            .mockResolvedValue({ action: 'sharedAction' });
+            .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
         render(<CodeShare value="BAT123" codeType="surveyor" />);
         fireEvent.press(screen.getByLabelText('Share survey code'));
         await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
@@ -23,7 +23,7 @@ describe('CodeShare', () => {
     it('shares the admin code with a short intro for an admin code type', async () => {
         const shareSpy = jest
             .spyOn(Share, 'share')
-            .mockResolvedValue({ action: 'sharedAction' });
+            .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
         render(<CodeShare value="ADMIN1" codeType="admin" />);
         fireEvent.press(screen.getByLabelText('Share survey code'));
         await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
@@ -33,7 +33,7 @@ describe('CodeShare', () => {
     it('defaults to the surveyor message when no code type is given', async () => {
         const shareSpy = jest
             .spyOn(Share, 'share')
-            .mockResolvedValue({ action: 'sharedAction' });
+            .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
         render(<CodeShare value="BAT123" />);
         fireEvent.press(screen.getByLabelText('Share survey code'));
         await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
