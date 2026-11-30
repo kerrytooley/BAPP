@@ -80,14 +80,15 @@ When(/^the admin renames surveyor "(.*)" to "(.*)" and removes "(.*)"$/, async (
 
 Then(/^the survey status lists the surveyors in order: (.*)$/, async (list: string) => {
     const names = list.split(',').map((n) => n.trim().replace(/^"|"$/g, ''));
-    const ys: number[] = [];
     for (const name of names) {
         const section = surveyStatusScreen.expandable(name);
         await scrollIntoView(section);
         await expect(section).toBeDisplayed();
-        ys.push((await section.getLocation()).y);
     }
-    // Scrolling between sections moves them, so check order on one screen when they fit.
+    // Scrolling to a section moves the ones before it, so read every position
+    // after the scrolling, and check the order only when they all fit on screen.
+    const ys: number[] = [];
+    for (const name of names) ys.push((await surveyStatusScreen.expandable(name).getLocation()).y);
     const sorted = [...ys].sort((a, b) => a - b);
     if (ys.every((y) => y > 0)) expect(ys).toEqual(sorted);
 });
