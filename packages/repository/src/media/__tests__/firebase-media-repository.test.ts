@@ -29,7 +29,15 @@ vi.mock('expo-file-system/legacy', () => ({
     const dir = path.endsWith('/') ? path : `${path}/`;
     for (const key of [...files.keys()]) if (key === path || key.startsWith(dir)) files.delete(key);
   }),
-  downloadAsync: vi.fn(),
+}));
+
+vi.mock('expo-file-system', () => ({
+  File: class {
+    constructor(readonly uri: string) {}
+    async write(content: ArrayBuffer) {
+      files.set(this.uri, new TextDecoder().decode(content));
+    }
+  },
 }));
 
 vi.mock('@react-native-firebase/storage', () => ({
@@ -55,6 +63,7 @@ vi.mock('@react-native-firebase/storage', () => ({
 
 vi.mock('../../config/firebase-app', () => ({ getFirebaseStorage: vi.fn(() => ({})) }));
 
+import { getDownloadURL } from '@react-native-firebase/storage';
 import { FirebaseMediaRepository } from '../firebase-media-repository';
 
 const REF = 'locations/loc-1/front.jpg';
@@ -132,5 +141,34 @@ describe('FirebaseMediaRepository pending uploads', () => {
 
     expect(files.has(DURABLE_COPY)).toBe(false);
     expect(manifest()).not.toHaveProperty([REF]);
+  });
+});
+
+describe('FirebaseMediaRepository downloads', () => {
+  it('downloads a cache miss once, then serves it from the cache', async () => {
+    vi.mocked(getDownloadURL).mockResolvedValue('https://storage.example/front.jpg');
+    const fetchMock = vi.fn(async () => new Response('image-bytes'));
+    vi.stubGlobal('fetch', fetchMock);
+    const repo = new FirebaseMediaRepository();
+
+    const [first, concurrent] = await Promise.all([repo.getDownloadUrl(REF), repo.getDownloadUrl(REF)]);
+    const cached = await repo.getDownloadUrl(REF);
+
+    expect(first).toBe(CACHE_COPY);
+    expect(concurrent).toBe(CACHE_COPY);
+    expect(cached).toBe(CACHE_COPY);
+    expect(files.get(CACHE_COPY)).toBe('image-bytes');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('https://storage.example/front.jpg');
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects without caching when the download fails', async () => {
+    vi.mocked(getDownloadURL).mockResolvedValue('https://storage.example/front.jpg');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+
+    await expect(new FirebaseMediaRepository().getDownloadUrl(REF)).rejects.toThrow('status 404');
+    expect(files.has(CACHE_COPY)).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

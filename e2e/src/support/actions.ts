@@ -167,7 +167,15 @@ export async function swipeLeft(element: ChainablePromiseElement): Promise<void>
 /** Types into a multi-line field, where a newline would be text, then hides the keyboard. */
 export async function enterMultilineText(element: ChainablePromiseElement, value: string): Promise<void> {
     await element.waitForDisplayed({ timeout: DEFAULT_TIMEOUT });
-    await element.click();
+    if (driver.isIOS) {
+        // An element click doesn't focus React Native's multi-line text view
+        // (from RN 0.88), but a tap on its centre does, as a user's would.
+        const { x, y, width, height } = await driver.getElementRect(await element.elementId);
+        await driver.execute('mobile: tap', { x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+        await driver.waitUntil(() => driver.isKeyboardShown(), { timeout: DEFAULT_TIMEOUT });
+    } else {
+        await element.click();
+    }
     await element.clearValue();
     await element.setValue(value);
     if (driver.isIOS) {

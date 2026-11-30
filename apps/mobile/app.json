@@ -62,7 +62,6 @@
           }
         }
       ],
-      "./plugins/withFmtConstevalPatch",
       "./plugins/withNonModularHeaderFix",
       "expo-font",
       "@react-native-community/datetimepicker",
