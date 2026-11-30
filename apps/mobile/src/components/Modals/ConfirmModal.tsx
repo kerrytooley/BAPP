@@ -31,8 +31,11 @@ export const ConfirmDialog = ({
     onConfirm,
     onCancel,
 }: Omit<ConfirmModalProps, "visible">) => (
-    <Pressable testID="confirm-modal-backdrop" style={styles.backdrop} onPress={loading ? undefined : onCancel}>
-        <Pressable style={styles.modal} onPress={() => { }}>
+    // Neither Pressable is accessible: iOS would otherwise merge the dialog into
+    // one element, hiding the buttons from VoiceOver (and UI tests).
+    <Pressable testID="confirm-modal-backdrop" style={styles.backdrop} onPress={loading ? undefined : onCancel} accessible={false}>
+        {/* Swallows taps so they don't reach the backdrop. */}
+        <Pressable style={styles.modal} onPress={() => { }} accessible={false}>
             {loading && <ActivityIndicator size="large" color={colours.light} style={styles.spinner} />}
             <Text style={[styles.title, loading && styles.centred]}>{title}</Text>
             {message && <Text style={[styles.message, loading && styles.centred]}>{message}</Text>}

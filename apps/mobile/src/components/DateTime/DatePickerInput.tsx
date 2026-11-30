@@ -12,6 +12,7 @@ export interface DatePickerInputProps {
     onOpen?: () => void;
     style?: StyleProp<ViewStyle>;
     error?: string | null;
+    testID?: string;
     minimumDate?: Date;
 }
 
@@ -22,6 +23,7 @@ export const DatePickerInput = ({
     onOpen,
     style,
     error,
+    testID,
     minimumDate,
 }: DatePickerInputProps) => {
     const [show, setShow] = useState(false);
@@ -51,7 +53,7 @@ export const DatePickerInput = ({
             <View style={styles.inputTitle}>
                 <Text style={styles.inputTitleText}>{fieldLabel}</Text>
             </View>
-            <TouchableOpacity style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
+            <TouchableOpacity testID={testID} style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
                 <Text style={[styles.inputText, !value && styles.placeholder]}>
                     {displayValue}
                 </Text>
@@ -65,6 +67,7 @@ export const DatePickerInput = ({
                     minimumDate={minimumDate}
                     onChange={handleChange}
                     themeVariant="dark"
+                    style={styles.picker}
                 />
             )}
         </View>
@@ -72,6 +75,10 @@ export const DatePickerInput = ({
 };
 
 const styles = StyleSheet.create({
+    // The iOS spinner has a fixed intrinsic width, so centre it on wide screens (iPad).
+    picker: {
+        alignSelf: "center",
+    },
     field: {
         width: '100%',
         alignItems: 'flex-start',

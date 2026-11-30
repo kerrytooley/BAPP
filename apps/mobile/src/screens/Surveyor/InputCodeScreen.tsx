@@ -12,6 +12,7 @@ import { useSurveyService } from "../../services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
 import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
+import { logEvent, reportError } from "@services/crashReporting";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -56,13 +57,14 @@ export function InputCodeScreen(): React.JSX.Element {
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
                             try {
+                                logEvent(`Joining survey with surveyor code "${code}"`);
                                 const surveyContext = await service.joinSurvey(code);
                                 void recordRecentSurvey(surveyContext.survey, "surveyor");
 
-                                console.log(`Found survey using surveyor code: ${code}. Survey Context:`, surveyContext);
+                                logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${code}"`);
                                 navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
                             } catch (e) {
-                                console.error(`Error joining survey for surveyor code ${code}:`, e);
+                                reportError(e, `Error joining survey for surveyor code "${code}"`);
                                 setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
                             }
                         }

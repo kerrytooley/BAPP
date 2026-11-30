@@ -17,6 +17,7 @@ import {
     setRouteParams,
 } from '../../helpers/reactNavigationMock';
 import { formatDate } from '@utils/dateTimeUtils';
+import type { SurveyContext } from '@bapp/domain';
 
 beforeEach(() => {
     resetNavigationMock();
@@ -40,11 +41,53 @@ describe('CodeConfirmationScreen', () => {
         expect(screen.getByText(formatDate(date))).toBeOnTheScreen();
     });
 
-    it('shows fallbacks when the survey details are missing', async () => {
+    it('shows a loading state, not "not found", before the survey has loaded', () => {
+        const service = createMockService({
+            subscribeSurveyContext: jest.fn((_id: string, _cb: (ctx: SurveyContext) => void) => jest.fn()),
+        });
+        renderWithActiveSurvey(<CodeConfirmationScreen />, service);
+        expect(screen.getByText('Loading survey…')).toBeOnTheScreen();
+        expect(screen.queryByText('Survey name not found')).toBeNull();
+        expect(screen.queryByText('Survey date not found')).toBeNull();
+    });
+
+    it('shows the name alone, with no date line, when the optional postcode and date are missing', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(
                 buildContext({
-                    survey: buildSurvey({ name: '', postcode: '', date: null }),
+                    survey: buildSurvey({ name: 'A name without a postcode', postcode: null, date: null }),
+                }),
+            ),
+        });
+        renderWithActiveSurvey(<CodeConfirmationScreen />, service);
+        await waitFor(() =>
+            expect(screen.getByText('A name without a postcode')).toBeOnTheScreen(),
+        );
+        expect(screen.queryByText('Survey name not found')).toBeNull();
+        expect(screen.queryByText('Survey date not found')).toBeNull();
+        expect(screen.queryByTestId('confirmation-survey-date')).toBeNull();
+    });
+
+    it('shows the name and postcode without a date line when only the date is missing', async () => {
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(
+                buildContext({
+                    survey: buildSurvey({ name: 'With a postcode', postcode: 'SH1A 1AQ', date: null }),
+                }),
+            ),
+        });
+        renderWithActiveSurvey(<CodeConfirmationScreen />, service);
+        await waitFor(() =>
+            expect(screen.getByText('With a postcode - SH1A 1AQ')).toBeOnTheScreen(),
+        );
+        expect(screen.queryByTestId('confirmation-survey-date')).toBeNull();
+    });
+
+    it('falls back when the survey has no name', async () => {
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(
+                buildContext({
+                    survey: buildSurvey({ name: '', postcode: 'SW1A 1AA', date: null }),
                 }),
             ),
         });
@@ -52,7 +95,6 @@ describe('CodeConfirmationScreen', () => {
         await waitFor(() =>
             expect(screen.getByText('Survey name not found')).toBeOnTheScreen(),
         );
-        expect(screen.getByText('Survey date not found')).toBeOnTheScreen();
     });
 
     it('goes back when the details do not look right', async () => {

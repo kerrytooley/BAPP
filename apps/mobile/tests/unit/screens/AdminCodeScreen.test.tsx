@@ -5,6 +5,7 @@ jest.mock('@react-navigation/native', () =>
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { AdminCodeScreen } from '@screens/Admin/AdminCodeScreen';
 import { loadRecentSurveys } from '@services/recentSurveys';
+import { SurveyNotFoundError } from '@bapp/domain';
 import { buildContext, buildSurvey } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
 import {
@@ -47,7 +48,7 @@ describe('AdminCodeScreen', () => {
     it('shows a not-found message and does not navigate when the code is not found', async () => {
         const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
         const service = createMockService({
-            resumeSurvey: jest.fn().mockRejectedValue(new Error('not found')),
+            resumeSurvey: jest.fn().mockRejectedValue(new SurveyNotFoundError('not found')),
         });
         renderWithService(<AdminCodeScreen />, service);
 
@@ -60,6 +61,23 @@ describe('AdminCodeScreen', () => {
 
         fireEvent.press(screen.getByText('OK'));
         await waitFor(() => expect(screen.queryByText('Survey not found')).toBeNull());
+        errorSpy.mockRestore();
+    });
+
+    it('shows a connection message when the survey could not be loaded', async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const service = createMockService({
+            resumeSurvey: jest.fn().mockRejectedValue(new Error('unavailable')),
+        });
+        renderWithService(<AdminCodeScreen />, service);
+
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'abc123');
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByText("Couldn't load the survey")).toBeOnTheScreen();
+        expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
+        expect(screen.queryByText('Survey not found')).toBeNull();
+        expect(mockNavigate).not.toHaveBeenCalled();
         errorSpy.mockRestore();
     });
 

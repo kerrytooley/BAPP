@@ -10,16 +10,30 @@ import { useNavigation } from "@react-navigation/native";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
-import { isBlank, validateSurveyCode } from "@bapp/domain";
+import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
+import { logEvent, reportError } from "@services/crashReporting";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
+type ResumeError = "notFound" | "connection";
+
+const RESUME_ERRORS: Record<ResumeError, { title: string; message: string }> = {
+    notFound: {
+        title: "Survey not found",
+        message: "No survey matches that admin code. Please check and try again.",
+    },
+    connection: {
+        title: "Couldn't load the survey",
+        message: "Check your connection and try again.",
+    },
+};
+
 export function AdminCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const [code, setCode] = useState('');
-    const [notFound, setNotFound] = useState(false);
+    const [resumeError, setResumeError] = useState<ResumeError | null>(null);
     const service = useSurveyService();
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
@@ -50,23 +64,24 @@ export function AdminCodeScreen(): React.JSX.Element {
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
                             try {
+                                logEvent(`Resuming survey with admin code "${code}"`);
                                 const { survey } = await service.resumeSurvey(code);
                                 void recordRecentSurvey(survey, "admin");
                                 navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
                             } catch (e) {
-                                console.error("Error resuming survey:", e);
-                                setNotFound(true);
+                                reportError(e, `Error resuming survey for admin code "${code}"`);
+                                setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
                             }
                         }}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >
             <ConfirmModal
-                visible={notFound}
-                title="Survey not found"
-                message="No survey matches that admin code. Please check and try again."
+                visible={resumeError !== null}
+                title={RESUME_ERRORS[resumeError ?? "notFound"].title}
+                message={RESUME_ERRORS[resumeError ?? "notFound"].message}
                 confirmLabel="OK"
-                onConfirm={() => setNotFound(false)}
+                onConfirm={() => setResumeError(null)}
             />
         </View>
 

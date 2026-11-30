@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SurveyService } from '@bapp/domain';
 import { isFirebaseEnabled, createFirebaseSurveyService } from '@services/firebaseSurveyService';
+import { reportError } from '@services/crashReporting';
 
 export interface FirebaseServiceState {
     /** The Firebase-backed service, or null when Firebase is disabled or failed. */
@@ -31,7 +32,7 @@ export function useFirebaseService(): FirebaseServiceState {
         createFirebaseSurveyService()
             .then((s) => { if (active) setService(s); })
             .catch((err) => {
-                console.error('Firebase init failed', err);
+                reportError(err, 'Firebase init failed');
                 if (active) setError(err instanceof Error ? err : new Error(String(err)));
             })
             .finally(() => { if (active) setReady(true); });

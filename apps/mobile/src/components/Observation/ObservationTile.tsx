@@ -16,6 +16,7 @@ interface ObservationTileProps {
 }
 
 export const ObservationTile = ({ observation, onAddSeen, onAddHeard, onEdit, onDelete }: ObservationTileProps) => {
+    const species = observation.species?.trim() || "Unknown";
 
     function getSpeciesAbbreviation(observation: Observation) {
         const species = observation.species?.trim();
@@ -31,25 +32,25 @@ export const ObservationTile = ({ observation, onAddSeen, onAddHeard, onEdit, on
     }
 
     return (
-        <SwipeToDeleteRow onDelete={() => onDelete()}>
+        <SwipeToDeleteRow onDelete={() => onDelete()} deleteAccessibilityLabel={`Delete ${species} observation`}>
             <View style={styles.tile}>
                 <Text style={styles.titleText}>{getSpeciesAbbreviation(observation)}</Text>
 
                 <View style={styles.buttonGroup}>
-                    <Text style={styles.text}>S ({observation.seenCount})</Text>
-                    <TouchableOpacity accessibilityLabel="Add seen count" onPress={() => onAddSeen()}>
+                    <Text style={styles.text} testID={`${species} seen count`}>S ({observation.seenCount})</Text>
+                    <TouchableOpacity accessibilityLabel={`Add seen count for ${species}`} onPress={() => onAddSeen()}>
                         <PlusButton width={24} />
                     </TouchableOpacity>
                 </View>
                 <View style={styles.buttonGroup}>
-                    <Text style={styles.text}>H ({observation.heardCount})</Text>
-                    <TouchableOpacity accessibilityLabel="Add heard count" onPress={() => onAddHeard()}>
+                    <Text style={styles.text} testID={`${species} heard count`}>H ({observation.heardCount})</Text>
+                    <TouchableOpacity accessibilityLabel={`Add heard count for ${species}`} onPress={() => onAddHeard()}>
                         <PlusButton width={24} />
                     </TouchableOpacity>
                 </View>
                 <Text style={styles.text}>{formatTime(observation.firstSeenAt)}</Text>
                 <View >
-                    <TouchableOpacity onPress={() => onEdit()}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${species} observation`} onPress={() => onEdit()}>
                         <Text style={[styles.text, { color: colours.placeholderText }]}>Edit</Text>
                     </TouchableOpacity>
                 </View>

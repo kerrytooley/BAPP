@@ -10,7 +10,6 @@ import {
   collection,
   collectionGroup,
   doc,
-  getDocFromCache,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -27,6 +26,7 @@ import {
   nowTimestamp,
   queueWrite,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
 
 /** Observations live under `surveys/{surveyId}/observations/{id}`. */
@@ -71,7 +71,7 @@ export class FirebaseObservationRepository implements ObservationRepository {
       }),
       `observation.create ${ref.id}`,
     );
-    return fromObservationDoc(await getDocFromCache(ref));
+    return fromObservationDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Observation | null> {
@@ -97,11 +97,12 @@ export class FirebaseObservationRepository implements ObservationRepository {
     const existing = await this.findById(id);
     if (!existing) throw new Error(`Observation ${id} not found`);
     const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `observation.update ${id}`,
     );
-    return fromObservationDoc(await getDocFromCache(ref));
+    return fromObservationDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {

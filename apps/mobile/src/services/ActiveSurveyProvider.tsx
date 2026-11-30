@@ -30,8 +30,12 @@ export function ActiveSurveyProvider({
         });
     }, [service, surveyId]);
 
+    // While switching surveys the previous survey's context is still held until the
+    // new subscription emits; never expose it, so screens see "loading" (null) instead.
+    const active = context !== null && context.survey.id === surveyId ? context : null;
+
     return (
-        <ActiveSurveyContext.Provider value={{ context }}>
+        <ActiveSurveyContext.Provider value={{ context: active }}>
             {children}
         </ActiveSurveyContext.Provider>
     );

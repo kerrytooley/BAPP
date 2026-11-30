@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.bapp.mobile",
       "buildNumber": "1",
       "googleServicesFile": "./GoogleService-Info.plist",
+      "entitlements": {
+        "com.apple.developer.devicecheck.appattest-environment": "production"
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -49,6 +52,9 @@
         }
       ],
       "@react-native-firebase/app",
+      "@react-native-firebase/crashlytics",
+      "./plugins/withAppCheck",
+      "./plugins/withEmulatorCleartext",
       [
         "expo-build-properties",
         {

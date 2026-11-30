@@ -73,6 +73,9 @@ export const AddFlightPathBottomSheet = forwardRef<BottomSheetModal, AddFlightPa
         return (
             <BottomSheetModal
                 ref={ref}
+                // By default the sheet is one accessible element, which hides its
+                // title, image and controls from VoiceOver (and UI tests).
+                accessible={false}
                 onChange={(index) => {
                     if (index >= 0) {
                         setPaths(initialPaths)

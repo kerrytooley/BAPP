@@ -109,9 +109,9 @@ export function WeatherConditionsScreen(): React.JSX.Element {
                 automaticallyAdjustKeyboardInsets
             >
                 <InputField testID="weather-temperature-input" value={temperature} variant="unit" fieldLabel="Temperature" placeholderText="Input Temperature" unit="°C" keyboardType="decimal-pad" allowNegative onChangeText={setTemperature} onEndEditing={touch("temperature")} error={errorFor("temperature")} />
-                <InputField value={cloudCover} variant="unit" fieldLabel="Cloud Cover" placeholderText="Input Cloud Cover" unit="%" keyboardType="decimal-pad" onChangeText={setCloudCover} onEndEditing={touch("cloudCover")} error={errorFor("cloudCover")} />
-                <InputField value={humidity} variant="unit" fieldLabel="Humidity" placeholderText="Input Humidity" unit="%" keyboardType="decimal-pad" onChangeText={setHumidity} onEndEditing={touch("humidity")} error={errorFor("humidity")} />
-                <InputField value={wind} variant="unit" fieldLabel="Wind" placeholderText="Input Wind" unit="Beaufort" keyboardType="number-pad" onChangeText={setWind} onEndEditing={touch("wind")} error={errorFor("wind")} />
+                <InputField testID="weather-cloud-cover-input" value={cloudCover} variant="unit" fieldLabel="Cloud Cover" placeholderText="Input Cloud Cover" unit="%" keyboardType="decimal-pad" onChangeText={setCloudCover} onEndEditing={touch("cloudCover")} error={errorFor("cloudCover")} />
+                <InputField testID="weather-humidity-input" value={humidity} variant="unit" fieldLabel="Humidity" placeholderText="Input Humidity" unit="%" keyboardType="decimal-pad" onChangeText={setHumidity} onEndEditing={touch("humidity")} error={errorFor("humidity")} />
+                <InputField testID="weather-wind-input" value={wind} variant="unit" fieldLabel="Wind" placeholderText="Input Wind" unit="Beaufort" keyboardType="number-pad" onChangeText={setWind} onEndEditing={touch("wind")} error={errorFor("wind")} />
                 {type === "start" &&
                     <Card cardLabel="Rain" style={styles.rainCardWrapper} contentStyle={styles.rainCard}>
                         <View style={styles.rainRow}>
@@ -141,7 +141,7 @@ export function WeatherConditionsScreen(): React.JSX.Element {
                     </Card>
                 }
                 {type === "end" &&
-                    <InputField value={rain} variant="unit" fieldLabel="Rain" placeholderText="Input Rain" unit="Minutes" keyboardType="number-pad" onChangeText={setRain} onEndEditing={touch("rain")} error={errorFor("rain")} />
+                    <InputField testID="weather-rain-minutes-input" value={rain} variant="unit" fieldLabel="Rain" placeholderText="Input Rain" unit="Minutes" keyboardType="number-pad" onChangeText={setRain} onEndEditing={touch("rain")} error={errorFor("rain")} />
                 }
             </ScrollView>
             <ButtonGroup

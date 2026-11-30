@@ -18,6 +18,7 @@ import {
   getDocsFromServer,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
+import { describeError, repoError, repoLog } from './logger';
 
 /** Convert a Firestore Timestamp (or Date/null) read back from a document to a Date | null. */
 export function toDateOrNull(value: unknown): Date | null {
@@ -69,15 +70,67 @@ export function nowTimestamp(): Date {
  * never make the domain operation wait on it.
  */
 export function queueWrite(write: Promise<unknown>, context: string): void {
+  repoLog(`write queued: ${context}`);
   void write.catch((error) => {
-    console.error(`[firebase] queued write failed to sync (${context}):`, error);
+    repoError(error, `queued write failed to sync (${context}): ${describeError(error)}`);
   });
+}
+
+const OWN_WRITE_TIMEOUT_MS = 2_000;
+const OWN_WRITE_POLL_MS = 20;
+
+/**
+ * Read back a write we just queued, from the local cache.
+ *
+ * The SDK applies a mutation to the cache before acknowledging it, but RNFB
+ * dispatches each call to the native SDK separately — on Android on a thread
+ * pool — so a `getDocFromCache` issued straight after `setDoc`/`updateDoc` can
+ * run first. A create then misses (`firestore/unavailable`) and an update reads
+ * the stale doc. So poll the cache until the doc carries this write's
+ * `updatedAt` stamp (or a later one); every repository write sets it.
+ */
+export async function readOwnWrite(
+  ref: FirebaseFirestoreTypes.DocumentReference,
+  writtenAt: Date,
+): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
+  const deadline = Date.now() + OWN_WRITE_TIMEOUT_MS;
+  for (;;) {
+    let snap: FirebaseFirestoreTypes.DocumentSnapshot | null = null;
+    let failure: unknown;
+    try {
+      snap = await getDocFromCache(ref);
+    } catch (error) {
+      failure = error;
+    }
+    const stamp = snap?.exists() ? toDateOrNull(snap.data()?.updatedAt) : null;
+    if (stamp && stamp.getTime() >= writtenAt.getTime()) return snap!;
+    if (Date.now() >= deadline) {
+      if (snap?.exists()) {
+        repoLog(`read-own-write timed out for ${ref.path}; returning cached doc`);
+        return snap;
+      }
+      throw failure ?? new Error(`write to ${ref.path} not found in cache`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, OWN_WRITE_POLL_MS));
+  }
+}
+
+/** Server read failed. Offline (`unavailable`) is routine for this app, so it's
+ *  only a breadcrumb; anything else (e.g. `permission-denied`) is reported. */
+function reportServerReadFailure(error: unknown, label: string): void {
+  const reason = describeError(error);
+  if (reason === 'unavailable') {
+    repoLog(`server read offline: ${label}`);
+  } else {
+    repoError(error, `server read failed (${label}): ${reason}`);
+  }
 }
 
 /**
  * Cache-first single-doc read: return the locally-cached doc (instant,
- * offline-safe, reflects pending writes); on a cache miss fall back to the
- * server (resolves online, rejects fast offline).
+ * offline-safe, reflects pending writes); on a cache miss — or a cached
+ * "doesn't exist" — fall back to the server (resolves online; offline it returns
+ * the cached "doesn't exist" if there is one, otherwise rejects fast).
  *
  * Default-source reads (`getDoc`) try the network first while offline, which is
  * slow and can fail — this flips that ordering so a read-your-own-write is
@@ -86,26 +139,44 @@ export function queueWrite(write: Promise<unknown>, context: string): void {
 export async function getDocCacheFirst(
   ref: FirebaseFirestoreTypes.DocumentReference,
 ): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
+  const cached = await getDocFromCache(ref).catch(() => null);
+  // A cached "doesn't exist" can be stale (e.g. a listener saw the doc before the
+  // creator's write synced), so only trust the cache when it has the doc.
+  if (cached?.exists()) return cached;
   try {
-    return await getDocFromCache(ref);
-  } catch {
-    return getDocFromServer(ref);
+    const snap = await getDocFromServer(ref);
+    repoLog(`server read ${ref.path}: ${snap.exists() ? 'found' : 'not found'}`);
+    return snap;
+  } catch (error) {
+    if (cached) return cached;
+    reportServerReadFailure(error, ref.path);
+    throw error;
   }
 }
 
 /**
  * Cache-first query read: return cached matches if any; otherwise try the server
- * for freshness (online), falling back to the (empty) cache result offline rather
- * than hanging or throwing.
+ * for freshness (online). If the server read fails, fall back to the (empty)
+ * cache result rather than hanging or throwing, unless `fallbackToCache` is
+ * false, in which case the error is re-thrown. Use that for lookups where "no
+ * match" and "couldn't check" need different handling (e.g. join codes).
  */
 export async function getDocsCacheFirst(
   query: FirebaseFirestoreTypes.Query,
+  label = 'query',
+  { fallbackToCache = true }: { fallbackToCache?: boolean } = {},
 ): Promise<FirebaseFirestoreTypes.QuerySnapshot> {
   const cached = await getDocsFromCache(query).catch(() => null);
   if (cached && !cached.empty) return cached;
   try {
-    return await getDocsFromServer(query);
-  } catch {
+    const snap = await getDocsFromServer(query);
+    repoLog(`server query ${label}: ${snap.size} doc(s)`);
+    return snap;
+  } catch (error) {
+    // Falling back to the (empty) cache makes a failed lookup look like "no
+    // match", so record why the server read failed.
+    reportServerReadFailure(error, label);
+    if (!fallbackToCache) throw error;
     return cached ?? (await getDocsFromCache(query));
   }
 }

@@ -209,7 +209,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, service);
         await waitFor(() => expect(screen.getByText('S (9)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getAllByLabelText('Add seen count')[0]);
+        fireEvent.press(screen.getAllByLabelText(/^Add seen count/)[0]);
 
         await waitFor(() =>
             expect(screen.getByText('Seen count updated to 3. Last seen')).toBeOnTheScreen(),
@@ -225,7 +225,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('S (2)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
 
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith('obs-1', {
@@ -245,7 +245,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('H (1)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add heard count'));
+        fireEvent.press(screen.getByLabelText(/^Add heard count/));
 
         await waitFor(() =>
             expect(screen.getByText(/Heard count updated to 2/)).toBeOnTheScreen(),
@@ -259,7 +259,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('H (1)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add heard count'));
+        fireEvent.press(screen.getByLabelText(/^Add heard count/));
 
         await waitFor(() =>
             expect(screen.getByText('Heard count updated to 2. Last seen')).toBeOnTheScreen(),
@@ -274,7 +274,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('S (2)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
         await waitFor(() => expect(screen.getByLabelText('Undo')).toBeOnTheScreen());
 
         fireEvent.press(screen.getByLabelText('Undo'));
@@ -294,7 +294,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('S (2)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
         await waitFor(() => expect(screen.getByLabelText('Done')).toBeOnTheScreen());
 
         fireEvent.press(screen.getByLabelText('Done'));
@@ -353,7 +353,7 @@ describe('SurveyScreen', () => {
         const updateObservation = jest.fn().mockRejectedValue(new Error('update failed'));
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('S (2)')).toBeOnTheScreen());
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
         await waitFor(() =>
             expect(errorSpy).toHaveBeenCalledWith(
                 'Error updating seen count: ',
@@ -369,7 +369,7 @@ describe('SurveyScreen', () => {
         const updateObservation = jest.fn().mockRejectedValue(new Error('update failed'));
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('H (1)')).toBeOnTheScreen());
-        fireEvent.press(screen.getByLabelText('Add heard count'));
+        fireEvent.press(screen.getByLabelText(/^Add heard count/));
         await waitFor(() =>
             expect(errorSpy).toHaveBeenCalledWith(
                 'Error updating heard count: ',
@@ -389,7 +389,7 @@ describe('SurveyScreen', () => {
         renderWithActiveSurvey(<SurveyScreen />, serviceWith(updateObservation));
         await waitFor(() => expect(screen.getByText('S (2)')).toBeOnTheScreen());
 
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
         await waitFor(() => expect(screen.getByLabelText('Undo')).toBeOnTheScreen());
         fireEvent.press(screen.getByLabelText('Undo'));
 

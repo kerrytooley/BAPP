@@ -34,13 +34,13 @@ describe('ObservationTile', () => {
 
     it('fires onAddSeen when the seen plus is pressed', () => {
         const { onAddSeen } = setup();
-        fireEvent.press(screen.getByLabelText('Add seen count'));
+        fireEvent.press(screen.getByLabelText(/^Add seen count/));
         expect(onAddSeen).toHaveBeenCalledTimes(1);
     });
 
     it('fires onAddHeard when the heard plus is pressed', () => {
         const { onAddHeard } = setup();
-        fireEvent.press(screen.getByLabelText('Add heard count'));
+        fireEvent.press(screen.getByLabelText(/^Add heard count/));
         expect(onAddHeard).toHaveBeenCalledTimes(1);
     });
 
@@ -48,5 +48,13 @@ describe('ObservationTile', () => {
         const { onEdit } = setup();
         fireEvent.press(screen.getByText('Edit'));
         expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the species in its controls so each tile can be told apart', () => {
+        setup({ species: 'Noctule' });
+        expect(screen.getByLabelText('Add seen count for Noctule')).toBeOnTheScreen();
+        expect(screen.getByLabelText('Add heard count for Noctule')).toBeOnTheScreen();
+        expect(screen.getByLabelText('Edit Noctule observation')).toBeOnTheScreen();
+        expect(screen.getByLabelText('Delete Noctule observation')).toBeOnTheScreen();
     });
 });

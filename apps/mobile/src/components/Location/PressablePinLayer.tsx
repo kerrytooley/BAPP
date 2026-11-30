@@ -68,7 +68,7 @@ export const PressablePinLayer = ({ imageUri, value, onChange, footer }: Pressab
 
     return (
         <View style={styles.fill} onLayout={onContainerLayout}>
-            <Pressable onLayout={onLayout} onPress={handlePress} style={[styles.layer, fitted]}>
+            <Pressable testID="location-pin-layer" onLayout={onLayout} onPress={handlePress} style={[styles.layer, fitted]}>
                 <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
 
                 {value && layout.width > 0 && (

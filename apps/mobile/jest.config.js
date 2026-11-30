@@ -9,7 +9,7 @@ const moduleNameMapper = {
     // runtime on device; the suites use in-memory repos or mocked services, so
     // stub it to avoid loading native code. The app's Firebase repos live behind
     // the '@bapp/repository/firebase' subpath (kept out of the main barrel).
-    '^@react-native-firebase/(app|firestore|auth|storage)$': '<rootDir>/tests/jest/firebaseMock.ts',
+    '^@react-native-firebase/(app|firestore|auth|storage|crashlytics)$': '<rootDir>/tests/jest/firebaseMock.ts',
     '^@bapp/domain$': '<rootDir>/../../packages/domain/src/index.ts',
     '^@bapp/repository/firebase$': '<rootDir>/../../packages/repository/src/firebase.ts',
     '^@bapp/repository$': '<rootDir>/../../packages/repository/src/index.ts',
@@ -51,11 +51,6 @@ module.exports = {
             ...baseProject,
             displayName: 'integration',
             testMatch: ['<rootDir>/tests/features/integration/**/*.steps.tsx'],
-        },
-        {
-            ...baseProject,
-            displayName: 'flow',
-            testMatch: ['<rootDir>/tests/features/flow/**/*.steps.tsx'],
         },
     ],
 

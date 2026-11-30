@@ -1,5 +1,6 @@
 import {
   applySurveyorDefaults,
+  compareSurveyors,
   type Surveyor,
   type CreateSurveyorInput,
   type UpdateSurveyorInput,
@@ -10,7 +11,6 @@ import {
   collection,
   collectionGroup,
   doc,
-  getDocFromCache,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -26,6 +26,7 @@ import {
   nowTimestamp,
   queueWrite,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
 
 /** Surveyors live under `surveys/{surveyId}/surveyors/{id}`. */
@@ -62,7 +63,7 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
       }),
       `surveyor.create ${ref.id}`,
     );
-    return fromSurveyorDoc(await getDocFromCache(ref));
+    return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Surveyor | null> {
@@ -72,18 +73,19 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
 
   async findBySurveyId(surveyId: string): Promise<Surveyor[]> {
     const snap = await getDocsCacheFirst(collection(getDb(), 'surveys', surveyId, SUBCOLLECTION));
-    return snap.docs.map(fromSurveyorDoc);
+    return snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
   }
 
   async update(id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
     const existing = await this.findById(id);
     if (!existing) throw new Error(`Surveyor ${id} not found`);
     const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `surveyor.update ${id}`,
     );
-    return fromSurveyorDoc(await getDocFromCache(ref));
+    return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {
@@ -97,6 +99,6 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
 
   subscribeBySurveyId(surveyId: string, callback: (surveyors: Surveyor[]) => void): Unsubscribe {
     const col = collection(getDb(), 'surveys', surveyId, SUBCOLLECTION);
-    return onSnapshot(col, (snap) => callback(snap.docs.map(fromSurveyorDoc)));
+    return onSnapshot(col, (snap) => callback(snap.docs.map(fromSurveyorDoc).sort(compareSurveyors)));
   }
 }

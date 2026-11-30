@@ -37,6 +37,7 @@ import {
   connectAuthEmulator,
   type FirebaseAuthTypes,
 } from '@react-native-firebase/auth';
+import { describeError, repoError } from './logger';
 
 /** Where the local Firebase Emulator Suite is listening. Matches firebase/firebase.json. */
 export interface EmulatorConfig {
@@ -98,7 +99,7 @@ export async function initFirebase(options: InitFirebaseOptions = {}): Promise<v
     // (log) an offline failure — the native SDK completes it once online, and a
     // failed attempt is simply retried on a later launch via the same guard.
     void signInAnonymously(getAuth()).catch((error) => {
-      console.error('[firebase] anonymous sign-in failed (will retry next launch):', error);
+      repoError(error, `anonymous sign-in failed (will retry next launch): ${describeError(error)}`);
     });
   }
 }

@@ -1,5 +1,6 @@
 import {
   applySurveyDefaults,
+  compareSurveyors,
   type Survey,
   type CreateSurveyInput,
   type UpdateSurveyInput,
@@ -10,7 +11,6 @@ import {
 import {
   collection,
   doc,
-  getDocFromCache,
   getDocs,
   setDoc,
   updateDoc,
@@ -29,7 +29,9 @@ import {
   queueWrite,
   getDocCacheFirst,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
+import { repoLog } from '../config/logger';
 import { fromLocationDoc } from '../locations/firebase-location-repository';
 import { fromSurveyorDoc } from '../surveyors/firebase-surveyor-repository';
 import { fromObservationDoc } from '../observations/firebase-observation-repository';
@@ -80,7 +82,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
       }),
       `survey.create ${ref.id}`,
     );
-    return fromSurveyDoc(await getDocFromCache(ref));
+    return fromSurveyDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Survey | null> {
@@ -98,11 +100,12 @@ export class FirebaseSurveyRepository implements SurveyRepository {
 
   async update(id: string, input: UpdateSurveyInput): Promise<Survey> {
     const ref = doc(getDb(), COLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `survey.update ${id}`,
     );
-    return fromSurveyDoc(await getDocFromCache(ref));
+    return fromSurveyDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {
@@ -138,15 +141,19 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     const db = getDb();
     const [surveySnap, locationsSnap, surveyorsSnap, observationsSnap] = await Promise.all([
       getDocCacheFirst(doc(db, COLLECTION, surveyId)),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations')),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors')),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations')),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations'), `surveys/${surveyId}/locations`),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors'), `surveys/${surveyId}/surveyors`),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations'), `surveys/${surveyId}/observations`),
     ]);
     if (!surveySnap.exists()) throw new Error(`Survey ${surveyId} not found`);
+    repoLog(
+      `survey context ${surveyId}: ${locationsSnap.size} location(s), ` +
+        `${surveyorsSnap.size} surveyor(s), ${observationsSnap.size} observation(s)`,
+    );
     return {
       survey: fromSurveyDoc(surveySnap),
       locations: locationsSnap.docs.map(fromLocationDoc),
-      surveyors: surveyorsSnap.docs.map(fromSurveyorDoc),
+      surveyors: surveyorsSnap.docs.map(fromSurveyorDoc).sort(compareSurveyors),
       observations: observationsSnap.docs.map(fromObservationDoc),
     };
   }
@@ -189,7 +196,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
         emit('locations');
       }),
       onSnapshot(collection(db, COLLECTION, surveyId, 'surveyors'), options, (snap) => {
-        surveyors = snap.docs.map(fromSurveyorDoc);
+        surveyors = snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
         emit('surveyors');
       }),
       onSnapshot(collection(db, COLLECTION, surveyId, 'observations'), options, (snap) => {
@@ -204,7 +211,20 @@ export class FirebaseSurveyRepository implements SurveyRepository {
   }
 
   private async findByField(field: 'adminCode' | 'surveyorCode', value: string): Promise<Survey | null> {
-    const snap = await getDocsCacheFirst(query(collection(getDb(), COLLECTION), where(field, '==', value)));
+    repoLog(`survey lookup by ${field} "${value}"`);
+    // Rejects when the server can't be reached and nothing is cached, so callers
+    // can tell "no such code" apart from "couldn't check" (e.g. no signal).
+    const snap = await getDocsCacheFirst(
+      query(collection(getDb(), COLLECTION), where(field, '==', value)),
+      `surveys where ${field} == "${value}"`,
+      { fallbackToCache: false },
+    );
+    const source = snap.metadata?.fromCache ? 'cache' : 'server';
+    repoLog(
+      snap.empty
+        ? `survey lookup by ${field} "${value}": not found (${source})`
+        : `survey lookup by ${field} "${value}": found ${snap.docs[0].id} (${source})`,
+    );
     return snap.empty ? null : fromSurveyDoc(snap.docs[0]);
   }
 }

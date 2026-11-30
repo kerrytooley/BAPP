@@ -74,6 +74,25 @@ describe('InMemorySurveyorRepository', () => {
     });
   });
 
+  describe('ordering', () => {
+    it('lists the lead first, then surveyors in the order they were added', async () => {
+      vi.useFakeTimers();
+      try {
+        for (const [minute, name, isLead] of [[1, 'Second', false], [2, 'Third', false], [3, 'Lead', true], [4, 'Fourth', false]] as const) {
+          vi.setSystemTime(new Date(2026, 0, 1, 12, minute));
+          await repo.create({ surveyId, name, isLead });
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+      const expected = ['Lead', 'Second', 'Third', 'Fourth'];
+      expect((await repo.findBySurveyId(surveyId)).map((s) => s.name)).toEqual(expected);
+      const callback = vi.fn();
+      repo.subscribeBySurveyId(surveyId, callback);
+      expect(callback.mock.calls[0][0].map((s: { name: string }) => s.name)).toEqual(expected);
+    });
+  });
+
   describe('subscribeBySurveyId', () => {
     it('fires immediately with current surveyors', async () => {
       await repo.create({ surveyId, name: 'A' });

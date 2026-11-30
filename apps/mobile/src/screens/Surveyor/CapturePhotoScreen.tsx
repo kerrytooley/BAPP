@@ -7,7 +7,7 @@ import { colours } from "@theme/colours";
 import { screen } from "@theme/screen";
 import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
-import { Image, ImageSourcePropType, StyleSheet, Text, View } from "react-native";
+import { Image, ImageSourcePropType, LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { textStyles } from "@theme/fonts";
 import { Rotate } from "@components/Common/Icons"
@@ -23,6 +23,8 @@ interface PageTitleProps {
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
+const IMAGE_PROMPT_GAP = 48;
+
 export function CapturePhotoScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { surveyId, surveyorId, locationId, photoType, mode } = useRoute<RouteProp<SurveyorStackParamList, 'CapturePhotoScreen'>>().params;
@@ -31,6 +33,8 @@ export function CapturePhotoScreen(): React.JSX.Element {
     const [pageTitles, setPageTitles] = useState<PageTitleProps>();
     const [imageUri, setImageUri] = useState<string>();
     const [aspectRatio, setAspectRatio] = useState<number>();
+    const [bodySize, setBodySize] = useState({ width: 0, height: 0 });
+    const [promptHeight, setPromptHeight] = useState(0);
 
     useEffect(() => {
         const getPageType = () => {
@@ -128,19 +132,30 @@ export function CapturePhotoScreen(): React.JSX.Element {
         }
     }
 
+    // Fit the image into the space left between the header and the buttons, so a
+    // wide screen (iPad landscape) can't push the buttons off the bottom.
+    const ratio = aspectRatio ?? 1.5;
+    const maxImageHeight = Math.max(0, bodySize.height - promptHeight - IMAGE_PROMPT_GAP);
+    const imageWidth = Math.min(bodySize.width, maxImageHeight * ratio);
+
+    const onBodyLayout = (event: LayoutChangeEvent) => {
+        const { width, height } = event.nativeEvent.layout;
+        setBodySize({ width, height });
+    };
+
     return (
         <View style={screen.justifyScreen}>
             <View style={{ width: "100%" }} >
                 <ScreenHeader navigation={navigation} />
                 {pageTitles && <Title title={pageTitles.title} subtitle={pageTitles.subtitle} />}
             </View>
-            <View style={[screen.content, { gap: 48 }]} >
-                <View style={[styles.imageLayer, { aspectRatio: aspectRatio ?? 1.5 }]} >
+            <View style={styles.body} onLayout={onBodyLayout}>
+                <View style={[styles.imageLayer, { width: imageWidth, aspectRatio: ratio }]} >
                     {(imageUri || pageTitles) &&
                         <Image source={imageUri ? { uri: imageUri } : pageTitles?.exampleImage} style={styles.image} resizeMode="cover" />
                     }
                 </View>
-                <View style={styles.rotatePrompt}>
+                <View style={styles.rotatePrompt} onLayout={(e) => setPromptHeight(e.nativeEvent.layout.height)}>
                     <Text style={[textStyles.subtitle, { color: colours.placeholderText }]}>Rotate your device</Text>
                     <Rotate width={24} />
                 </View>
@@ -157,9 +172,16 @@ export function CapturePhotoScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+    body: {
+        ...screen.content,
+        flex: 1,
+        minHeight: 0,
+        justifyContent: "center",
+        gap: IMAGE_PROMPT_GAP,
+        marginVertical: 24,
+    },
     imageLayer: {
         borderRadius: 24,
-        width: "100%",
         overflow: "hidden",
     },
     image: {

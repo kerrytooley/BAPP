@@ -12,6 +12,7 @@ export interface TimePickerInputProps {
     onOpen?: () => void;
     style?: StyleProp<ViewStyle>;
     error?: string | null;
+    testID?: string;
 }
 
 export const TimePickerInput = ({
@@ -21,6 +22,7 @@ export const TimePickerInput = ({
     onOpen,
     style,
     error,
+    testID,
 }: TimePickerInputProps) => {
     const [show, setShow] = useState(false);
 
@@ -49,7 +51,7 @@ export const TimePickerInput = ({
             <View style={styles.inputTitle}>
                 <Text style={styles.inputTitleText}>{fieldLabel}</Text>
             </View>
-            <TouchableOpacity style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
+            <TouchableOpacity testID={testID} style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
                 <Text style={[styles.inputText, !value && styles.placeholder]}>
                     {displayValue}
                 </Text>
@@ -63,6 +65,7 @@ export const TimePickerInput = ({
                     display="spinner"
                     onChange={handleChange}
                     themeVariant="dark"
+                    style={styles.picker}
                 />
             )}
         </View>
@@ -70,6 +73,10 @@ export const TimePickerInput = ({
 };
 
 const styles = StyleSheet.create({
+    // The iOS spinner has a fixed intrinsic width, so centre it on wide screens (iPad).
+    picker: {
+        alignSelf: "center",
+    },
     field: {
         width: '100%',
         alignItems: 'center',

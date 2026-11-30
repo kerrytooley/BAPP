@@ -10,7 +10,6 @@ import {
   collection,
   collectionGroup,
   doc,
-  getDocFromCache,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -26,6 +25,7 @@ import {
   nowTimestamp,
   queueWrite,
   getDocsCacheFirst,
+  readOwnWrite,
 } from '../config/firestore-mapping';
 
 /** Locations live under `surveys/{surveyId}/locations/{id}` (see FIREBASE_ARCHITECTURE.md). */
@@ -72,7 +72,7 @@ export class FirebaseLocationRepository implements LocationRepository {
       }),
       `location.create ${ref.id}`,
     );
-    return fromLocationDoc(await getDocFromCache(ref));
+    return fromLocationDoc(await readOwnWrite(ref, now));
   }
 
   async findById(id: string): Promise<Location | null> {
@@ -91,11 +91,12 @@ export class FirebaseLocationRepository implements LocationRepository {
     const existing = await this.findById(id);
     if (!existing) throw new Error(`Location ${id} not found`);
     const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+    const now = nowTimestamp();
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: nowTimestamp() }),
+      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
       `location.update ${id}`,
     );
-    return fromLocationDoc(await getDocFromCache(ref));
+    return fromLocationDoc(await readOwnWrite(ref, now));
   }
 
   async delete(id: string): Promise<void> {

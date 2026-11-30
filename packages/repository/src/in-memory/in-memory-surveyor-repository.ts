@@ -1,5 +1,6 @@
 import {
   applySurveyorDefaults,
+  compareSurveyors,
   type Surveyor,
   type CreateSurveyorInput,
   type UpdateSurveyorInput,
@@ -82,7 +83,7 @@ export class InMemorySurveyorRepository implements SurveyorRepository {
   }
 
   private getBySurveyId(surveyId: string): Surveyor[] {
-    return [...this.store.values()].filter(s => s.surveyId === surveyId);
+    return [...this.store.values()].filter(s => s.surveyId === surveyId).sort(compareSurveyors);
   }
 
   private notify(surveyId: string): void {

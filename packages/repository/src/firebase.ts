@@ -6,6 +6,7 @@
 // (device / simulator), never under Node. Node test suites import the main
 // barrel and get the in-memory backend instead. See FIREBASE_ARCHITECTURE.md.
 export * from './config/firebase-app';
+export * from './config/logger';
 export * from './surveys/firebase-survey-repository';
 export * from './locations/firebase-location-repository';
 export * from './surveyors/firebase-surveyor-repository';

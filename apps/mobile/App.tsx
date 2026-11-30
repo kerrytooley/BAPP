@@ -15,7 +15,6 @@ import { SurveyServiceProvider } from '@services/surveyServiceContext';
 import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
 import { useFirebaseService } from './src/hooks/useFirebaseService';
 import { FirebaseConnectionError } from '@components/FirebaseConnectionError';
-// TODO: Initialize Sentry for error monitoring (@sentry/react-native)
 
 type AnyNavigationState = NavigationState | PartialState<NavigationState>;
 

@@ -22,8 +22,6 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
     const currentRef = useRef<FlightPathPoint[]>([]);
     const pathId = useRef(0);
 
-    const isLandscape = aspectRatio > 1;
-
     const onLayout = (event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
         setLayout({ width, height });
@@ -45,25 +43,24 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
         return () => { active = false; };
     }, [imageUri]);
 
-    // Size of the on-screen rectangle occupied by the (possibly rotated) image,
-    // fitted inside the available layout while preserving the image's aspect.
-    const canvasSize = (() => {
-        if (!ratioReady || !layout.width || !layout.height) {
-            return { width: 0, height: 0 };
-        }
-
-        // Aspect (width / height) of the content as displayed. When landscape we
-        // rotate the image 90deg so it is displayed "tall", maximising height.
-        const displayedAspect = isLandscape ? 1 / aspectRatio : aspectRatio;
-
+    // Largest rectangle with the given aspect (width / height) that fits the layout.
+    const fit = (displayedAspect: number) => {
         const widthFromHeight = layout.height * displayedAspect;
-
         if (widthFromHeight <= layout.width) {
             return { width: widthFromHeight, height: layout.height };
         }
-
         return { width: layout.width, height: layout.width / displayedAspect };
-    })();
+    };
+
+    // A landscape image is rotated 90deg (displayed "tall") only when that gives a
+    // bigger drawing area — e.g. on a portrait phone, but not on a landscape iPad.
+    // Points are always stored against the upright image, so this is display-only.
+    const measured = ratioReady && layout.width > 0 && layout.height > 0;
+    const uprightSize = measured ? fit(aspectRatio) : { width: 0, height: 0 };
+    const rotatedSize = measured ? fit(1 / aspectRatio) : { width: 0, height: 0 };
+    const rotated = aspectRatio > 1
+        && rotatedSize.width * rotatedSize.height > uprightSize.width * uprightSize.height;
+    const canvasSize = rotated ? rotatedSize : uprightSize;
 
     const clamp = (value: number) => Math.max(0, Math.min(value, 1));
 
@@ -78,7 +75,7 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
         const nx = clamp(x / canvasSize.width);
         const ny = clamp(y / canvasSize.height);
 
-        if (!isLandscape) {
+        if (!rotated) {
             return { x: nx, y: ny };
         }
 
@@ -88,7 +85,7 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
 
     // Convert a normalized upright-image point back into on-screen pixels.
     const imageToDisplayPixels = (point: FlightPathPoint) => {
-        const displayPoint = isLandscape
+        const displayPoint = rotated
             ? { x: 1 - point.y, y: point.x }
             : { x: point.x, y: point.y };
 
@@ -149,7 +146,7 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
                     source={{ uri: imageUri }}
                     resizeMode="contain"
                     style={
-                        isLandscape
+                        rotated
                             ? {
                                 position: "absolute",
                                 // Laid out before rotation, so dimensions are swapped
@@ -190,7 +187,7 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
                 )}
 
                 <GestureDetector gesture={pan}>
-                    <View style={StyleSheet.absoluteFill} />
+                    <View testID="flight-path-canvas" accessible accessibilityLabel="flight-path-canvas" style={StyleSheet.absoluteFill} />
                 </GestureDetector>
             </View>
         </View>

@@ -44,27 +44,29 @@ Ports are in `firebase.json` and mirrored by `DEFAULT_EMULATOR_CONFIG` in
 ## ⚠️ What cannot run in Node / CI (device-only)
 
 `@react-native-firebase` is a **native** module. It does not load under Node,
-Jest, or Vitest, so **none of the Firebase adapters are executed by the test
-suites** — they are typechecked only. The suites keep using the in-memory
-backend (that's why `@bapp/repository` does not export the Firebase repos; they
-live behind `@bapp/repository/firebase`). Runtime verification must happen on a
-booted simulator/emulator (see "Verification handoff" below).
+Jest, or Vitest, so **none of the Firebase adapters are executed by the
+Node-based test suites**. They are typechecked there and the suites use the
+in-memory backend (that's why `@bapp/repository` does not export the Firebase
+repos; they live behind `@bapp/repository/firebase`). Runtime verification
+happens on a booted simulator/emulator: the `e2e/` suite (against these
+emulators) and by hand (see "Verification handoff" below).
 
-## Device setup — DONE (opt-in via env), verification still pending
+## Device setup (opt-in via env)
 
-The native wiring below is now applied to `apps/mobile`. It stays **dormant by
+The native wiring below is applied to `apps/mobile`. It stays **dormant by
 default** (the in-memory backend runs unless you opt in), so no existing flow
 changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
 
 1. **Native SDKs added** to `apps/mobile/package.json`:
-   `@react-native-firebase/{app,auth,firestore,storage}@^22.4.0` +
-   `expo-build-properties`. (`packages/repository` already depended on RNFB.)
+   `@react-native-firebase/{app,auth,firestore,storage,app-check}@^22.4.0` +
+   `expo-build-properties`. App Check setup (per-developer debug token) is in
+   the root `README.md`. (`packages/repository` already depended on RNFB.)
 
 2. **Config plugins added** to `apps/mobile/app.json` under `expo.plugins`:
    `"@react-native-firebase/app"` and
    `["expo-build-properties", { "ios": { "useFrameworks": "static" } }]`, with
-   `ios.googleServicesFile` / `android.googleServicesFile` pointing at the demo
-   files below and `extra.eas.projectId` set for EAS.
+   `ios.googleServicesFile` / `android.googleServicesFile` pointing at the native
+   config files below and `extra.eas.projectId` set for EAS.
 
 3. **Native config files committed** at `apps/mobile/`:
    `google-services.json` (Android) + `GoogleService-Info.plist` (iOS), both for
@@ -88,6 +90,9 @@ changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
    `apps/mobile/src/services/firebaseSurveyService.ts`. Point it at the local
    emulator with `EXPO_PUBLIC_FIREBASE_EMULATOR=true` (and, on the **Android
    emulator**, `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2` to reach the host).
+   The ports default to those in `firebase.json`; override them with
+   `EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT`, `_AUTH_PORT` and
+   `_STORAGE_PORT` (the e2e build uses these to route through Toxiproxy).
    With the flag unset the app uses the in-memory backend exactly as before.
 
 
@@ -155,8 +160,15 @@ emulators running:
   stays `null` locally. The on-device (client/hybrid) path needs a concrete
   `Rasterizer` — see "Media normalization & rasterization" above.
 
-Recommended: drive it through the WebdriverIO/Appium `e2e/` suite (or a manual
-dev-client session) with the app pointed at the emulators.
+Today this is done by hand in a dev-client session with the app pointed at the
+emulators, plus the `e2e/` suite. The e2e suite runs against the Auth,
+Firestore and Storage emulators (started by the runner with
+`--project bapp-ca44b`), so it covers survey create/lookup/join round-trips and the security rules on
+the create, join and survey-status flows. It also covers offline/online sync
+and lookups on a fresh device (no local cache), with lost signal and high
+latency simulated by Toxiproxy between the app and the emulators. Media upload and download aren't covered yet: the scenarios skip the
+photo steps. See `e2e/README.md` and "Future direction" under Testing in the
+root `README.md`.
 
 ## Deferred follow-ups (tracked)
 

@@ -61,6 +61,7 @@ yarn-error.log*
 /.env
 /.env.*
 !/.env.example
+.env*.local
 
 # Editor directories and files
 .idea/
@@ -81,3 +82,6 @@ storybook-static
 # Google Play submit service-account key (provide via EAS file secret, never commit)
 apps/mobile/google-service-account.json
 google-service-account.json
+
+# E2E failure screenshots
+e2e/screenshots/

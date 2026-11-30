@@ -7,6 +7,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "build:e2e:ios": "rm -rf \"${TMPDIR:-/tmp}/metro-cache\" && EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=127.0.0.1 EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080 EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT=19099 EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT=19199 expo run:ios --configuration Release --no-bundler",
+    "build:e2e:android": "rm -rf \"${TMPDIR:-/tmp}/metro-cache\" && export EXPO_PUBLIC_USE_FIREBASE=true EXPO_PUBLIC_FIREBASE_EMULATOR=true EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=10.0.2.2 EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18080 EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT=19099 EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT=19199 && expo prebuild --platform android --no-install && rm -rf android/app/build/generated/assets/createBundleReleaseJsAndAssets android/app/build/generated/res/createBundleReleaseJsAndAssets && expo run:android --variant release --no-bundler",
     "web": "expo start --web",
     "storybook": "sb-rn-get-stories && EXPO_PUBLIC_STORYBOOK=true expo start --clear",
     "storybook-generate": "sb-rn-get-stories",
@@ -16,7 +18,6 @@
     "test:unit": "jest --selectProjects unit",
     "test:unit:coverage": "jest --selectProjects unit --coverage",
     "test:integration": "jest --selectProjects integration",
-    "test:flow": "jest --selectProjects flow",
     "test:watch": "jest --watch"
   },
   "dependencies": {
@@ -36,7 +37,9 @@
     "@react-native-community/datetimepicker": "8.4.4",
     "@react-native-community/slider": "5.0.1",
     "@react-native-firebase/app": "^22.4.0",
+    "@react-native-firebase/app-check": "^22.4.0",
     "@react-native-firebase/auth": "^22.4.0",
+    "@react-native-firebase/crashlytics": "^22.4.0",
     "@react-native-firebase/firestore": "^22.4.0",
     "@react-native-firebase/storage": "^22.4.0",
     "@react-navigation/native": "^7.2.5",

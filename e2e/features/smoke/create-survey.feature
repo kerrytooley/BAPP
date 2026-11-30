@@ -1,0 +1,29 @@
+Feature: Admin creates a survey
+  As a survey admin
+  I want to set up a survey with its schedule and lead surveyor
+  So that I can share a code that lets my team join it
+
+  Scenario: Admin sets up a scheduled survey and gets the codes to share
+    Given the app is open on the welcome screen
+    When the admin starts a new survey
+    And enters the survey name "Dusk count" and postcode "SW1A 1AA"
+    And schedules the survey a year from today, starting at "20:00" with sunset at "20:30" and ending at "23:00"
+    And continues past the survey details
+    Then an admin code is shown to keep safe
+    When the admin continues past the admin code
+    And skips the red line boundary upload
+    And names the lead surveyor "Alice"
+    Then the survey details are shown for review
+    When the admin completes the survey setup
+    Then a shareable surveyor code is displayed
+    And the surveyor code differs from the admin code
+    And the survey is saved in the Firebase emulator
+
+  Scenario: Survey details are validated before continuing
+    Given the app is open on the welcome screen
+    When the admin starts a new survey
+    And continues past the survey details
+    Then the error "Survey name is required" is shown
+    When the admin enters the survey name "Dusk count" and postcode "NOT A POSTCODE"
+    And continues past the survey details
+    Then the error "Enter a valid UK postcode, e.g. SW1A 1AA" is shown

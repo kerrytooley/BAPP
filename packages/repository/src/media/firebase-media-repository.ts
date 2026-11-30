@@ -11,6 +11,7 @@ import {
 // `/legacy` entry point.
 import * as FileSystem from 'expo-file-system/legacy';
 import { getFirebaseStorage } from '../config/firebase-app';
+import { describeError, repoLog } from '../config/logger';
 import { isPdf, isHeic, needsNormalization, derivedImagePath, type Rasterizer } from './boundary-media';
 
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -316,7 +317,7 @@ export class FirebaseMediaRepository implements MediaRepository {
       },
       (error: unknown) => {
         // Left in the manifest for launch-time resume.
-        console.warn(`[media] upload of ${reference} did not complete; will retry next launch`, error);
+        repoLog(`upload of ${reference} did not complete (${describeError(error)}); will retry next launch`);
       },
     );
   }

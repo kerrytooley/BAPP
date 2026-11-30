@@ -29,7 +29,7 @@ export const HeardAndSeenCount = ({ heardCount, seenCount, onChangeHeard, onChan
                     <TouchableOpacity hitSlop={16} accessibilityLabel="Decrease heard count" onPress={() => setHeardCount(heardCount, false)}>
                         <MinusIcon width={24} />
                     </TouchableOpacity>
-                    <Text style={styles.countText}>{heardCount}</Text>
+                    <Text style={styles.countText} testID="heard-count">{heardCount}</Text>
                     <TouchableOpacity hitSlop={16} accessibilityLabel="Increase heard count" onPress={() => setHeardCount(heardCount, true)}>
                         <PlusIcon width={24} />
                     </TouchableOpacity>
@@ -43,7 +43,7 @@ export const HeardAndSeenCount = ({ heardCount, seenCount, onChangeHeard, onChan
                     <TouchableOpacity hitSlop={16} accessibilityLabel="Decrease seen count" onPress={() => setSeenCount(seenCount, false)}>
                         <MinusIcon width={24} />
                     </TouchableOpacity>
-                    <Text style={styles.countText}>{seenCount}</Text>
+                    <Text style={styles.countText} testID="seen-count">{seenCount}</Text>
                     <TouchableOpacity hitSlop={16} accessibilityLabel="Increase seen count" onPress={() => setSeenCount(seenCount, true)}>
                         <PlusIcon width={24} />
                     </TouchableOpacity>
