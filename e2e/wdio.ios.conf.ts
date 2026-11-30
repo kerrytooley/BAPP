@@ -21,6 +21,10 @@ export const config: WebdriverIO.Config = {
             ...(process.env.IOS_VERSION
                 ? { 'appium:platformVersion': process.env.IOS_VERSION }
                 : {}),
+            // PORTRAIT or LANDSCAPE; iPads support both (iPhones are portrait-only).
+            ...(process.env.IOS_ORIENTATION
+                ? { 'appium:orientation': process.env.IOS_ORIENTATION.toUpperCase() }
+                : {}),
             'appium:app': app,
             'appium:autoAcceptAlerts': true,
             'appium:newCommandTimeout': 240,
