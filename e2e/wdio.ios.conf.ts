@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { shared } from './wdio.shared.conf';
+import { shared, tagExpressionFor } from './wdio.shared.conf';
 
 // Path to the built .app (simulator build). Override with IOS_APP_PATH.
 // Build it first (Release, wired to the Firebase emulators):
@@ -11,6 +11,7 @@ const app =
 
 export const config: WebdriverIO.Config = {
     ...shared,
+    cucumberOpts: { ...shared.cucumberOpts, tags: tagExpressionFor('ios') },
     port: 4723,
     capabilities: [
         {

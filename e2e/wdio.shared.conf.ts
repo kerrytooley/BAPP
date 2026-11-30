@@ -1,6 +1,31 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { browser } from '@wdio/globals';
 import type { Options } from '@wdio/types';
 import { ensureEmulatorsRunning, stopEmulators } from './src/support/emulators';
 import { ensureToxiproxyRunning, stopToxiproxy } from './src/support/network';
+
+// One suite per feature directory: `smoke` plus each journey under
+// features/journeys/<name>, so `--suite export` runs just that journey.
+const featuresDir = path.resolve(__dirname, 'features');
+const journeysDir = path.join(featuresDir, 'journeys');
+const suites: Record<string, string[]> = {
+    smoke: ['./features/smoke/**/*.feature'],
+    journeys: ['./features/journeys/**/*.feature'],
+};
+for (const name of fs.existsSync(journeysDir) ? fs.readdirSync(journeysDir) : []) {
+    if (fs.statSync(path.join(journeysDir, name)).isDirectory()) {
+        suites[name] = [`./features/journeys/${name}/**/*.feature`];
+    }
+}
+
+// Scenarios that can only run on one platform are tagged @ios-only /
+// @android-only. Combine CUCUMBER_TAGS with the platform exclusion.
+export function tagExpressionFor(platform: 'ios' | 'android'): string {
+    const exclude = platform === 'ios' ? 'not @android-only' : 'not @ios-only';
+    const extra = process.env.CUCUMBER_TAGS?.trim();
+    return extra ? `(${extra}) and ${exclude}` : exclude;
+}
 
 // Shared WebdriverIO configuration for the BAPP mobile e2e suite.
 // Platform-specific configs (wdio.ios.conf.ts / wdio.android.conf.ts) extend
@@ -10,6 +35,7 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     tsConfigPath: './tsconfig.json',
 
     specs: ['./features/**/*.feature'],
+    suites,
     maxInstances: 1,
 
     logLevel: (process.env.WDIO_LOG_LEVEL as Options.Testrunner['logLevel']) ?? 'warn',
@@ -48,6 +74,18 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
         await stopEmulators();
     },
 
+    // A screenshot and the element tree of every failed step, in e2e/screenshots,
+    // to see what the phone showed.
+    afterStep: async (step, scenario, result) => {
+        if (result.passed) return;
+        const dir = path.resolve(__dirname, 'screenshots');
+        fs.mkdirSync(dir, { recursive: true });
+        const name = `${scenario.name} - ${step.text}`.replace(/[^\w.-]+/g, '_').slice(0, 150);
+        await browser.saveScreenshot(path.join(dir, `${name}.png`)).catch(() => undefined);
+        const source = await browser.getPageSource().catch(() => undefined);
+        if (source) fs.writeFileSync(path.join(dir, `${name}.xml`), source);
+    },
+
     framework: 'cucumber',
     reporters: ['spec'],
     cucumberOpts: {
@@ -55,7 +93,7 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
         backtrace: true,
         requireModule: [],
         failFast: false,
-        tagExpression: process.env.CUCUMBER_TAGS ?? '',
+        tags: process.env.CUCUMBER_TAGS ?? '',
         timeout: 120000,
         ignoreUndefinedDefinitions: false,
         retry: 0,

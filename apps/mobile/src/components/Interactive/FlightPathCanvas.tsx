@@ -187,7 +187,7 @@ export const FlightPathCanvas = ({ imageUri, surface, paths, onCommitPath, edita
                 )}
 
                 <GestureDetector gesture={pan}>
-                    <View style={StyleSheet.absoluteFill} />
+                    <View testID="flight-path-canvas" accessible accessibilityLabel="flight-path-canvas" style={StyleSheet.absoluteFill} />
                 </GestureDetector>
             </View>
         </View>

@@ -12,13 +12,36 @@ that not every contributor has installed.
 
 ## What it covers
 
+Features are split into **smoke tests** (`features/smoke/`), which cover the
+core create → join → status path and the network scenarios, and **journeys**
+(`features/journeys/<name>/`), one directory per user journey. Each directory
+is its own wdio suite, so one journey can be run on its own (see
+[Running](#running)).
+
+### Smoke
+
 | Feature | Scenarios |
 | --- | --- |
-| `features/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
-| `features/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
-| `features/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
-| `features/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
-| `features/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup, and reopened by the admin from another phone. |
+| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
+| `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
+| `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
+| `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
+| `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup, and reopened by the admin from another phone. |
+
+### Journeys
+
+| Suite (`features/journeys/…`) | Scenarios |
+| --- | --- |
+| `media-upload` | The admin uploads a red line boundary from the photo library and pins the lead on it; the surveyor adds the front view and equipment photos from the library. Each upload is checked in the Storage emulator. |
+| `observations` | From the survey screen the surveyor adds an observation (counts, emergence, frequency, direction, notes), edits it, adds another seen bat, undoes it, swipes to delete, and gets the frequency range error. Each change is checked in Firestore. |
+| `flight-paths` | On a survey with a red line boundary, the surveyor draws an overhead flight path on an observation, and reuses it on a second observation. Firestore stores one shared path. |
+| `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
+| `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |
+| `resume` | The surveyor leaves and comes back through the recent surveys menu: part-way through setup, with skipped steps (the setup-incomplete reminder), with a complete setup, and after the survey has ended. |
+
+Scenarios tagged `@ios-only` / `@android-only` are skipped on the other
+platform. The iOS-only ones need the simulator's photo library or file system
+(adding photos, saving to Files).
 
 The app under test runs against the local **Firebase Emulator Suite** (Auth,
 Firestore, Storage), so every scenario goes through the real Firebase adapters
@@ -46,25 +69,35 @@ down ("the connection to Firebase has 1500ms of latency"). See
 [The network proxy](#the-network-proxy).
 
 The date/time picker helpers (`src/support/pickers.ts`) step the native picker
-wheels, because typing into them is unreliable. iOS has wheel pickers that
+wheels one item at a time. iOS has wheel pickers that
 open inline; Android has a spinner dialog of `NumberPicker`s (stepped by
-tapping the neighbouring value) that is confirmed with OK. Text entry on
+tapping the neighbouring value) that is confirmed with OK. Android times are
+typed instead, because the wheels intermittently stop responding after a few
+taps: real key presses go into the hour box, Tab moves focus to the minute
+box (a wheel only takes a typed value when its box loses focus, so setting
+the text directly doesn't stick), and OK commits the minute. Text entry on
 Android submits with an IME "done" action, because a trailing `\n` ends up in
 the field.
 
 ## Layout
 
-- `features/**/*.feature` — Gherkin scenarios.
+- `features/smoke/*.feature`, `features/journeys/<suite>/*.feature` — Gherkin
+  scenarios.
+- `fixtures/` — the images that photo-library steps add to the simulator
+  (boundary, front view, equipment).
 - `src/steps/**/*.steps.ts` — Cucumber step definitions (glue).
 - `src/screens/*.screen.ts` — page objects mapping screens to selectors.
 - `src/flows/` — reusable multi-screen journeys (e.g. `setUpSurvey`,
   `joinAsLeadAndCompleteSetup`) shared by the step definitions.
 - `src/support/` — `selectors.ts` (accessibility-id / testID / text lookups),
   `actions.ts` (tap / enterText with verify-and-retry / readText /
-  scrollIntoView), `pickers.ts` (iOS and Android date/time wheels), `app.ts` (relaunch as
-  a new phone), `emulators.ts` (start/stop the Firebase emulators, clear and
-  query Firestore, wait for sign-in and sync), `network.ts` (start/stop
-  Toxiproxy, drop the signal, add latency), `world.ts` (per-scenario state).
+  scrollIntoView / gestures), `pickers.ts` (iOS and Android date/time wheels),
+  `app.ts` (relaunch as a new phone), `device.ts` (photo library, system
+  alerts, native sheets), `emulators.ts` (start/stop the Firebase emulators,
+  clear and query Firestore and Storage, wait for sign-in and sync),
+  `export.ts` (save the report to Files, unzip it, check images, read the
+  spreadsheet, render the HTML), `network.ts` (start/stop Toxiproxy, drop the
+  signal, add latency), `world.ts` (per-scenario state).
 - `wdio.shared.conf.ts` + `wdio.ios.conf.ts` / `wdio.android.conf.ts` — runner
   config.
 
@@ -166,16 +199,34 @@ If unset, the configs default to `e2e/apps/BAPP.app` / `e2e/apps/BAPP.apk`.
 IOS_APP_PATH=/path/to/BAPP.app IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
   pnpm --filter @bapp/e2e test:ios
 
-# A single feature
-IOS_APP_PATH=/path/to/BAPP.app pnpm --filter @bapp/e2e test:ios --spec features/join-survey.feature
+# One suite: smoke, journeys, or a journey directory name (e.g. export)
+IOS_APP_PATH=/path/to/BAPP.app pnpm --filter @bapp/e2e test:ios --suite export
+
+# A single feature, or scenarios whose name contains some text
+IOS_APP_PATH=/path/to/BAPP.app pnpm --filter @bapp/e2e test:ios --spec features/smoke/join-survey.feature
+IOS_APP_PATH=/path/to/BAPP.app pnpm --filter @bapp/e2e test:ios --suite observations --cucumberOpts.name "deletes"
 
 # Android (boot the AVD first; `adb devices` lists its name)
 ANDROID_APP_PATH=$PWD/apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
   ANDROID_DEVICE=emulator-5554 pnpm --filter @bapp/e2e test:android
 ```
 
+Don't put `--` before `--suite`/`--spec`: pnpm passes it through and wdio
+then ignores the options that follow, running everything.
+
 Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
-`ANDROID_DEVICE` / `ANDROID_AVD`, `WDIO_LOG_LEVEL`, `CUCUMBER_TAGS`.
+`ANDROID_DEVICE` / `ANDROID_AVD`, `WDIO_LOG_LEVEL`, `CUCUMBER_TAGS` (an extra
+tag expression, combined with the platform's `not @ios-only` /
+`not @android-only`).
+
+When a step fails, the runner saves a screenshot and the page source XML to
+`e2e/screenshots/` (gitignored), named after the scenario and step. The XML
+shows every element's label, `visible` flag and position, which is usually
+enough to tell a wrong selector from an element that is hidden or off screen.
+
+The `export` journey needs Google Chrome installed (it renders the HTML
+report headless, through a second WebDriver session) and uses macOS `sips` to
+decode the images.
 
 The runner starts its own Appium server on port 4723, so stop any Appium you
 started by hand first. The Release build embeds the JS bundle, so rebuild the
@@ -223,8 +274,9 @@ Caveats:
   later launch, so its writes are rejected once the signal returns. The
   scenarios avoid this: each new phone waits for its sign-in before a step
   drops the signal.
-- Storage download URLs point at the emulator directly, not the proxy. The
-  scenarios skip photo uploads, so nothing depends on this yet.
+- Storage download URLs point at the emulator directly, not the proxy, so the
+  network scenarios skip photo uploads. The media journeys upload with a good
+  connection.
 - After the signal returns, the Firestore SDK reconnects on its own backoff
   timer, so a sync can take a few seconds. The "saved in the Firebase emulator"
   step waits up to 60s.
@@ -244,6 +296,17 @@ project. Override it with `FIREBASE_PROJECT_ID` if the native config changes.
   hides its children. Match it with `byLabelPrefix` or its own label, not the
   inner text. `ConfirmModal` is deliberately not accessible as a whole, so its
   title, message and buttons (e.g. `~OK`) can each be found.
+- **Bottom sheets:** `@gorhom/bottom-sheet` makes the whole sheet one
+  accessible element ("Bottom Sheet") by default, hiding its contents. The
+  app's sheets set `accessible={false}` so their titles and controls can be
+  found.
+- **Photo picker:** iOS sorts it by creation date, newest first, and the
+  picker cells report `visible="false"`, so `pickNewestPhoto` taps by
+  position. `addPhotoToLibrary` writes a fresh copy of the fixture, because a
+  macOS file copy keeps the original's date and the photo would sort as old.
+- **Off-screen elements:** iOS keeps scrolled-away elements in the tree with
+  `visible="false"`. Use `scrollIntoView(el)` (scrolls down the page) or
+  `scrollIntoView(el, 'down')` (back up) before asserting `toBeDisplayed`.
 - **Quoted captures:** use `"([^"]*)"` rather than `"(.*)"` in step regexes
   when a longer step starts with the same words. Otherwise both match, and
   Cucumber skips the step as ambiguous.

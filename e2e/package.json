@@ -21,8 +21,10 @@
         "appium": "^3.6.0",
         "appium-uiautomator2-driver": "^8.7.3",
         "appium-xcuitest-driver": "^12.1.0",
+        "jszip": "^3.10.1",
         "ts-node": "^10.9.2",
         "typescript": "~5.3.3",
-        "webdriverio": "^9.9.1"
+        "webdriverio": "^9.9.1",
+        "xlsx": "^0.18.5"
     }
 }

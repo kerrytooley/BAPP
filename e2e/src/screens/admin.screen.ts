@@ -1,3 +1,5 @@
+import { $$ } from '@wdio/globals';
+
 import { byId, byLabelPrefix, byTestId, byText, textAfter } from '../support/selectors';
 
 export const beginScreen = {
@@ -19,6 +21,8 @@ export const createSurveyScreen = {
     endTimeField: 'survey-end-time-input',
     continue: () => byId('Continue'),
     error: (message: string) => byText(message),
+    editHeading: () => byText('Edit Survey Details'),
+    save: () => byId('Save'),
 };
 
 export const saveAdminCodeScreen = {
@@ -29,12 +33,35 @@ export const saveAdminCodeScreen = {
 };
 
 export const uploadBoundaryScreen = {
+    heading: () => byText('Upload Red Line Boundary'),
+    upload: () => byId('Tap to upload'),
+    chooseAgain: () => byId('Tap to choose again'),
+    continue: () => byId('Continue'),
     skip: () => byId('Skip'),
+    save: () => byId('Save'),
+};
+
+// The upload area's action sheet (native on iOS).
+export const uploadSourceSheet = {
+    photoLibrary: () => byId('Photo Library'),
 };
 
 export const addSurveyorScreen = {
+    editHeading: () => byText('Edit Surveyors'),
     leadNameInput: () => byId('lead-surveyor-name-input'),
+    // Every non-lead card shares these, in display order.
+    surveyorNameInputs: () => $$('~surveyor-name-input'),
+    removeSurveyorButtons: () => $$('~Remove Add Surveyor'),
+    addSurveyor: () => byId('Add More Surveyors'),
+    addLocation: () => byId('Add Surveyor Location'),
+    editLocation: () => byId('Edit Surveyor Location'),
     continue: () => byId('Continue'),
+    save: () => byId('Save'),
+};
+
+export const locationSheet = {
+    pinLayer: () => byTestId('location-pin-layer'),
+    save: () => byId('Save Location'),
 };
 
 export const reviewScreen = {
@@ -66,4 +93,8 @@ export const surveyStatusScreen = {
     surveyorCode: (code: string) => byId(`Surveyor code ${code}`),
     // Expandable sections: "Survey setup", "Lead Surveyor: <name>" or "<name>".
     expandable: (label: string) => byId(label),
+    // Setup rows ("Survey details", "Red line boundary", "Surveyors & locations").
+    edit: (rowLabel: string) => byId(`Edit ${rowLabel}`),
+    export: () => byId('Export & Share Survey Report'),
+    exporting: () => byText('Generating export…'),
 };

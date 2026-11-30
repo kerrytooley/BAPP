@@ -209,3 +209,89 @@ export async function waitForNewSignIn(count: number, timeoutMs = 30_000): Promi
         await new Promise((resolve) => setTimeout(resolve, 500));
     }
 }
+
+type FirestoreValue = Record<string, unknown>;
+
+/** Converts a Firestore REST value (`{ stringValue: … }` etc.) to plain JSON. */
+function decodeValue(value: FirestoreValue): unknown {
+    if ('nullValue' in value) return null;
+    if ('stringValue' in value) return value.stringValue;
+    if ('booleanValue' in value) return value.booleanValue;
+    if ('integerValue' in value) return Number(value.integerValue);
+    if ('doubleValue' in value) return value.doubleValue;
+    if ('timestampValue' in value) return value.timestampValue;
+    if ('referenceValue' in value) return value.referenceValue;
+    if ('arrayValue' in value) {
+        const values = (value.arrayValue as { values?: FirestoreValue[] }).values ?? [];
+        return values.map(decodeValue);
+    }
+    if ('mapValue' in value) {
+        return decodeFields((value.mapValue as { fields?: Record<string, FirestoreValue> }).fields);
+    }
+    return undefined;
+}
+
+function decodeFields(fields: Record<string, FirestoreValue> = {}): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+}
+
+/** A document's fields as plain JSON, plus its id and full path. */
+export type SurveyDoc = { id: string; path: string } & Record<string, unknown>;
+
+function toDoc(doc: { name: string; fields?: Record<string, FirestoreValue> }): SurveyDoc {
+    return { ...decodeFields(doc.fields), id: doc.name.split('/').pop()!, path: doc.name };
+}
+
+/** The survey with this admin code, as plain JSON. */
+export async function surveyByAdminCode(adminCode: string): Promise<SurveyDoc> {
+    const [survey] = (await findSurveys('adminCode', adminCode)) as { name: string; fields?: Record<string, FirestoreValue> }[];
+    if (!survey) throw new Error(`[e2e] No survey with admin code ${adminCode} in the Firestore emulator`);
+    return toDoc(survey);
+}
+
+/** A survey's child documents (`surveyors`, `locations` or `observations`), as plain JSON. */
+export async function surveyChildren(
+    adminCode: string,
+    collection: 'surveyors' | 'locations' | 'observations',
+): Promise<SurveyDoc[]> {
+    const survey = await surveyByAdminCode(adminCode);
+    const docs = (await listChildren(survey.path, collection)) as unknown as { name: string; fields?: Record<string, FirestoreValue> }[];
+    return docs.map(toDoc);
+}
+
+/** Polls `read` until `check` passes (it should throw while it doesn't), so steps wait for the phone to sync. */
+export async function eventually<T>(
+    read: () => Promise<T>,
+    check: (value: T) => void,
+    { timeoutMs = 30_000, intervalMs = 500 } = {},
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+        const value = await read();
+        try {
+            check(value);
+            return value;
+        } catch (error) {
+            if (Date.now() > deadline) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+}
+
+const STORAGE = `http://${HOST}:9199`;
+export const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${PROJECT_ID}.firebasestorage.app`;
+
+export type StorageObject = { name: string; size: number; contentType?: string };
+
+/** Objects in the Storage emulator under `prefix`, a folder ending in `/` (or empty for all). */
+export async function storageObjects(prefix = ''): Promise<StorageObject[]> {
+    const url = `${STORAGE}/v0/b/${STORAGE_BUCKET}/o?prefix=${encodeURIComponent(prefix)}`;
+    const res = await fetch(url, { headers: ADMIN_HEADERS });
+    if (!res.ok) throw new Error(`[e2e] Storage emulator list failed: ${res.status} ${await res.text()}`);
+    const { items = [] } = (await res.json()) as { items?: { name: string }[] };
+    return Promise.all(items.map(async ({ name }) => {
+        const meta = await fetch(`${STORAGE}/v0/b/${STORAGE_BUCKET}/o/${encodeURIComponent(name)}`, { headers: ADMIN_HEADERS });
+        const { size, contentType } = (await meta.json()) as { size: string; contentType?: string };
+        return { name, size: Number(size), contentType };
+    }));
+}

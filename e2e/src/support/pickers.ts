@@ -4,9 +4,9 @@ import { tap } from './actions';
 import { byTestId } from './selectors';
 
 // The app's date/time fields use a spinner picker: inline wheels (UIDatePicker)
-// on iOS, and a dialog of NumberPickers on Android. Typing into either is
-// unreliable, so each wheel is stepped one item at a time until it shows the
-// target value.
+// on iOS, and a dialog of NumberPickers on Android. Wheels are stepped one
+// item at a time until they show the target value, except Android times,
+// which are typed (see typeAndroidTime).
 const IOS_WHEELS = {
     year: 'value MATCHES "[0-9]{4}"',
     hour: 'value CONTAINS "clock"',
@@ -73,6 +73,46 @@ async function stepWheel(kind: Wheel, target: number, size: number): Promise<voi
     throw new Error(`Could not move the ${kind} picker wheel to ${target}`);
 }
 
+const KEYCODE_TAB = 61;
+const KEYCODE_DEL = 67;
+const KEYCODE_MOVE_END = 123;
+
+async function replaceFocusedText(text: string): Promise<void> {
+    await driver.pressKeyCode(KEYCODE_MOVE_END);
+    for (let i = 0; i < 3; i++) await driver.pressKeyCode(KEYCODE_DEL);
+    await driver.keys(text.split(''));
+}
+
+/**
+ * Types the time into the Android dialog's wheels. Stepping them by tapping
+ * is slow and the wheels intermittently stop responding after a few taps.
+ * A wheel only takes a typed value when its text box loses focus, so the
+ * text is typed with real key presses rather than set directly: Tab moves
+ * focus from the hour box (via the minute wheel) to the minute box, and OK
+ * clears focus from the minute box.
+ */
+async function typeAndroidTime(hours: string, minutes: string): Promise<void> {
+    const hour = $(`${ANDROID_WHEELS.hour}/android.widget.EditText`);
+    const minute = $(`${ANDROID_WHEELS.minute}/android.widget.EditText`);
+    await hour.waitForDisplayed();
+    const { x, y, width, height } = await driver.getElementRect(await hour.elementId);
+    await driver.execute('mobile: clickGesture', {
+        x: Math.round(x + width / 2),
+        y: Math.round(y + height / 2),
+    });
+    await driver.waitUntil(async () => (await hour.getAttribute('focused')) === 'true', {
+        timeoutMsg: 'The hour wheel never took focus',
+    });
+    await replaceFocusedText(hours);
+    for (let i = 0; i < 4 && (await minute.getAttribute('focused')) !== 'true'; i++) {
+        await driver.pressKeyCode(KEYCODE_TAB);
+    }
+    if ((await minute.getAttribute('focused')) !== 'true') {
+        throw new Error('Could not move focus to the minute wheel');
+    }
+    await replaceFocusedText(minutes);
+}
+
 /** Closes the picker: the field toggles the iOS wheels; Android has a dialog. */
 async function closePicker(field: ReturnType<typeof byTestId>): Promise<void> {
     if (driver.isIOS) {
@@ -104,11 +144,15 @@ export async function pickDateYearsAhead(testId: string, yearsAhead: number): Pr
 
 /** Opens a time field, sets it to `HH:MM` (24-hour), closes it, and returns the shown value. */
 export async function pickTime(testId: string, time: string): Promise<string> {
-    const [hours, minutes] = time.split(':').map(Number);
+    const [hours, minutes] = time.split(':');
     const field = byTestId(testId);
     await tap(field);
-    await stepWheel('hour', hours, 24);
-    await stepWheel('minute', minutes, 60);
+    if (driver.isIOS) {
+        await stepWheel('hour', Number(hours), 24);
+        await stepWheel('minute', Number(minutes), 60);
+    } else {
+        await typeAndroidTime(hours.padStart(2, '0'), minutes.padStart(2, '0'));
+    }
     await closePicker(field);
     return fieldValue(field);
 }

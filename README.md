@@ -324,7 +324,7 @@ by the e2e suite and by hand on a device or simulator (see `firebase/README.md`)
 | Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
 | Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
 | Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
-| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Covers creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Passing on iOS; the date/time picker steps are iOS-only so far, so Android can't run the scheduled scenarios yet |
+| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Smoke tests cover creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Journeys (`--suite <name>`) cover media upload, observations, flight paths, admin edits, report export and resuming a survey. Passing on iOS and Android |
 
 To run everything CI runs:
 

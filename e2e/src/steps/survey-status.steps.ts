@@ -49,6 +49,7 @@ When('the admin dismisses the message and tries again', () =>
 );
 
 Then(/^the survey status shows the survey "(.*)"$/, async (title: string) => {
+    await scrollIntoView(surveyStatusScreen.text(title), 'down');
     await expect(surveyStatusScreen.text(title)).toBeDisplayed();
 });
 

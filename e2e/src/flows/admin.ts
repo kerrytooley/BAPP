@@ -1,4 +1,5 @@
 import { browser, expect } from '@wdio/globals';
+import type { ChainablePromiseElement } from 'webdriverio';
 
 import { welcomeScreen } from '../screens/welcome.screen';
 import {
@@ -7,13 +8,16 @@ import {
     createSurveyScreen,
     saveAdminCodeScreen,
     uploadBoundaryScreen,
+    uploadSourceSheet,
     addSurveyorScreen,
+    locationSheet,
     reviewScreen,
     shareCodeScreen,
     adminCodeScreen,
     surveyStatusScreen,
 } from '../screens/admin.screen';
-import { tap, enterText, readText } from '../support/actions';
+import { tap, enterText, readText, tapWithin } from '../support/actions';
+import { addPhotoToLibrary, pickNewestPhoto, withNativeSheets } from '../support/device';
 import { pickDateYearsAhead, pickTime } from '../support/pickers';
 import { state } from '../support/world';
 
@@ -30,6 +34,8 @@ export interface SurveySetup {
     postcode: string;
     lead: string;
     schedule?: SurveySchedule;
+    /** Upload the fixture red line boundary from the photo library and pin the lead on it. */
+    boundary?: boolean;
 }
 
 export async function startNewSurvey(): Promise<void> {
@@ -49,6 +55,35 @@ export async function scheduleSurvey({ start, sunset, end }: SurveySchedule): Pr
     expect(await pickTime(createSurveyScreen.startTimeField, start)).toEqual(start);
     expect(await pickTime(createSurveyScreen.sunsetTimeField, sunset)).toEqual(sunset);
     expect(await pickTime(createSurveyScreen.endTimeField, end)).toEqual(end);
+}
+
+/** On the upload screen, picks the fixture red line boundary from the photo library. */
+export async function uploadBoundaryFromLibrary(): Promise<void> {
+    await addPhotoToLibrary('boundary.png');
+    await withNativeSheets(async () => {
+        await tap(uploadBoundaryScreen.upload());
+        await tap(uploadSourceSheet.photoLibrary());
+        await pickNewestPhoto();
+    });
+    await expect(uploadBoundaryScreen.chooseAgain()).toBeDisplayed();
+}
+
+/** Opens the location sheet with `opener`, drops a pin at the given point on the boundary and saves it. */
+export async function pinLocation(opener: ChainablePromiseElement, fx = 0.5, fy = 0.5): Promise<void> {
+    await tap(opener);
+    const layer = locationSheet.pinLayer();
+    await layer.waitForDisplayed({ timeout: 20000 });
+    // The sheet is still sliding up when the layer first appears, and a tap
+    // during the animation drops no pin, so tap until Save is enabled.
+    await browser.waitUntil(
+        async () => {
+            await tapWithin(layer, fx, fy);
+            await browser.pause(500);
+            return locationSheet.save().isEnabled();
+        },
+        { timeout: 15000, interval: 500, timeoutMsg: 'No pin was dropped on the boundary' },
+    );
+    await tap(locationSheet.save());
 }
 
 export async function saveAdminCode(): Promise<void> {
@@ -78,14 +113,24 @@ export async function captureSurveyorCode(): Promise<void> {
 
 /** Runs the whole admin setup and leaves the app on the share-code screen. */
 export async function setUpSurvey(setup: SurveySetup): Promise<void> {
+    Object.assign(state, { surveyName: setup.name, postcode: setup.postcode, lead: setup.lead, hasBoundary: !!setup.boundary });
     await startNewSurvey();
     await enterSurveyDetails(setup.name, setup.postcode);
     if (setup.schedule) await scheduleSurvey(setup.schedule);
     await tap(createSurveyScreen.continue());
     await saveAdminCode();
     await tap(saveAdminCodeScreen.continue());
-    await tap(uploadBoundaryScreen.skip());
-    await addLeadSurveyor(setup.lead);
+    if (setup.boundary) {
+        await uploadBoundaryFromLibrary();
+        await tap(uploadBoundaryScreen.continue());
+        await enterText(addSurveyorScreen.leadNameInput(), setup.lead);
+        await pinLocation(addSurveyorScreen.addLocation());
+        await expect(addSurveyorScreen.editLocation()).toBeDisplayed();
+        await tap(addSurveyorScreen.continue());
+    } else {
+        await tap(uploadBoundaryScreen.skip());
+        await addLeadSurveyor(setup.lead);
+    }
     await expect(reviewScreen.heading()).toBeDisplayed();
     await tap(reviewScreen.completeSetup());
     await captureSurveyorCode();

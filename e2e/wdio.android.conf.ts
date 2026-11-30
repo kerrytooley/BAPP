@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { shared } from './wdio.shared.conf';
+import { shared, tagExpressionFor } from './wdio.shared.conf';
 
 // Path to the built debug/release .apk. Override with ANDROID_APP_PATH.
 // Build it first (Release, wired to the Firebase emulators):
@@ -12,6 +12,7 @@ const app =
 
 export const config: WebdriverIO.Config = {
     ...shared,
+    cucumberOpts: { ...shared.cucumberOpts, tags: tagExpressionFor('android') },
     port: 4723,
     capabilities: [
         {

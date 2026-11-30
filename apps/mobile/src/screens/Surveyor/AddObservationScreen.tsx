@@ -268,6 +268,7 @@ export function AddObservationScreen(): React.JSX.Element {
                     </Card>
                     <InputField
                         fieldLabel="Frequency reading"
+                        testID="observation-frequency-input"
                         placeholderText="Add reading"
                         variant="unit"
                         unit="kHz"
@@ -278,11 +279,13 @@ export function AddObservationScreen(): React.JSX.Element {
                         error={frequencyTouched ? frequencyError : null} />
                     <InputField
                         fieldLabel="Direction of Travel"
+                        testID="observation-direction-input"
                         placeholderText="e.g. N > S"
                         value={direction}
                         onChangeText={setDirection} />
                     <InputField
                         fieldLabel="Notes"
+                        testID="observation-notes-input"
                         placeholderText="Add notes"
                         size="large"
                         value={notes}
@@ -290,7 +293,7 @@ export function AddObservationScreen(): React.JSX.Element {
                     />
                     <Card cardLabel="Flight Paths" contentStyle={wide && styles.flightPathsRow}>
                         {boundaryImageUri &&
-                            <TouchableOpacity style={[styles.imagePreview, wide && styles.imagePreviewWide]} onPress={() => openFlightPathBottomSheet("boundary")} >
+                            <TouchableOpacity style={[styles.imagePreview, wide && styles.imagePreviewWide]} onPress={() => openFlightPathBottomSheet("boundary")} accessibilityRole="button" accessibilityLabel={flightPathLabel("boundary", "overhead")} >
                                 <Image source={{ uri: boundaryImageUri }} style={styles.previewImage} resizeMode="cover" />
                                 <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.imageTextOverlay]}>
                                     <PlusIcon width={24} />
@@ -301,7 +304,7 @@ export function AddObservationScreen(): React.JSX.Element {
                             </TouchableOpacity>
                         }
                         {frontViewImageUri &&
-                            <TouchableOpacity style={[styles.imagePreview, wide && styles.imagePreviewWide]} onPress={() => openFlightPathBottomSheet("frontView")} >
+                            <TouchableOpacity style={[styles.imagePreview, wide && styles.imagePreviewWide]} onPress={() => openFlightPathBottomSheet("frontView")} accessibilityRole="button" accessibilityLabel={flightPathLabel("frontView", "front-view")} >
                                 <Image source={{ uri: frontViewImageUri }} style={styles.previewImage} resizeMode="cover" />
                                 <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.imageTextOverlay]}>
                                     <PlusIcon width={24} />

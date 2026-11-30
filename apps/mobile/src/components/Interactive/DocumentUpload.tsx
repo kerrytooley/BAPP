@@ -71,7 +71,7 @@ export const DocumentUpload = ({ onChange, value }: DocumentUploadProps) => {
     };
 
     return (
-        <TouchableOpacity style={[styles.container, !value && styles.containerEmpty]} onPress={chooseSource}>
+        <TouchableOpacity style={[styles.container, !value && styles.containerEmpty]} onPress={chooseSource} accessibilityRole="button" accessibilityLabel={value ? "Tap to choose again" : "Tap to upload"}>
             {value
                 ?
                 <View style={{ alignItems: "center", justifyContent: "center", gap: 8 }}>
