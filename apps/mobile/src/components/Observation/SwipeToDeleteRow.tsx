@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     },
 
     deleteContainer: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "red",
         width: DELETE_WIDTH + OVERLAP,
         left: undefined,

@@ -13,6 +13,19 @@ jest.mock('react-native-reanimated', () => {
 // Gesture handler ships an official Jest setup that stubs the native module.
 require('react-native-gesture-handler/jestSetup');
 
+// Gesture handler 3 throws in dev if a GestureDetector has no
+// GestureHandlerRootView ancestor. App.tsx provides one; component tests
+// render without it, so skip the check. Jest loads the package from lib/module
+// (stack traces show src/ via source maps).
+jest.mock('react-native-gesture-handler/lib/module/v3/detectors/useEnsureGestureHandlerRootView', () => ({
+  useEnsureGestureHandlerRootView: () => undefined,
+}));
+// Installing worklet UI-runtime bindings needs the native runtime; use the
+// library's web no-op instead.
+jest.mock('react-native-gesture-handler/lib/module/handlers/gestures/installUIRuntimeBindings', () => ({
+  installUIRuntimeBindings: () => undefined,
+}));
+
 // @gorhom/bottom-sheet renders through reanimated/gesture-handler; use the
 // library-provided mock so its children render synchronously in tests.
 jest.mock('@gorhom/bottom-sheet', () => require('@gorhom/bottom-sheet/mock'));
