@@ -218,7 +218,10 @@ Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
 `ANDROID_DEVICE` / `ANDROID_AVD`, `WDIO_LOG_LEVEL`, `CUCUMBER_TAGS` (an extra
 tag expression, combined with the platform's `not @ios-only` /
 `not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
-iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`).
+iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`),
+`IOS_HEADLESS=1` (runs the simulator without its UI app; needed with Xcode 27
+on macOS older than 26.6, where DeviceHub can't launch). The first iOS run
+after an Xcode upgrade builds WebDriverAgent and can time out; run it again.
 
 When a step fails, the runner saves a screenshot and the page source XML to
 `e2e/screenshots/` (gitignored), named after the scenario and step. The XML

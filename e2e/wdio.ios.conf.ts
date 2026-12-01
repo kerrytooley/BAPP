@@ -25,6 +25,10 @@ export const config: WebdriverIO.Config = {
             ...(process.env.IOS_ORIENTATION
                 ? { 'appium:orientation': process.env.IOS_ORIENTATION.toUpperCase() }
                 : {}),
+            // Runs the simulator without its UI app (Simulator / DeviceHub),
+            // e.g. on CI, or with Xcode 27 on macOS older than 26.6, where
+            // DeviceHub can't launch.
+            ...(process.env.IOS_HEADLESS ? { 'appium:isHeadless': true } : {}),
             'appium:app': app,
             'appium:autoAcceptAlerts': true,
             'appium:newCommandTimeout': 240,

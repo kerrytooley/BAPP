@@ -162,7 +162,7 @@ BAPP/
 | --- | --- | --- |
 | [Node.js](https://nodejs.org/) | 22.13+ or 24 (CI uses 22) | Everything. Avoid 25+: Expo SDK 58 doesn't support 25, and the e2e WebdriverIO client fails on 26 (`UND_ERR_INVALID_ARG`) |
 | pnpm (via Corepack) | 9.15.9 (pinned by `packageManager`) | Everything: `corepack enable pnpm` |
-| Xcode + Command Line Tools + an iOS Simulator runtime | Xcode 26.6 or 27 | iOS builds (macOS only). App Store uploads need the iOS 27 SDK (Xcode 27) from April 2027 |
+| Xcode + Command Line Tools + an iOS Simulator runtime | Xcode 26.6 or 27 | iOS builds (macOS only). App Store uploads need the iOS 27 SDK (Xcode 27) from April 2027. Xcode 27 needs macOS 26.6+ to open (its command-line tools work on older macOS; see `IOS_HEADLESS` in e2e/README.md) |
 | [CocoaPods](https://cocoapods.org/) | latest | iOS builds: `brew install cocoapods` |
 | Android Studio (SDK, platform tools, an AVD) + JDK 17 | latest | Android builds; set `ANDROID_HOME` and put `adb` on your `PATH` |
 | [Firebase CLI](https://firebase.google.com/docs/cli) + JDK 21 | latest | The local Firebase Emulator Suite, which the e2e tests run against. Requires Java 11+; Firestore will soon require 21. `npm i -g firebase-tools` |
