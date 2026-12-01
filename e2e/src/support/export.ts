@@ -53,7 +53,15 @@ export async function saveExportToFiles(): Promise<string> {
         // iOS 27 names the button "DOCPicker.actionButton"; its label is still "Save".
         const save = $('-ios predicate string:type == "XCUIElementTypeButton" AND label == "Save"');
         await save.waitForDisplayed({ timeout: 20000 });
-        await save.click();
+        // A tap while the sheet is still presenting (seen on iPad landscape) is
+        // swallowed, so keep tapping until the sheet closes.
+        await browser.waitUntil(
+            async () => {
+                if (await save.isDisplayed()) await save.click();
+                return !(await save.isExisting());
+            },
+            { timeout: 20000, interval: 2000, timeoutMsg: 'The Files save sheet did not close' },
+        );
     });
     let zip: string | undefined;
     await browser.waitUntil(
