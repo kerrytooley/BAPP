@@ -10,6 +10,9 @@ import { state } from '../support/world';
 
 Given(
     /^an admin has set up the survey "([^"]*)" in "([^"]*)" with lead surveyor "([^"]*)", scheduled a year from today starting at "([^"]*)" with sunset at "([^"]*)" and ending at "([^"]*)"$/,
+    // The whole setup runs in one step; typing three times into Android's
+    // time dialog alone takes over a minute.
+    { timeout: 240000 },
     (name: string, postcode: string, lead: string, start: string, sunset: string, end: string) =>
         setUpSurvey({ name, postcode, lead, schedule: { start, sunset, end } }),
 );
