@@ -60,6 +60,9 @@
           "ios": {
             "useFrameworks": "static",
             "buildReactNativeFromSource": true
+          },
+          "android": {
+            "extraProguardRules": "-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }"
           }
         }
       ],
