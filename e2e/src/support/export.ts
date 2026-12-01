@@ -50,7 +50,8 @@ export async function saveExportToFiles(): Promise<string> {
         const saveToFiles = $('-ios class chain:**/XCUIElementTypeCell[`label == "Save to Files"`]');
         await saveToFiles.waitForExist({ timeout: 30000 });
         await saveToFiles.click();
-        const save = $('~Save');
+        // iOS 27 names the button "DOCPicker.actionButton"; its label is still "Save".
+        const save = $('-ios predicate string:type == "XCUIElementTypeButton" AND label == "Save"');
         await save.waitForDisplayed({ timeout: 20000 });
         await save.click();
     });
