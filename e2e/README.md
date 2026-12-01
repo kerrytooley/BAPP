@@ -75,7 +75,11 @@ tapping the neighbouring value) that is confirmed with OK. Android times are
 typed instead, because the wheels intermittently stop responding after a few
 taps: real key presses go into the hour box, Tab moves focus to the minute
 box (a wheel only takes a typed value when its box loses focus, so setting
-the text directly doesn't stick), and OK commits the minute. Text entry on
+the text directly doesn't stick), and OK commits the minute. The Android
+dialogs ignore touches injected by UiAutomator2 (element clicks,
+`clickGesture` and W3C actions), so the picker helpers tap with
+`adb shell input tap` through Appium's `mobile: shell`, which needs the
+relaxed security that `wdio.shared.conf.ts` turns on. Text entry on
 Android submits with an IME "done" action, because a trailing `\n` ends up in
 the field.
 
