@@ -32,6 +32,8 @@ const transformIgnorePatterns = [
 
 const baseProject = {
     preset: 'jest-expo',
+    // Reanimated 4.x / worklets load native-only modules unless Jest resolves their web builds.
+    resolver: 'react-native-reanimated/jest/resolver',
     moduleNameMapper,
     transformIgnorePatterns,
     setupFilesAfterEnv: ['<rootDir>/tests/jest/setup.ts'],

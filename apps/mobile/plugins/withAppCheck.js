@@ -21,6 +21,11 @@ const FIREBASE_CONFIGURE = /^([ \t]*)FirebaseApp\.configure\(\)/m;
 // The @react-native-firebase/app plugin inserts its configure block directly
 // above this line, so a line placed here first still ends up ahead of it.
 const START_REACT_NATIVE = /^([ \t]*)factory\.startReactNative\(/m;
+// SDK 58+ templates start React Native from SceneDelegate, so AppDelegate's
+// last line is the super call. @react-native-firebase/app v22 doesn't know this
+// anchor and skips FirebaseApp.configure() (v27 anchors here), so add it too.
+const SUPER_DID_FINISH = /^([ \t]*)return\s+super\.application\(\s*application\s*,\s*didFinishLaunchingWithOptions:/m;
+const CONFIGURE = 'FirebaseApp.configure()';
 
 function modifyAppDelegate(contents) {
     if (contents.includes(SHARED_INSTANCE)) return contents;
@@ -33,10 +38,20 @@ function modifyAppDelegate(contents) {
         }
     }
 
+    const match = SUPER_DID_FINISH.exec(contents);
+    if (match) {
+        const indent = match[1];
+        let updated = contents.replace(match[0], `${indent}${SHARED_INSTANCE}\n${indent}${CONFIGURE}\n${match[0]}`);
+        if (!/^import FirebaseCore$/m.test(updated)) {
+            updated = updated.replace(/^((?:internal )?import Expo)$/m, '$1\nimport FirebaseCore');
+        }
+        return updated;
+    }
+
     throw new Error(
-        '[withAppCheck] Could not find FirebaseApp.configure() or factory.startReactNative( in ' +
-        'AppDelegate.swift. The generated AppDelegate shape has likely changed — update this ' +
-        'plugin\'s anchors. Refusing to prebuild without App Check registered.',
+        '[withAppCheck] Could not find FirebaseApp.configure(), factory.startReactNative( or ' +
+        'return super.application( in AppDelegate.swift. The generated AppDelegate shape has ' +
+        'likely changed — update this plugin\'s anchors. Refusing to prebuild without App Check registered.',
     );
 }
 

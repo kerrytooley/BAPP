@@ -16,7 +16,7 @@ beforeEach(() => {
     resetNavigationMock();
     // Finish the panel slide instantly; real-time animations make these tests slow and flaky under load.
     jest.spyOn(Animated, 'timing').mockImplementation((value, config) => ({
-        start: (callback?: Animated.EndCallback) => {
+        start: (callback?: (result: { finished: boolean }) => void) => {
             (value as Animated.Value).setValue(config.toValue as number);
             callback?.({ finished: true });
         },

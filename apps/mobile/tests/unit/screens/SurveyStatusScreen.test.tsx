@@ -48,7 +48,7 @@ beforeEach(() => {
 
 describe('SurveyStatusScreen', () => {
     it('shows the surveyor code and shares an invite message', async () => {
-        const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+        const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
         renderWithActiveSurvey(<SurveyStatusScreen />, service);
 
         expect(await screen.findByText('BAT123')).toBeOnTheScreen();

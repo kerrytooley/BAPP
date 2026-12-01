@@ -1,4 +1,5 @@
 import { $, $$, driver } from '@wdio/globals';
+import type { ChainablePromiseElement } from 'webdriverio';
 
 import { tap } from './actions';
 import { byTestId } from './selectors';
@@ -33,6 +34,20 @@ async function readWheel(kind: Wheel): Promise<number> {
     return parseInt(text ?? '', 10);
 }
 
+/**
+ * Taps the centre of an Android element with `adb shell input tap`. The date
+ * and time dialogs ignore touches injected by UiAutomator2 (element clicks,
+ * `clickGesture` and W3C actions) on Expo SDK 58 builds, but take shell taps.
+ * Needs the Appium server's relaxed security, which wdio.shared.conf.ts sets.
+ */
+async function shellTap(element: ChainablePromiseElement | WebdriverIO.Element): Promise<void> {
+    const { x, y, width, height } = await driver.getElementRect(await element.elementId);
+    await driver.execute('mobile: shell', {
+        command: 'input',
+        args: ['tap', String(Math.round(x + width / 2)), String(Math.round(y + height / 2))],
+    });
+}
+
 async function stepWheelOnce(kind: Wheel, forward: boolean): Promise<void> {
     if (driver.isIOS) {
         await driver.execute('mobile: selectPickerWheelValue', {
@@ -49,7 +64,7 @@ async function stepWheelOnce(kind: Wheel, forward: boolean): Promise<void> {
     for (const button of await $$(`${ANDROID_WHEELS[kind]}/android.widget.Button`)) {
         const below = (await button.getLocation()).y > inputY;
         if (below === forward) {
-            await button.click();
+            await shellTap(button);
             return;
         }
     }
@@ -95,11 +110,7 @@ async function typeAndroidTime(hours: string, minutes: string): Promise<void> {
     const hour = $(`${ANDROID_WHEELS.hour}/android.widget.EditText`);
     const minute = $(`${ANDROID_WHEELS.minute}/android.widget.EditText`);
     await hour.waitForDisplayed();
-    const { x, y, width, height } = await driver.getElementRect(await hour.elementId);
-    await driver.execute('mobile: clickGesture', {
-        x: Math.round(x + width / 2),
-        y: Math.round(y + height / 2),
-    });
+    await shellTap(hour);
     await driver.waitUntil(async () => (await hour.getAttribute('focused')) === 'true', {
         timeoutMsg: 'The hour wheel never took focus',
     });
