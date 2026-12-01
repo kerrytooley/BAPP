@@ -1,11 +1,11 @@
 import { Given, When, Then, DataTable } from '@wdio/cucumber-framework';
-import { expect } from '@wdio/globals';
+import { driver, expect } from '@wdio/globals';
 
 import { adminCodeScreen, surveyStatusScreen } from '../screens/admin.screen';
 import { surveyScreen } from '../screens/surveyor.screen';
 import { setUpSurvey, openSurveyStatus, openSurveyWithAdminCode } from '../flows/admin';
 import { joinAsLeadAndCompleteSetup } from '../flows/surveyor';
-import { tap, readText, scrollIntoView, retryUntilDisplayed } from '../support/actions';
+import { tap, enterText, readText, scrollIntoView, retryUntilDisplayed } from '../support/actions';
 import { state } from '../support/world';
 
 Given(
@@ -47,6 +47,11 @@ When('the admin dismisses the message and tries again', () =>
     retryUntilDisplayed(async () => {
         const dismiss = adminCodeScreen.dismissError();
         if (await dismiss.isDisplayed().catch(() => false)) await tap(dismiss);
+        // Android refocuses the code box when the alert closes, reopening the
+        // keyboard over Continue; a tap aimed at Continue can then land on a
+        // keyboard suggestion and replace the code. Re-entering the code
+        // submits the field, which closes the keyboard again.
+        if (driver.isAndroid && state.adminCode) await enterText(adminCodeScreen.codeInput(), state.adminCode);
         await tap(adminCodeScreen.continue());
     }, surveyStatusScreen.heading),
 );
