@@ -20,8 +20,8 @@
   },
   "pnpm": {
     "overrides": {
-      "@types/react": "~19.1.0",
-      "@types/react-dom": "~19.1.0"
+      "@types/react": "~19.3.3",
+      "@types/react-dom": "~19.3.0"
     },
     "patchedDependencies": {
       "@react-native-firebase/app-check@22.4.0": "patches/@react-native-firebase__app-check@22.4.0.patch"

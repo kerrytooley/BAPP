@@ -76,8 +76,12 @@ export const AddFlightPathBottomSheet = forwardRef<BottomSheetModal, AddFlightPa
                 // By default the sheet is one accessible element, which hides its
                 // title, image and controls from VoiceOver (and UI tests).
                 accessible={false}
-                onChange={(index) => {
-                    if (index >= 0) {
+                // Load the initial state as the sheet starts to open (from closed),
+                // not in onChange, which fires once the opening animation has
+                // finished: a chip tapped or a stroke drawn during the animation
+                // would otherwise be wiped.
+                onAnimate={(fromIndex, toIndex) => {
+                    if (fromIndex < 0 && toIndex >= 0) {
                         setPaths(initialPaths)
                         setSelectedKey(initialKey)
                     }

@@ -1,7 +1,7 @@
 import { ScreenHeader } from "@components/Common/ScreenHeader";
 import { ButtonGroup } from "@components/Common/Button";
 import { screen } from "@theme/screen";
-import { Image, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Image, Keyboard, ScrollView, ScrollViewInstance, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { isWideLayout } from "@utils/layout";
 import { SurveyorStackParamList } from "@navigators/SurveyorNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -170,7 +170,7 @@ export function AddObservationScreen(): React.JSX.Element {
     // The pickers only set a time of day, so a last-seen time just after midnight is the next day.
     const lastSeenAt = lastSeenAfter(observationTime, lastSeenTime);
     const lastSeenError = validateLastSeen(observationTime, lastSeenAt);
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const optionalText = (value: string | undefined) => value?.trim() || null;
 
     const updateObservation = async () => {

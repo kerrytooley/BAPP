@@ -33,7 +33,15 @@ export async function enterText(
     for (let attempt = 0; attempt < TYPING_ATTEMPTS; attempt++) {
         await element.click();
         await element.clearValue();
-        if (driver.isIOS) {
+        const lastAttempt = attempt === TYPING_ATTEMPTS - 1;
+        if (driver.isIOS && lastAttempt) {
+            // The iOS 27 keyboard can drop the key typed straight after a
+            // capital (e.g. "AudioMoth" -> "AdioMoth") while Shift is still
+            // releasing, the same way on every fast retry. One key per
+            // command gives it time to settle.
+            for (const char of value) await element.addValue(char);
+            await element.addValue('\n');
+        } else if (driver.isIOS) {
             await element.setValue(`${value}\n`);
         } else {
             await element.setValue(value);
@@ -167,14 +175,32 @@ export async function swipeLeft(element: ChainablePromiseElement): Promise<void>
 /** Types into a multi-line field, where a newline would be text, then hides the keyboard. */
 export async function enterMultilineText(element: ChainablePromiseElement, value: string): Promise<void> {
     await element.waitForDisplayed({ timeout: DEFAULT_TIMEOUT });
-    await element.click();
+    if (driver.isIOS) {
+        // An element click doesn't focus React Native's multi-line text view
+        // (from RN 0.88), but a tap on its centre does, as a user's would.
+        const { x, y, width, height } = await driver.getElementRect(await element.elementId);
+        await driver.execute('mobile: tap', { x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+        await driver.waitUntil(() => driver.isKeyboardShown(), { timeout: DEFAULT_TIMEOUT });
+    } else {
+        await element.click();
+    }
     await element.clearValue();
     await element.setValue(value);
     if (driver.isIOS) {
         // Tapping above the keyboard dismisses it (the screens use
         // keyboardShouldPersistTaps="handled", so a tap on blank space blurs).
+        // On taller notched phones (e.g. iPhone 18 Pro) y=60 can land in the
+        // status bar, which doesn't blur, so check and retry lower down the
+        // header (title / subtitle text, which isn't interactive).
         const { width } = await driver.getWindowSize();
-        await driver.execute('mobile: tap', { x: Math.round(width / 2), y: 60 });
+        for (const y of [60, 120, 180]) {
+            await driver.execute('mobile: tap', { x: Math.round(width / 2), y });
+            const hidden = await driver
+                .waitUntil(async () => !(await driver.isKeyboardShown()), { timeout: 3000 })
+                .catch(() => false);
+            if (hidden) return;
+        }
+        throw new Error('The keyboard is still shown after tapping above it');
     } else {
         await driver.hideKeyboard().catch(() => undefined);
     }

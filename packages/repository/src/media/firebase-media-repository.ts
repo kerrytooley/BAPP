@@ -6,9 +6,10 @@ import {
   deleteObject,
   type FirebaseStorageTypes,
 } from '@react-native-firebase/storage';
-// SDK 54's default expo-file-system export is the new File/Directory API; the
-// functional API the caching design uses (downloadAsync/getInfoAsync/…) is the
-// `/legacy` entry point.
+// The caching design uses the functional `/legacy` API (getInfoAsync/…), except
+// for downloads: native download tasks crash, hang or fail on iOS under SDK 58,
+// so those use fetch and write the bytes with the File API.
+import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getFirebaseStorage } from '../config/firebase-app';
 import { describeError, repoLog } from '../config/logger';
@@ -426,9 +427,15 @@ export class FirebaseMediaRepository implements MediaRepository {
       // Resolve the remote URL, download into the cache, return the local file://
       // URI so the caller can render it offline afterwards.
       const url = await getDownloadURL(storageRef(getFirebaseStorage(), reference));
+      // fetch rather than a native download task: on Expo SDK 58 / iOS those
+      // either hang or fail with ENOENT, while ordinary requests are fine.
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Media download failed with status ${response.status}`);
+      const bytes = await response.arrayBuffer();
       await FileSystem.makeDirectoryAsync(parentDir(cachePath), { intermediates: true });
-      const result = await FileSystem.downloadAsync(url, cachePath);
-      return result.uri;
+      const file = new File(cachePath);
+      await file.write(bytes);
+      return file.uri;
     })();
     this.inFlightDownloads.set(reference, download);
     try {

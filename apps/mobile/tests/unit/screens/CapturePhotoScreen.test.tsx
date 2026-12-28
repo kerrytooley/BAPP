@@ -9,6 +9,14 @@ jest.mock('@utils/image', () => ({
     ),
 }));
 
+const mockDevice = { isDevice: true };
+jest.mock('expo-device', () => ({
+    __esModule: true,
+    get isDevice() {
+        return mockDevice.isDevice;
+    },
+}));
+
 jest.mock('expo-image-picker', () => ({
     requestCameraPermissionsAsync: jest.fn(),
     launchCameraAsync: jest.fn(),
@@ -44,6 +52,7 @@ const baseParams = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockDevice.isDevice = true;
     resetNavigationMock();
     setRouteParams({ ...baseParams });
     jest.spyOn(console, 'log').mockImplementation(() => { });
@@ -254,6 +263,21 @@ describe('CapturePhotoScreen', () => {
         await waitFor(() =>
             expect(screen.getByText('Save photo and continue')).toBeOnTheScreen(),
         );
+    });
+
+    it('picks from the photo library on a simulator without trying the camera', async () => {
+        mockDevice.isDevice = false;
+        const service = createMockService();
+        renderWithService(<CapturePhotoScreen />, service);
+
+        fireEvent.press(screen.getByText('Take Photo'));
+
+        await waitFor(() =>
+            expect(screen.getByText('Save photo and continue')).toBeOnTheScreen(),
+        );
+        expect(picker.launchImageLibraryAsync).toHaveBeenCalled();
+        expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+        expect(picker.launchCameraAsync).not.toHaveBeenCalled();
     });
 
     it('does nothing when the library permission is denied on fallback', async () => {

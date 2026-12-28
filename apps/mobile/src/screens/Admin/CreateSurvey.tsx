@@ -4,7 +4,7 @@ import { InputField } from "@components/Common/InputField";
 import { Title } from "@components/Common/Titles";
 import { screen } from "@theme/screen";
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
@@ -47,7 +47,7 @@ export function CreateSurvey(): React.JSX.Element {
     const errors = validate();
     const shown = (key: keyof Errors) => (submitted ? errors[key] : null);
 
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const fieldY = useRef<Record<string, number>>({});
     const createdSurveyId = useRef<string | undefined>(editing ? editParams.surveyId : undefined);
 
@@ -69,12 +69,20 @@ export function CreateSurvey(): React.JSX.Element {
         if (editing) navigation.popTo('SurveyStatusScreen', { surveyId: editParams.surveyId });
     };
 
-    const scrollToField = (key: string) => {
+    // An opening picker grows the content after a short delay; until then there
+    // may be nothing to scroll, so retry when the content size changes.
+    const pendingScroll = useRef<string | null>(null);
+    const scrollToFieldNow = (key: string) => {
         const y = fieldY.current[key];
         if (y == null) return;
+        scrollRef.current?.scrollTo({ y: Math.max(y - 16, 0), animated: true });
+    };
+    const scrollToField = (key: string) => {
+        pendingScroll.current = key;
+        setTimeout(() => scrollToFieldNow(key), 100);
         setTimeout(() => {
-            scrollRef.current?.scrollTo({ y: Math.max(y - 16, 0), animated: true });
-        }, 100);
+            if (pendingScroll.current === key) pendingScroll.current = null;
+        }, 1000);
     };
 
     const scrollToFirstError = (current: Errors) => {
@@ -119,7 +127,7 @@ export function CreateSurvey(): React.JSX.Element {
             <View style={{ width: "100%" }}>
                 <ScreenHeader navigation={navigation} />
             </View>
-            <ScrollView ref={scrollRef} style={{ width: "100%" }} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled">
+            <ScrollView ref={scrollRef} style={{ width: "100%" }} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
                 <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
                 <InputField testID="survey-name-input" fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
                 <InputField testID="survey-postcode-input" fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={setPostcode} autoCapitalize="characters" error={shown("postcode")} />

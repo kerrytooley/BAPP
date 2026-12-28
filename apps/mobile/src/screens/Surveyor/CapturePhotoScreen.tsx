@@ -5,6 +5,7 @@ import { SurveyorStackParamList } from "@navigators/SurveyorNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { colours } from "@theme/colours";
 import { screen } from "@theme/screen";
+import * as Device from "expo-device";
 import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
 import { Image, ImageSourcePropType, LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
@@ -82,6 +83,12 @@ export function CapturePhotoScreen(): React.JSX.Element {
     }
 
     const launchCamera = async () => {
+        // Simulators have no real camera (newer ones show a blank virtual one),
+        // so pick an existing photo instead.
+        if (!Device.isDevice) {
+            await pickFromLibrary();
+            return;
+        }
         try {
             const permission = await ImagePicker.requestCameraPermissionsAsync();
             if (!permission.granted) return;
@@ -97,8 +104,8 @@ export function CapturePhotoScreen(): React.JSX.Element {
                 console.log('Image captured: ', result.assets[0].uri);
             }
         } catch (error) {
-            // The iOS Simulator (and any device without a camera) can't launch
-            // the camera, so fall back to picking an existing photo instead.
+            // A device without a usable camera can't launch it, so fall back
+            // to picking an existing photo instead.
             console.warn('Camera unavailable, falling back to library:', error);
             await pickFromLibrary();
         }
