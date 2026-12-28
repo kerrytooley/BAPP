@@ -75,12 +75,20 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     },
 
     // A screenshot and the element tree of every failed step, in e2e/screenshots,
-    // to see what the phone showed.
+    // to see what the phone showed. With E2E_SCREENSHOTS=all, every passing step
+    // is also captured (in run order, under screenshots/steps) to review layouts.
     afterStep: async (step, scenario, result) => {
-        if (result.passed) return;
+        const name = `${scenario.name} - ${step.text}`.replace(/[^\w.-]+/g, '_').slice(0, 150);
+        if (result.passed) {
+            if (process.env.E2E_SCREENSHOTS !== 'all') return;
+            const stepsDir = path.resolve(__dirname, 'screenshots', 'steps');
+            fs.mkdirSync(stepsDir, { recursive: true });
+            const order = String(fs.readdirSync(stepsDir).length + 1).padStart(4, '0');
+            await browser.saveScreenshot(path.join(stepsDir, `${order}-${name}.png`)).catch(() => undefined);
+            return;
+        }
         const dir = path.resolve(__dirname, 'screenshots');
         fs.mkdirSync(dir, { recursive: true });
-        const name = `${scenario.name} - ${step.text}`.replace(/[^\w.-]+/g, '_').slice(0, 150);
         await browser.saveScreenshot(path.join(dir, `${name}.png`)).catch(() => undefined);
         const source = await browser.getPageSource().catch(() => undefined);
         if (source) fs.writeFileSync(path.join(dir, `${name}.xml`), source);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { $, $$, browser, driver } from '@wdio/globals';
+import type { ChainablePromiseElement } from 'webdriverio';
 
 export const FIXTURES_DIR = path.resolve(__dirname, '../../fixtures');
 export type Fixture = 'boundary.png' | 'front-view.jpg' | 'equipment.jpg';
@@ -84,6 +85,37 @@ export async function acceptSystemAlert(timeoutMs = 4000): Promise<void> {
     }
 }
 
+/**
+ * The iOS picker can open scrolled to the bottom of a long library (e.g. the
+ * iPad landscape popover), leaving the newest photo under the "Photos" bar,
+ * where a tap lands outside the popover and dismisses it. Drag the grid down
+ * until the photo sits below the bar.
+ */
+async function scrollPhotoIntoView(photo: ChainablePromiseElement): Promise<void> {
+    const grid = $('~photosView_content_scroll_view');
+    if (!(await grid.isExisting())) return;
+    const gridRect = await driver.getElementRect(await grid.elementId);
+    const bar = $('-ios class chain:**/XCUIElementTypeNavigationBar[`name == "Photos"`]');
+    const top = (await bar.isExisting())
+        ? await driver.getElementRect(await bar.elementId).then((r) => r.y + r.height)
+        : gridRect.y;
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const { x, y, width } = await driver.getElementRect(await photo.elementId);
+        if (y >= top) return;
+        const fromY = gridRect.y + gridRect.height / 3;
+        const toY = Math.min(fromY + (top - y) + 20, gridRect.y + gridRect.height - 10);
+        // A press-and-hold drag would long-press the photo, so swipe instead.
+        await driver.action('pointer', { parameters: { pointerType: 'touch' } })
+            .move({ x: Math.round(x + width / 2), y: Math.round(fromY) })
+            .down()
+            .move({ x: Math.round(x + width / 2), y: Math.round(toY), duration: 400 })
+            .pause(200)
+            .up()
+            .perform();
+        await browser.pause(500);
+    }
+}
+
 /** In the system photo picker, picks the newest photo (the one just added). */
 export async function pickNewestPhoto(): Promise<void> {
     await acceptSystemAlert();
@@ -92,6 +124,7 @@ export async function pickNewestPhoto(): Promise<void> {
         // visible="false" to XCUITest, so tap the first one by its position.
         const first = $('-ios class chain:**/XCUIElementTypeImage[`name == "PXGGridLayout-Info"`]');
         await first.waitForExist({ timeout: 20000 });
+        await scrollPhotoIntoView(first);
         const { x, y, width, height } = await driver.getElementRect(await first.elementId);
         await driver.execute('mobile: tap', { x: x + width / 2, y: y + height / 2 });
     } else {

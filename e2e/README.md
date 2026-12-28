@@ -217,12 +217,15 @@ then ignores the options that follow, running everything.
 Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
 `ANDROID_DEVICE` / `ANDROID_AVD`, `WDIO_LOG_LEVEL`, `CUCUMBER_TAGS` (an extra
 tag expression, combined with the platform's `not @ios-only` /
-`not @android-only`).
+`not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
+iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`).
 
 When a step fails, the runner saves a screenshot and the page source XML to
 `e2e/screenshots/` (gitignored), named after the scenario and step. The XML
 shows every element's label, `visible` flag and position, which is usually
 enough to tell a wrong selector from an element that is hidden or off screen.
+Set `E2E_SCREENSHOTS=all` to also screenshot every passing step, numbered in
+run order under `e2e/screenshots/steps/`, to review layouts (e.g. on iPad).
 
 The `export` journey needs Google Chrome installed (it renders the HTML
 report headless, through a second WebDriver session) and uses macOS `sips` to
