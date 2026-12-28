@@ -6,11 +6,18 @@ jest.mock('@gorhom/bottom-sheet', () => {
             <View>
                 <TouchableOpacity
                     accessibilityLabel="sheet-open"
-                    onPress={() => props.onChange?.(0)}
+                    onPress={() => props.onAnimate?.(-1, 0)}
+                />
+                <TouchableOpacity
+                    accessibilityLabel="sheet-settled"
+                    onPress={() => {
+                        props.onAnimate?.(0, 0);
+                        props.onChange?.(0);
+                    }}
                 />
                 <TouchableOpacity
                     accessibilityLabel="sheet-close-index"
-                    onPress={() => props.onChange?.(-1)}
+                    onPress={() => props.onAnimate?.(0, -1)}
                 />
                 <TouchableOpacity
                     accessibilityLabel="sheet-dismiss"
@@ -119,6 +126,25 @@ describe('AddFlightPathBottomSheet', () => {
         setup();
         fireEvent.press(screen.getByLabelText('sheet-close-index'));
         expect(screen.getByLabelText('Save Flight Path').props.accessibilityState.disabled).toBe(true);
+    });
+
+    it('keeps a path chosen while the sheet is still opening', () => {
+        setup({ options });
+        fireEvent.press(screen.getByLabelText('sheet-open'));
+        fireEvent.press(screen.getByLabelText('Flight path A'));
+        // The opening animation finishes after the tap.
+        fireEvent.press(screen.getByLabelText('sheet-settled'));
+        expect(screen.getByLabelText('Flight path A').props.accessibilityState.selected).toBe(true);
+        expect(screen.getByLabelText('Save Flight Path').props.accessibilityState.disabled).toBe(false);
+    });
+
+    it('keeps a path drawn while the sheet is still opening', () => {
+        const { onCommit } = setup({ initialPaths: [] });
+        fireEvent.press(screen.getByLabelText('sheet-open'));
+        fireEvent.press(screen.getByLabelText('canvas-commit'));
+        fireEvent.press(screen.getByLabelText('sheet-settled'));
+        fireEvent.press(screen.getByLabelText('Save Flight Path'));
+        expect(onCommit).toHaveBeenCalledWith([{ surface: 'boundary', points: [{ x: 1, y: 1 }] }]);
     });
 
     it('clears the paths when dismissed', () => {
