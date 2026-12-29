@@ -11,6 +11,7 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { DocumentPreview } from "@components/Display/DocumentPreview";
+import { Skeleton } from "@components/Display/Skeleton";
 import { textStyles } from "@theme/fonts";
 import { displayValue } from "@utils/displayValue";
 import { boundaryPinsWithNames } from "@utils/boundaryPins";
@@ -36,6 +37,7 @@ export function ReviewSurveyDetailsScreen(): React.JSX.Element {
                 setBoundaryImage(boundary.status === 'ready' ? boundary.url : null);
             } catch (e) {
                 console.error('failed to fetch survey', e)
+                setBoundaryImage(null);
             }
         };
         loadBoundary();
@@ -57,46 +59,51 @@ export function ReviewSurveyDetailsScreen(): React.JSX.Element {
             </View>
 
             <ScrollView style={screen.scroll} contentContainerStyle={screen.scrollContent} keyboardShouldPersistTaps="handled">
-                <SummaryGroup
-                    key="survey"
-                    groupTitle="Survey"
-                    summaryRows={[
-                        {
-                            label: "Survey Name",
-                            value: displayValue(survey?.name)
-                        },
-                        {
-                            label: "Postcode",
-                            value: displayValue(survey?.postcode)
-                        }
-                    ]} />
-                <SummaryGroup
-                    key="date & time"
-                    groupTitle="Date & Time"
-                    summaryRows={[
-                        {
-                            label: "Survey Date",
-                            value: displayValue(survey?.date)
-                        },
-                        {
-                            label: "Start Time",
-                            value: displayValue(survey?.startTime, "time")
-                        },
-                        {
-                            label: "End Time",
-                            value: displayValue(survey?.endTime, "time")
-                        },
-                        {
-                            label: "Sunrise/Sunset Time",
-                            value: displayValue(survey?.sunsetTime, "time")
-                        }
-                    ]} />
-                <SummaryGroup
-                    key="surveyors"
-                    groupTitle="Surveyors"
-                    summaryRows={
-                        getSurveyorArray()
-                    } />
+                {!context &&
+                    <Skeleton testID="survey-details-skeleton" accessibilityLabel="Loading survey details" lines={6} lineHeight={20} />
+                }
+                {context && <>
+                    <SummaryGroup
+                        key="survey"
+                        groupTitle="Survey"
+                        summaryRows={[
+                            {
+                                label: "Survey Name",
+                                value: displayValue(survey?.name)
+                            },
+                            {
+                                label: "Postcode",
+                                value: displayValue(survey?.postcode)
+                            }
+                        ]} />
+                    <SummaryGroup
+                        key="date & time"
+                        groupTitle="Date & Time"
+                        summaryRows={[
+                            {
+                                label: "Survey Date",
+                                value: displayValue(survey?.date)
+                            },
+                            {
+                                label: "Start Time",
+                                value: displayValue(survey?.startTime, "time")
+                            },
+                            {
+                                label: "End Time",
+                                value: displayValue(survey?.endTime, "time")
+                            },
+                            {
+                                label: "Sunrise/Sunset Time",
+                                value: displayValue(survey?.sunsetTime, "time")
+                            }
+                        ]} />
+                    <SummaryGroup
+                        key="surveyors"
+                        groupTitle="Surveyors"
+                        summaryRows={
+                            getSurveyorArray()
+                        } />
+                </>}
                 <Text style={styles.summaryTitle}>Red Line Boundary</Text>
                 <DocumentPreview imageUri={boundaryImage} values={positions} />
             </ScrollView>

@@ -185,4 +185,13 @@ describe('InlineButton', () => {
         fireEvent.press(screen.getByText("Doesn't look right?"));
         expect(onPress).toHaveBeenCalledTimes(1);
     });
+
+    it('shows a spinner and ignores presses while loading', () => {
+        const onPress = jest.fn();
+        render(<InlineButton label="Add More Surveyors" loading onPress={onPress} />);
+        expect(screen.getByRole('button', { name: 'Add More Surveyors' })).toBeBusy();
+        expect(screen.getByTestId('button-spinner')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Add More Surveyors'));
+        expect(onPress).not.toHaveBeenCalled();
+    });
 });

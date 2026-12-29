@@ -14,6 +14,8 @@ import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { goToLocationStep } from "@services/locationStep";
 import { continueResumedSetup } from "@services/setupResume";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 import { isBlank, START_RAIN_OPTIONS, validateWeather, Weather } from "@bapp/domain";
 import { textStyles } from "@theme/fonts";
 
@@ -31,7 +33,6 @@ export function WeatherConditionsScreen(): React.JSX.Element {
     const [wind, setWind] = useState<string>();
     const [rain, setRain] = useState<string>();
     const [touched, setTouched] = useState<Partial<Record<keyof Weather, boolean>>>({});
-    const isSubmitting = useRef(false);
     const prefilled = useRef(false);
 
     // Returning to this step (resume/edit) shows what was saved before. Filled once
@@ -80,21 +81,21 @@ export function WeatherConditionsScreen(): React.JSX.Element {
         }
     }
 
-    const handleContinue = async () => {
-        if (isSubmitting.current || !canContinue) return;
-        isSubmitting.current = true;
+    const skip = useAsyncAction(goNext);
+
+    const save = useAsyncAction(async () => {
+        if (!canContinue) return;
         const updateInput = type == "start" ? { startWeather: readings } : { endWeather: readings };
         try {
             const updatedSurvey = await service.updateSurvey(surveyId, updateInput);
             console.log('Survey updated with weather conditions: ', updatedSurvey);
         } catch (e) {
             console.error('Failed to save weather conditions', e);
-            isSubmitting.current = false;
+            haptics.error();
             return;
         }
         await goNext();
-        isSubmitting.current = false;
-    }
+    });
 
     return (
         <View style={screen.justifyScreen}>
@@ -147,8 +148,9 @@ export function WeatherConditionsScreen(): React.JSX.Element {
             <ButtonGroup
                 variant="mixed"
                 labels={mode === "edit" ? ["Save", "Cancel"] : ["Continue", "Skip"]}
-                disabled={[!canContinue, false]}
-                onPress={[handleContinue, mode === "edit" ? () => navigation.goBack() : goNext]}
+                disabled={[!canContinue || skip.pending, save.pending]}
+                loading={[save.pending, skip.pending]}
+                onPress={[save.run, mode === "edit" ? () => navigation.goBack() : skip.run]}
             />
         </View>
     )

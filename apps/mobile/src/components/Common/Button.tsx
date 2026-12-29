@@ -118,16 +118,31 @@ export const BackButton = ({
 
 export const InlineButton = ({
   label,
-  onPress
+  onPress,
+  loading = false,
 }: ButtonProps) => {
   return (
-    <TouchableOpacity testID={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} >
+    <TouchableOpacity
+      testID={label}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: loading, busy: loading }}
+      disabled={loading}
+      onPress={onPress}
+      style={styles.inlineButton}
+    >
       <Text style={styles.inlineButtonText}>{label}</Text>
+      {loading && <ActivityIndicator testID="button-spinner" size="small" color={colours.light} />}
     </TouchableOpacity>
   )
 }
 
 const styles = StyleSheet.create({
+  inlineButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   button: {
     borderRadius: 48,
     width: "100%",

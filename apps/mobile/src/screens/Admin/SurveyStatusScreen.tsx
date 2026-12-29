@@ -23,6 +23,7 @@ import { StatusDot } from "@components/Common/StatusDot";
 import { Upload as ShareIcon } from "@components/Common/Icons";
 import { shareSurveyCode } from "@components/Interactive/CodeShare";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { Skeleton } from "@components/Display/Skeleton";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<AdminStackParamList>,
@@ -155,6 +156,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     </Card>
                 }
                 <Text style={styles.header}>Survey setup:</Text>
+                {!context &&
+                    <Skeleton testID="setup-skeleton" accessibilityLabel="Loading survey setup" lines={1} lineHeight={56} />
+                }
                 {context &&
                     <Expandable
                         accessibilityLabel="Survey setup"
@@ -169,6 +173,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     </Expandable>
                 }
                 <Text style={styles.header}>Surveyors:</Text>
+                {!context &&
+                    <Skeleton testID="surveyors-skeleton" accessibilityLabel="Loading surveyors" lines={2} lineHeight={56} />
+                }
                 {context && (surveyors ?? []).map((surveyor) => {
                     const rows = getSurveyorRows(context, surveyor.id);
                     const name = String(displayValue(surveyor.name));
