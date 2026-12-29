@@ -1,10 +1,14 @@
 import {
   applySurveyDefaults,
+  retentionDeadline,
   type Survey,
   type CreateSurveyInput,
   type UpdateSurveyInput,
   type SurveyRepository,
   type SurveyContext,
+  type SurveyCodes,
+  type CodeTarget,
+  type SurveyRole,
   type Unsubscribe,
   type LocationRepository,
   type SurveyorRepository,
@@ -13,11 +17,22 @@ import {
 
 let nextId = 1;
 
+/** Who's signed in, for backends that record membership. */
+export interface Identity {
+  currentUid(): string | null;
+}
+
+const DEFAULT_IDENTITY: Identity = { currentUid: () => 'local-device' };
+
+/**
+ * In-memory survey backend. Mirrors the membership model closely enough for the
+ * domain tests: the creator is the first member and admin, codes are stored
+ * apart from the survey and readable only by admins, and a code collision
+ * rejects the create.
+ */
 export class InMemorySurveyRepository implements SurveyRepository {
   private store = new Map<string, Survey>().set('bift', {
     id: 'bift',
-    adminCode: 'abcdef',
-    surveyorCode: '123456',
     name: 'BERS Survey 1',
     postcode: 'HW17 4TR',
     date: new Date,
@@ -29,28 +44,41 @@ export class InMemorySurveyRepository implements SurveyRepository {
     startWeather: { temperature: '1', wind: '1', humidity: '1', rain: '1', cloudCover: '1' },
     endWeather: { temperature: '1', wind: '1', humidity: '1', rain: '1', cloudCover: '1' },
     data: {},
+    expiresAt: retentionDeadline(new Date()),
+    memberUids: [],
+    adminUids: [],
+    termsVersion: null,
+    termsAcceptedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   });
+  private codes = new Map<string, SurveyCodes>().set('bift', { adminCode: 'abcdef', surveyorCode: '123456' });
   private listeners = new Map<string, Set<(survey: Survey | null) => void>>();
 
   constructor(
     private readonly locationRepository?: LocationRepository,
     private readonly surveyorRepository?: SurveyorRepository,
     private readonly observationRepository?: ObservationRepository,
+    private readonly identity: Identity = DEFAULT_IDENTITY,
   ) { }
 
   async create(input: CreateSurveyInput): Promise<Survey> {
+    const uid = this.identity.currentUid();
+    if (!uid) throw new Error('Not signed in');
+    for (const code of [input.codes.adminCode, input.codes.surveyorCode]) {
+      if (this.resolveCode(code)) throw new Error('Code already in use');
+    }
     const now = new Date();
-    // Business defaults (incl. code pass-through) live in the domain normalizer;
-    // this backend owns only id + timestamps + persistence.
     const survey: Survey = {
       id: String(nextId++),
       ...applySurveyDefaults(input),
+      memberUids: [uid],
+      adminUids: [uid],
       createdAt: now,
       updatedAt: now,
     };
     this.store.set(survey.id, survey);
+    this.codes.set(survey.id, { ...input.codes });
     this.notify(survey.id);
     return clone(survey);
   }
@@ -60,18 +88,12 @@ export class InMemorySurveyRepository implements SurveyRepository {
     return s ? clone(s) : null;
   }
 
-  async findByAdminCode(adminCode: string): Promise<Survey | null> {
-    for (const s of this.store.values()) {
-      if (s.adminCode === adminCode) return clone(s);
-    }
-    return null;
-  }
-
-  async findBySurveyorCode(surveyorCode: string): Promise<Survey | null> {
-    for (const s of this.store.values()) {
-      if (s.surveyorCode === surveyorCode) return clone(s);
-    }
-    return null;
+  async getCodes(surveyId: string): Promise<SurveyCodes | null> {
+    const survey = this.store.get(surveyId);
+    const uid = this.identity.currentUid();
+    if (!survey || !uid || !survey.adminUids.includes(uid)) return null;
+    const codes = this.codes.get(surveyId);
+    return codes ? { ...codes } : null;
   }
 
   async update(id: string, input: UpdateSurveyInput): Promise<Survey> {
@@ -84,6 +106,12 @@ export class InMemorySurveyRepository implements SurveyRepository {
   }
 
   async delete(id: string): Promise<void> {
+    if (this.locationRepository && this.surveyorRepository && this.observationRepository) {
+      for (const o of await this.observationRepository.findBySurveyId(id)) await this.observationRepository.delete(id, o.id);
+      for (const s of await this.surveyorRepository.findBySurveyId(id)) await this.surveyorRepository.delete(id, s.id);
+      for (const l of await this.locationRepository.findBySurveyId(id)) await this.locationRepository.delete(id, l.id);
+    }
+    this.codes.delete(id);
     this.store.delete(id);
     this.notify(id);
   }
@@ -135,6 +163,41 @@ export class InMemorySurveyRepository implements SurveyRepository {
     ];
 
     return () => { for (const unsubscribe of unsubscribes) unsubscribe(); };
+  }
+
+  // --- Membership (used by InMemoryMembershipGateway) ---
+
+  /** The survey and role a code belongs to, or null. */
+  resolveCode(code: string): CodeTarget | null {
+    for (const [surveyId, codes] of this.codes) {
+      if (codes.adminCode === code) return { surveyId, role: 'admin' };
+      if (codes.surveyorCode === code) return { surveyId, role: 'surveyor' };
+    }
+    return null;
+  }
+
+  addMember(surveyId: string, uid: string, role: SurveyRole): void {
+    const survey = this.store.get(surveyId);
+    if (!survey) throw new Error(`Survey ${surveyId} not found`);
+    const memberUids = survey.memberUids.includes(uid) ? survey.memberUids : [...survey.memberUids, uid];
+    const adminUids = role === 'admin' && !survey.adminUids.includes(uid) ? [...survey.adminUids, uid] : survey.adminUids;
+    this.store.set(surveyId, { ...survey, memberUids, adminUids, updatedAt: new Date() });
+    this.notify(surveyId);
+  }
+
+  swapCodes(surveyId: string, next: SurveyCodes, removeUids: string[]): void {
+    const survey = this.store.get(surveyId);
+    if (!survey) throw new Error(`Survey ${surveyId} not found`);
+    const adminUids = survey.adminUids.filter((u) => !removeUids.includes(u));
+    if (adminUids.length === 0) throw new Error('A survey needs at least one admin');
+    this.codes.set(surveyId, { ...next });
+    this.store.set(surveyId, {
+      ...survey,
+      memberUids: survey.memberUids.filter((u) => !removeUids.includes(u)),
+      adminUids,
+      updatedAt: new Date(),
+    });
+    this.notify(surveyId);
   }
 
   private notify(id: string): void {

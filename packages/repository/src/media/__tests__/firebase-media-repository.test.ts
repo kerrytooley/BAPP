@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // In-memory stand-in for expo-file-system: path → base64/text contents.
-const { files, uploads } = vi.hoisted(() => ({
+const { files, uploads, remote } = vi.hoisted(() => ({
   files: new Map<string, string>(),
+  remote: new Set<string>(),
   uploads: [] as { reference: string; finish: () => Promise<void>; fail: () => Promise<void> }[],
 }));
 
@@ -58,7 +59,22 @@ vi.mock('@react-native-firebase/storage', () => ({
     return { on: vi.fn(), then: done.then.bind(done) };
   }),
   getDownloadURL: vi.fn(),
-  deleteObject: vi.fn(async () => undefined),
+  deleteObject: vi.fn(async (reference: string) => {
+    remote.delete(reference);
+  }),
+  // A tiny Storage tree: lists one level (items + sub-prefixes) under a prefix.
+  listAll: vi.fn(async (prefix: string) => {
+    const base = prefix.endsWith('/') ? prefix : `${prefix}/`;
+    const items = new Set<string>();
+    const prefixes = new Set<string>();
+    for (const r of remote) {
+      if (!r.startsWith(base)) continue;
+      const rest = r.slice(base.length);
+      if (rest.includes('/')) prefixes.add(base + rest.split('/')[0]);
+      else items.add(r);
+    }
+    return { items: [...items], prefixes: [...prefixes] };
+  }),
 }));
 
 vi.mock('../../config/firebase-app', () => ({ getFirebaseStorage: vi.fn(() => ({})) }));
@@ -78,6 +94,7 @@ const manifest = () => JSON.parse(files.get(MANIFEST) ?? '{}') as Record<string,
 
 beforeEach(() => {
   files.clear();
+  remote.clear();
   uploads.length = 0;
 });
 
@@ -170,5 +187,43 @@ describe('FirebaseMediaRepository downloads', () => {
     await expect(new FirebaseMediaRepository().getDownloadUrl(REF)).rejects.toThrow('status 404');
     expect(files.has(CACHE_COPY)).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('FirebaseMediaRepository.deleteAll', () => {
+  it("deletes every object under the prefix, at any depth, and nothing else", async () => {
+    for (const r of [
+      'surveys/s1/boundary/a/source.pdf',
+      'surveys/s1/boundary/a/render.png',
+      'surveys/s1/locations/l1/front/b/source.jpg',
+      'surveys/s10/boundary/c/source.pdf',
+      'surveys/s2/boundary/d/source.pdf',
+    ]) remote.add(r);
+    await new FirebaseMediaRepository().deleteAll('surveys/s1/');
+    expect([...remote].sort()).toEqual(['surveys/s10/boundary/c/source.pdf', 'surveys/s2/boundary/d/source.pdf']);
+  });
+
+  it("drops the survey's unsent uploads and cached copies, so they can't come back", async () => {
+    const repo = new FirebaseMediaRepository();
+    const ref = 'surveys/s1/locations/l1/front/x/source.jpg';
+    await repo.upload(ref, JPEG);
+    await settle();
+    expect(manifest()).toHaveProperty([ref]);
+
+    await repo.deleteAll('surveys/s1/');
+    expect(manifest()).not.toHaveProperty([ref]);
+    expect(files.has(`file:///docs/bapp-pending-uploads/${ref}`)).toBe(false);
+    expect(files.has(`file:///cache/bapp-media/${ref}`)).toBe(false);
+  });
+
+  it('rejects when Storage cannot be listed (e.g. offline), rather than reporting success', async () => {
+    const { listAll } = await import('@react-native-firebase/storage');
+    vi.mocked(listAll).mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'storage/retry-limit-exceeded' }));
+    await expect(new FirebaseMediaRepository().deleteAll('surveys/s1/')).rejects.toThrow('offline');
+  });
+
+  it('refuses a prefix outside one survey', async () => {
+    await expect(new FirebaseMediaRepository().deleteAll('surveys/')).rejects.toThrow(/prefix/);
+    await expect(new FirebaseMediaRepository().deleteAll('')).rejects.toThrow(/prefix/);
   });
 });

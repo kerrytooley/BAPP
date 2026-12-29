@@ -109,7 +109,7 @@ describe('SurveySummaryScreen', () => {
         fireEvent.press(await screen.findByText('Complete and Save Survey'));
 
         await waitFor(() =>
-            expect(service.completeSurveyor).toHaveBeenCalledWith('surveyor-1'),
+            expect(service.completeSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1'),
         );
         expect(service.completeSurvey).toHaveBeenCalledWith('survey-1');
         expect(await screen.findByText('Results sent')).toBeOnTheScreen();

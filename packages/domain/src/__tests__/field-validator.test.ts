@@ -11,6 +11,7 @@ import {
     InMemorySurveyorRepository,
     InMemoryObservationRepository,
     InMemoryMediaRepository,
+    InMemoryMembershipGateway,
 } from '@bapp/repository';
 
 function createService() {
@@ -20,7 +21,7 @@ function createService() {
     const surveyRepo = new InMemorySurveyRepository(locationRepo, surveyorRepo, observationRepo);
     return new SurveyService(
         surveyRepo, locationRepo, surveyorRepo, observationRepo, new InMemoryMediaRepository(),
-        new FieldValidator(),
+        new FieldValidator(), new InMemoryMembershipGateway(surveyRepo),
     );
 }
 
@@ -96,11 +97,11 @@ describe('FieldValidator via SurveyService', () => {
 
     it('rejects a last seen time before the first seen time', async () => {
         const { service, observation } = await setup();
-        await expect(service.updateObservation(observation.id, {
+        await expect(service.updateObservation(observation.surveyId, observation.id, {
             firstSeenAt: new Date(2026, 0, 1, 20, 30),
             lastSeenAt: new Date(2026, 0, 1, 20, 0),
         })).rejects.toThrow("Last seen time can't be before the first seen time");
-        await expect(service.updateObservation(observation.id, {
+        await expect(service.updateObservation(observation.surveyId, observation.id, {
             firstSeenAt: new Date(2026, 0, 1, 20, 0),
             lastSeenAt: new Date(2026, 0, 1, 20, 30),
         })).resolves.toBeDefined();
@@ -108,17 +109,17 @@ describe('FieldValidator via SurveyService', () => {
 
     it('rejects an invalid frequency and negative counts', async () => {
         const { service, observation } = await setup();
-        await expect(service.updateObservation(observation.id, { frequency: 'loud' })).rejects.toThrow('Enter a number');
-        await expect(service.updateObservation(observation.id, { seenCount: -1 })).rejects.toThrow(ValidationError);
-        await expect(service.updateObservation(observation.id, { heardCount: 1.5 })).rejects.toThrow(ValidationError);
-        await expect(service.updateObservation(observation.id, { frequency: '45', seenCount: 2 })).resolves.toBeDefined();
+        await expect(service.updateObservation(observation.surveyId, observation.id, { frequency: 'loud' })).rejects.toThrow('Enter a number');
+        await expect(service.updateObservation(observation.surveyId, observation.id, { seenCount: -1 })).rejects.toThrow(ValidationError);
+        await expect(service.updateObservation(observation.surveyId, observation.id, { heardCount: 1.5 })).rejects.toThrow(ValidationError);
+        await expect(service.updateObservation(observation.surveyId, observation.id, { frequency: '45', seenCount: 2 })).resolves.toBeDefined();
     });
 
     it('rejects blank location notes', async () => {
         const { service, location } = await setup();
-        await expect(service.updateLocation(location.id, { notes: [{ text: '  ', time: new Date() }] }))
+        await expect(service.updateLocation(location.surveyId, location.id, { notes: [{ text: '  ', time: new Date() }] }))
             .rejects.toThrow('Notes cannot be blank');
-        await expect(service.updateLocation(location.id, { notes: [{ text: 'Lights on', time: new Date() }] }))
+        await expect(service.updateLocation(location.surveyId, location.id, { notes: [{ text: 'Lights on', time: new Date() }] }))
             .resolves.toBeDefined();
     });
 
@@ -126,7 +127,7 @@ describe('FieldValidator via SurveyService', () => {
         const service = createService();
         const survey = await service.createSurvey();
         const surveyor = await service.addSurveyor(survey.id, { name: '' });
-        await expect(service.updateSurveyor(surveyor.id, { name: 'Ada' })).resolves.toBeDefined();
+        await expect(service.updateSurveyor(surveyor.surveyId, surveyor.id, { name: 'Ada' })).resolves.toBeDefined();
     });
 });
 

@@ -165,7 +165,7 @@ describe('AddObservationScreen', () => {
 
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith(
-                'obs-1',
+                'survey-1', 'obs-1',
                 expect.objectContaining({ emergence: true, seenCount: 2, heardCount: 1 }),
             ),
         );
@@ -210,7 +210,7 @@ describe('AddObservationScreen', () => {
         expect(removeObservation).not.toHaveBeenCalled();
         fireEvent.press(screen.getByText('Delete'));
 
-        await waitFor(() => expect(removeObservation).toHaveBeenCalledWith('obs-1'));
+        await waitFor(() => expect(removeObservation).toHaveBeenCalledWith('survey-1', 'obs-1'));
         expect(mockNavigate).toHaveBeenCalledWith('SurveyScreen', {
             surveyId: 'survey-1',
             locationId: 'location-1',
@@ -338,7 +338,7 @@ describe('AddObservationScreen', () => {
         const savedFlightPaths = async (updateObservation: jest.Mock) => {
             fireEvent.press(screen.getByText('Save Observation'));
             await waitFor(() => expect(updateObservation).toHaveBeenCalled());
-            return updateObservation.mock.calls[0][1].flightPaths;
+            return updateObservation.mock.calls[0][2].flightPaths;
         };
 
         it('lists every path this surveyor drew and preselects its own saved path without reopening it for drawing', async () => {
@@ -371,7 +371,7 @@ describe('AddObservationScreen', () => {
                 { ...boundaryPath('fp-2'), pathKey: 'legacy:obs-2:boundary', label: 'B' },
             ]);
             expect(updateObservation).toHaveBeenCalledTimes(1);
-            expect(updateObservation.mock.calls[0][0]).toBe('obs-1');
+            expect(updateObservation.mock.calls[0].slice(0, 2)).toEqual(["survey-1", "obs-1"]);
         });
 
         it('stamps a newly drawn path with its own key and the next letter', async () => {
@@ -445,7 +445,7 @@ describe('AddObservationScreen', () => {
 
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith(
-                'obs-1',
+                'survey-1', 'obs-1',
                 expect.objectContaining({
                     frequency: null,
                     direction: null,
@@ -474,7 +474,7 @@ describe('AddObservationScreen', () => {
         fireEvent.press(screen.getByText('Save Observation'));
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith(
-                'obs-1',
+                'survey-1', 'obs-1',
                 expect.objectContaining({ frequency: '45.5' }),
             ),
         );
@@ -511,7 +511,7 @@ describe('AddObservationScreen', () => {
 
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith(
-                'obs-1',
+                'survey-1', 'obs-1',
                 expect.objectContaining({
                     firstSeenAt: new Date(2026, 6, 13, 23, 55),
                     lastSeenAt: new Date(2026, 6, 14, 0, 5),
@@ -530,7 +530,7 @@ describe('AddObservationScreen', () => {
         fireEvent.press(screen.getByText('Save Observation'));
         await waitFor(() =>
             expect(updateObservation).toHaveBeenCalledWith(
-                'obs-1',
+                'survey-1', 'obs-1',
                 expect.objectContaining({ notes: null }),
             ),
         );

@@ -10,8 +10,9 @@ export * from './models/recent-species';
 // Survey context
 export * from './survey-context';
 
-// Join codes
+// Join codes and membership
 export * from './codes';
+export * from './membership';
 
 // Validation
 export * from './validation';

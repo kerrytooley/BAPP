@@ -4,7 +4,8 @@ import {
     InMemoryMediaRepository,
     InMemoryObservationRepository,
     InMemoryLocationRepository,
-    InMemorySurveyorRepository
+    InMemorySurveyorRepository,
+    InMemoryMembershipGateway,
 } from '@bapp/repository';
 import { createContext, useContext } from 'react';
 
@@ -22,7 +23,8 @@ export function createInMemorySurveyService(): SurveyService {
         surveyorRepo,
         observationRepo,
         mediaRepo,
-        new FieldValidator()
+        new FieldValidator(),
+        new InMemoryMembershipGateway(surveyRepo),
     );
 }
 

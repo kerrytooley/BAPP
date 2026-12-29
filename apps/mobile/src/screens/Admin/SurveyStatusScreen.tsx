@@ -13,6 +13,7 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
+import { useSurveyCodes } from "../../hooks/useSurveyCodes";
 import { exportSurvey } from "@services/export/exportSurvey";
 import { SurveyorStatus, SurveyStatus } from "@bapp/domain";
 import { displayValue } from "@utils/displayValue";
@@ -60,6 +61,7 @@ export function SurveyStatusScreen(): React.JSX.Element {
     const service = useSurveyService();
     const { context } = useActiveSurvey();
     const survey = context?.survey;
+    const surveyorCode = useSurveyCodes(survey?.id, survey?.updatedAt.getTime()).codes?.surveyorCode;
     const surveyors = context?.surveyors;
     const [exporting, setExporting] = useState(false);
     const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
@@ -139,15 +141,15 @@ export function SurveyStatusScreen(): React.JSX.Element {
                         <Text style={styles.subtext}>{doneCount} of {surveyors.length} surveyors completed</Text>
                     )}
                 </Card>
-                {survey?.surveyorCode &&
+                {surveyorCode &&
                     <Card cardLabel="Surveyor Code">
                         <View style={styles.row}>
-                            <Text style={styles.code} accessibilityLabel={`Surveyor code ${survey.surveyorCode}`}>{survey.surveyorCode}</Text>
+                            <Text style={styles.code} accessibilityLabel={`Surveyor code ${surveyorCode}`}>{surveyorCode}</Text>
                             <TouchableOpacity
                                 accessibilityRole="button"
                                 accessibilityLabel="Share surveyor code"
                                 hitSlop={12}
-                                onPress={() => shareSurveyCode(survey.surveyorCode, "surveyor")}
+                                onPress={() => shareSurveyCode(surveyorCode, "surveyor")}
                             >
                                 <ShareIcon width={24} height={24} />
                             </TouchableOpacity>

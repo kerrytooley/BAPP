@@ -48,7 +48,7 @@ export function SurveySummaryScreen(): React.JSX.Element {
     const handleComplete = async () => {
         setSaveStatus("saving");
         try {
-            await service.completeSurveyor(surveyorId);
+            await service.completeSurveyor(surveyId, surveyorId);
             try {
                 await service.completeSurvey(surveyId);
             } catch (error) {

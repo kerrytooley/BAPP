@@ -9,13 +9,10 @@ import {
 } from '@bapp/domain';
 import {
   collection,
-  collectionGroup,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
-  query,
-  where,
   onSnapshot,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
@@ -25,9 +22,11 @@ import {
   stripUndefined,
   nowTimestamp,
   queueWrite,
+  getDocCacheFirst,
   getDocsCacheFirst,
   readOwnWrite,
 } from '../config/firestore-mapping';
+import { childExpiryField } from '../config/survey-expiry';
 
 /** Surveyors live under `surveys/{surveyId}/surveyors/{id}`. */
 const SUBCOLLECTION = 'surveyors';
@@ -53,10 +52,12 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
     const col = collection(getDb(), 'surveys', input.surveyId, SUBCOLLECTION);
     const ref = doc(col);
     const now = nowTimestamp();
+    const expiry = await childExpiryField(input.surveyId);
     // Queue the write (awaiting server ack hangs offline) and read back from cache.
     queueWrite(
       setDoc(ref, {
         ...stripUndefined(applySurveyorDefaults(input)),
+        ...expiry,
         id: ref.id,
         createdAt: now,
         updatedAt: now,
@@ -66,9 +67,9 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
     return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
-  async findById(id: string): Promise<Surveyor | null> {
-    const snap = await getDocsCacheFirst(query(collectionGroup(getDb(), SUBCOLLECTION), where('id', '==', id)));
-    return snap.empty ? null : fromSurveyorDoc(snap.docs[0]);
+  async findById(surveyId: string, id: string): Promise<Surveyor | null> {
+    const snap = await getDocCacheFirst(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id));
+    return snap.exists() ? fromSurveyorDoc(snap) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Surveyor[]> {
@@ -76,25 +77,22 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
     return snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
   }
 
-  async update(id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
-    const existing = await this.findById(id);
-    if (!existing) throw new Error(`Surveyor ${id} not found`);
-    const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+  async update(surveyId: string, id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
+    if (!(await this.findById(surveyId, id))) throw new Error(`Surveyor ${id} not found`);
+    const ref = doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id);
     const now = nowTimestamp();
+    // Re-stamp the survey's deletion date: it may have been brought forward.
+    const expiry = await childExpiryField(surveyId);
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
+      updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
       `surveyor.update ${id}`,
     );
     return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
-  async delete(id: string): Promise<void> {
-    const existing = await this.findById(id);
-    if (!existing) return; // idempotent
-    queueWrite(
-      deleteDoc(doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id)),
-      `surveyor.delete ${id}`,
-    );
+  async delete(surveyId: string, id: string): Promise<void> {
+    // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `surveyor.delete ${id}`);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (surveyors: Surveyor[]) => void): Unsubscribe {

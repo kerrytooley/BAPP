@@ -37,6 +37,13 @@ export function emulatorConfig(defaults: EmulatorConfig): EmulatorConfig | undef
     };
 }
 
+/**
+ * Whether 1.0's way of finding surveys (codes on the survey document) is still
+ * supported: written on create and used as a lookup fallback. On until the
+ * switch-over.
+ */
+const legacyCodesEnabled = (): boolean => true;
+
 /** Build the Firebase backend, initialising the native SDK (+ emulators if requested). */
 export async function createFirebaseSurveyService(): Promise<SurveyService> {
     const {
@@ -49,6 +56,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         FirebaseSurveyorRepository,
         FirebaseObservationRepository,
         FirebaseMediaRepository,
+        FirebaseMembershipGateway,
     } = await import('@bapp/repository/firebase');
     const { onAuthStateChanged } = await import('@react-native-firebase/auth');
 
@@ -64,7 +72,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     await initFirebase({ emulator });
     onAuthStateChanged(getFirebaseAuth(), (user) => identifyUser(user?.uid ?? null));
 
-    const surveyRepo = new FirebaseSurveyRepository();
+    const surveyRepo = new FirebaseSurveyRepository({ legacyCodeFields: legacyCodesEnabled });
     const locationRepo = new FirebaseLocationRepository();
     const surveyorRepo = new FirebaseSurveyorRepository();
     const observationRepo = new FirebaseObservationRepository();
@@ -92,6 +100,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         surveyorRepo,
         observationRepo,
         mediaRepo,
-        new FieldValidator()
+        new FieldValidator(),
+        new FirebaseMembershipGateway({ legacyLookup: legacyCodesEnabled }),
     );
 }

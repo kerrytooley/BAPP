@@ -65,7 +65,7 @@ export function SurveyScreen(): React.JSX.Element {
             undo: async () => {
                 setAddToast(undefined);
                 try {
-                    await service.updateObservation(previous.id, {
+                    await service.updateObservation(surveyId, previous.id, {
                         seenCount: previous.seenCount,
                         heardCount: previous.heardCount,
                         lastSeenAt: previous.lastSeenAt,
@@ -86,7 +86,7 @@ export function SurveyScreen(): React.JSX.Element {
             confirm: async () => {
                 setConfirmation(undefined);
                 try {
-                    await service.removeObservation(observation.id);
+                    await service.removeObservation(surveyId, observation.id);
                     console.log("Successfully deleted observation: ", [observation.id]);
                 } catch (e) {
                     console.error("Error deleting observation", e);
@@ -100,7 +100,7 @@ export function SurveyScreen(): React.JSX.Element {
 
     const addHeard = async (observation: Observation) => {
         try {
-            const updatedObservation = await service.updateObservation(observation.id, { heardCount: observation.heardCount + 1, lastSeenAt: new Date() });
+            const updatedObservation = await service.updateObservation(surveyId, observation.id, { heardCount: observation.heardCount + 1, lastSeenAt: new Date() });
             showAddToast(
                 `Heard count updated to ${updatedObservation.heardCount}. Last seen ${updatedObservation.lastSeenAt ? formatTime(updatedObservation.lastSeenAt) : ""}`.trim(),
                 observation,
@@ -112,7 +112,7 @@ export function SurveyScreen(): React.JSX.Element {
 
     const addSeen = async (observation: Observation) => {
         try {
-            const updatedObservation = await service.updateObservation(observation.id, { seenCount: observation.seenCount + 1, lastSeenAt: new Date() })
+            const updatedObservation = await service.updateObservation(surveyId, observation.id, { seenCount: observation.seenCount + 1, lastSeenAt: new Date() })
             showAddToast(
                 `Seen count updated to ${updatedObservation.seenCount}. Last seen ${updatedObservation.lastSeenAt ? formatTime(updatedObservation.lastSeenAt) : ""}`.trim(),
                 observation,
@@ -126,7 +126,7 @@ export function SurveyScreen(): React.JSX.Element {
         if (note) {
             try {
                 const updatedNotes = [...locationNotes, note];
-                await service.updateLocation(locationId, { notes: updatedNotes })
+                await service.updateLocation(surveyId, locationId, { notes: updatedNotes })
                 console.log(`Updated location notes: ${updatedNotes.entries}`);
                 setLocationNotes(updatedNotes);
             } catch (e) {
@@ -176,7 +176,7 @@ export function SurveyScreen(): React.JSX.Element {
     const surveyorStatus = surveyor?.status;
     useEffect(() => {
         if (surveyorStatus !== "pending" && surveyorStatus !== "confirmed") return;
-        service.updateSurveyor(surveyorId, { status: "ready" })
+        service.updateSurveyor(surveyId, surveyorId, { status: "ready" })
             .catch((e) => console.error("Error marking surveyor as started", e));
     }, [service, surveyorId, surveyorStatus]);
 

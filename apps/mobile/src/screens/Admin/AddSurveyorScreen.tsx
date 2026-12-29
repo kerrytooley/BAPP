@@ -82,11 +82,11 @@ export function AddSurveyorScreen(): React.JSX.Element {
 
     const removeSurveyor = async (id: string) => {
         const locationId = surveyors.find((s) => s.id === id)?.locationId ?? null;
-        await service.removeSurveyor(id);
+        await service.removeSurveyor(surveyId, id);
         console.log('Surveyor removed:', id);
         if (locationId) {
             try {
-                await service.removeLocation(locationId);
+                await service.removeLocation(surveyId, locationId);
                 console.log('Surveyor location removed:', locationId);
             } catch (e) {
                 console.log("Error removing surveyor location", e);
@@ -104,11 +104,11 @@ export function AddSurveyorScreen(): React.JSX.Element {
 
         try {
             if (surveyor.locationId) {
-                const updatedLocation = await service.updateLocation(surveyor.locationId, { boundaryPosition: position });
+                const updatedLocation = await service.updateLocation(surveyId, surveyor.locationId, { boundaryPosition: position });
                 console.log('Surveyor location updated:', updatedLocation);
             } else {
                 const location = await service.addLocation(surveyId, { boundaryPosition: position });
-                await service.updateSurveyor(surveyor.id, { locationId: location.id });
+                await service.updateSurveyor(surveyId, surveyor.id, { locationId: location.id });
                 console.log('Surveyor location saved:', location);
             }
         } catch (e) {
@@ -131,9 +131,9 @@ export function AddSurveyorScreen(): React.JSX.Element {
         const remaining = surveyors.filter((s) => !isBlank(s));
 
         try {
-            await Promise.all(blank.map((s) => service.removeSurveyor(s.id)));
+            await Promise.all(blank.map((s) => service.removeSurveyor(surveyId, s.id)));
             if (blank.length) console.log('Removed blank surveyors:', blank.map((s) => s.id));
-            const saved = await Promise.all(remaining.map((s) => service.updateSurveyor(s.id, { name: nameOf(s) })));
+            const saved = await Promise.all(remaining.map((s) => service.updateSurveyor(surveyId, s.id, { name: nameOf(s) })));
             console.log('Surveyor names saved:', saved);
 
             goNext();

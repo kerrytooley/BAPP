@@ -46,7 +46,7 @@ describe('EquipmentDetailsScreen', () => {
         fireEvent.press(screen.getByText('Continue'));
 
         await waitFor(() =>
-            expect(service.updateLocation).toHaveBeenCalledWith('location-1', {
+            expect(service.updateLocation).toHaveBeenCalledWith('survey-1', 'location-1', {
                 equipmentInformation: { audioLabel: 'A1', videoLabel: 'V2', otherInfo: '' },
             }),
         );
@@ -100,7 +100,7 @@ describe('EquipmentDetailsScreen', () => {
             fireEvent.press(screen.getByText('Save'));
 
             await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
-            expect(service.updateLocation).toHaveBeenCalledWith('location-1', {
+            expect(service.updateLocation).toHaveBeenCalledWith('survey-1', 'location-1', {
                 equipmentInformation: { ...saved, videoLabel: 'V9' },
             });
             expect(mockNavigate).not.toHaveBeenCalled();

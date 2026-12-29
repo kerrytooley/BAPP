@@ -4,6 +4,7 @@ import {
   uploadBytesResumable,
   getDownloadURL,
   deleteObject,
+  listAll,
   type FirebaseStorageTypes,
 } from '@react-native-firebase/storage';
 // The caching design uses the functional `/legacy` API (getInfoAsync/…), except
@@ -460,6 +461,33 @@ export class FirebaseMediaRepository implements MediaRepository {
       }
       await FileSystem.deleteAsync(cachePathFor(r), { idempotent: true });
     }
+  }
+
+  /**
+   * Delete every object under a survey's prefix (`surveys/{id}/`), and drop its
+   * unsent uploads and cached copies. Rejects if Storage can't be listed or an
+   * object can't be deleted, so the caller doesn't go on to delete the survey
+   * document (which Storage checks membership against) with media left behind.
+   */
+  async deleteAll(prefix: string): Promise<void> {
+    if (!/^surveys\/[^/]+\/$/.test(prefix)) throw new Error(`deleteAll needs a survey prefix, not ${JSON.stringify(prefix)}`);
+    const pending = await this.readManifest(PENDING_MANIFEST_PATH);
+    for (const reference of Object.keys(pending)) {
+      if (reference.startsWith(prefix)) await this.settlePending(reference);
+    }
+    const storage = getFirebaseStorage();
+    const folders = [prefix.slice(0, -1)];
+    let deleted = 0;
+    while (folders.length) {
+      const listing = await listAll(storageRef(storage, folders.pop()!));
+      for (const item of listing.items) {
+        await deleteObject(item);
+        deleted++;
+      }
+      folders.push(...listing.prefixes.map((p) => (typeof p === 'string' ? p : p.fullPath)));
+    }
+    await FileSystem.deleteAsync(`${CACHE_ROOT}${prefix}`, { idempotent: true });
+    repoLog(`media.deleteAll ${prefix}: ${deleted} object(s)`);
   }
 
   async clearCache(surveyId?: string): Promise<void> {

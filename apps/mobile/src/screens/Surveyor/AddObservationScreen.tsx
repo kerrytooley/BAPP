@@ -91,7 +91,7 @@ export function AddObservationScreen(): React.JSX.Element {
                     setBoundaryImageUri(boundaryImageResult.url);
                 }
 
-                const frontViewImageResult = await service.getLocationImage(locationId, 'frontView');
+                const frontViewImageResult = await service.getLocationImage(surveyId, locationId, 'frontView');
                 if (frontViewImageResult.status === "ready") {
                     setFrontViewImageUri(frontViewImageResult.url);
                 }
@@ -193,7 +193,7 @@ export function AddObservationScreen(): React.JSX.Element {
                 emergence: emergence,
                 flightPaths,
             } satisfies UpdateObservationInput;
-            const updatedObservation = await service.updateObservation(observationId, observationInput);
+            const updatedObservation = await service.updateObservation(surveyId, observationId, observationInput);
             console.log("Successfully updated observation: ", observationId, updatedObservation);
             navigation.navigate('SurveyScreen', { surveyId, locationId, surveyorId })
         } catch (e) {
@@ -207,7 +207,7 @@ export function AddObservationScreen(): React.JSX.Element {
         if (isSubmitting.current) return;
         isSubmitting.current = true;
         try {
-            const deletedObservation = await service.removeObservation(observationId);
+            const deletedObservation = await service.removeObservation(surveyId, observationId);
             console.log("Successfully deleted observation: ", observationId, deletedObservation);
             navigation.navigate('SurveyScreen', { surveyId, locationId, surveyorId })
         } catch (e) {

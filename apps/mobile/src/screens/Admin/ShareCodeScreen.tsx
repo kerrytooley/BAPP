@@ -10,6 +10,7 @@ import { Title } from "@components/Common/Titles";
 import { CodeShare } from "@components/Interactive/CodeShare";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
+import { useSurveyCodes } from "../../hooks/useSurveyCodes";
 import SurveyorIllustration from "@assets/illustrations/surveyors.svg"
 
 type Nav = CompositeNavigationProp<
@@ -20,7 +21,7 @@ type Nav = CompositeNavigationProp<
 export function ShareCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { context } = useActiveSurvey();
-    const surveyorCode = context?.survey.surveyorCode;
+    const surveyorCode = useSurveyCodes(context?.survey.id, context?.survey.updatedAt.getTime()).codes?.surveyorCode;
 
     return (
         <View style={screen.justifyScreen} >

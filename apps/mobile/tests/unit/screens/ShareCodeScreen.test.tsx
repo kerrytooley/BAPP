@@ -25,7 +25,7 @@ describe('ShareCodeScreen', () => {
     it('displays the loaded surveyor code', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(
-                buildContext({ survey: buildSurvey({ surveyorCode: 'BAT123' }) }),
+                buildContext({ survey: buildSurvey() }),
             ),
         });
         renderWithActiveSurvey(<ShareCodeScreen />, service);

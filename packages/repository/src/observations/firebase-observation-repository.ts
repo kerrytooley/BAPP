@@ -8,13 +8,10 @@ import {
 } from '@bapp/domain';
 import {
   collection,
-  collectionGroup,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
-  query,
-  where,
   onSnapshot,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
@@ -25,9 +22,11 @@ import {
   stripUndefined,
   nowTimestamp,
   queueWrite,
+  getDocCacheFirst,
   getDocsCacheFirst,
   readOwnWrite,
 } from '../config/firestore-mapping';
+import { childExpiryField } from '../config/survey-expiry';
 
 /** Observations live under `surveys/{surveyId}/observations/{id}`. */
 const SUBCOLLECTION = 'observations';
@@ -61,10 +60,12 @@ export class FirebaseObservationRepository implements ObservationRepository {
     const col = collection(getDb(), 'surveys', input.surveyId, SUBCOLLECTION);
     const ref = doc(col);
     const now = nowTimestamp();
+    const expiry = await childExpiryField(input.surveyId);
     // Queue the write (awaiting server ack hangs offline) and read back from cache.
     queueWrite(
       setDoc(ref, {
         ...stripUndefined(applyObservationDefaults(input)),
+        ...expiry,
         id: ref.id,
         createdAt: now,
         updatedAt: now,
@@ -74,9 +75,9 @@ export class FirebaseObservationRepository implements ObservationRepository {
     return fromObservationDoc(await readOwnWrite(ref, now));
   }
 
-  async findById(id: string): Promise<Observation | null> {
-    const snap = await getDocsCacheFirst(query(collectionGroup(getDb(), SUBCOLLECTION), where('id', '==', id)));
-    return snap.empty ? null : fromObservationDoc(snap.docs[0]);
+  async findById(surveyId: string, id: string): Promise<Observation | null> {
+    const snap = await getDocCacheFirst(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id));
+    return snap.exists() ? fromObservationDoc(snap) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Observation[]> {
@@ -84,39 +85,32 @@ export class FirebaseObservationRepository implements ObservationRepository {
     return snap.docs.map(fromObservationDoc);
   }
 
-  async findByLocationId(locationId: string): Promise<Observation[]> {
-    // Observations are scoped per survey, but this lookup only has a locationId,
-    // so scan the collection group and filter by the stored `locationId` field.
-    const snap = await getDocsCacheFirst(
-      query(collectionGroup(getDb(), SUBCOLLECTION), where('locationId', '==', locationId)),
-    );
-    return snap.docs.map(fromObservationDoc);
+  async findByLocationId(surveyId: string, locationId: string): Promise<Observation[]> {
+    return (await this.findBySurveyId(surveyId)).filter((o) => o.locationId === locationId);
   }
 
-  async update(id: string, input: UpdateObservationInput): Promise<Observation> {
-    const existing = await this.findById(id);
-    if (!existing) throw new Error(`Observation ${id} not found`);
-    const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+  async update(surveyId: string, id: string, input: UpdateObservationInput): Promise<Observation> {
+    if (!(await this.findById(surveyId, id))) throw new Error(`Observation ${id} not found`);
+    const ref = doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id);
     const now = nowTimestamp();
+    // Re-stamp the survey's deletion date: it may have been brought forward.
+    const expiry = await childExpiryField(surveyId);
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
+      updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
       `observation.update ${id}`,
     );
     return fromObservationDoc(await readOwnWrite(ref, now));
   }
 
-  async delete(id: string): Promise<void> {
-    const existing = await this.findById(id);
-    if (!existing) return; // idempotent
-    queueWrite(
-      deleteDoc(doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id)),
-      `observation.delete ${id}`,
-    );
+  async delete(surveyId: string, id: string): Promise<void> {
+    // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `observation.delete ${id}`);
   }
 
-  subscribeByLocationId(locationId: string, callback: (observations: Observation[]) => void): Unsubscribe {
-    const q = query(collectionGroup(getDb(), SUBCOLLECTION), where('locationId', '==', locationId));
-    return onSnapshot(q, (snap) => callback(snap.docs.map(fromObservationDoc)));
+  subscribeByLocationId(surveyId: string, locationId: string, callback: (observations: Observation[]) => void): Unsubscribe {
+    return this.subscribeBySurveyId(surveyId, (observations) =>
+      callback(observations.filter((o) => o.locationId === locationId)),
+    );
   }
 
   subscribeBySurveyId(surveyId: string, callback: (observations: Observation[]) => void): Unsubscribe {

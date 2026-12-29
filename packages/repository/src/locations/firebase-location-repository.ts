@@ -8,13 +8,10 @@ import {
 } from '@bapp/domain';
 import {
   collection,
-  collectionGroup,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
-  query,
-  where,
   onSnapshot,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
@@ -24,9 +21,11 @@ import {
   stripUndefined,
   nowTimestamp,
   queueWrite,
+  getDocCacheFirst,
   getDocsCacheFirst,
   readOwnWrite,
 } from '../config/firestore-mapping';
+import { childExpiryField } from '../config/survey-expiry';
 
 /** Locations live under `surveys/{surveyId}/locations/{id}` (see FIREBASE_ARCHITECTURE.md). */
 const SUBCOLLECTION = 'locations';
@@ -55,10 +54,10 @@ export function fromLocationDoc(snap: FirebaseFirestoreTypes.DocumentSnapshot): 
 export class FirebaseLocationRepository implements LocationRepository {
   async create(input: CreateLocationInput): Promise<Location> {
     const col = collection(getDb(), 'surveys', input.surveyId, SUBCOLLECTION);
-    // Pre-generate the id so we can store it as a field (needed for the
-    // collection-group lookups below) and know it before the write resolves.
+    // Pre-generate the id so we know it before the write resolves.
     const ref = doc(col);
     const now = nowTimestamp();
+    const expiry = await childExpiryField(input.surveyId);
     // Queue the write (do not await server ack — that hangs offline) and read the
     // result back from the local cache. See firestore-mapping.ts `queueWrite`.
     queueWrite(
@@ -66,6 +65,7 @@ export class FirebaseLocationRepository implements LocationRepository {
         // Business defaults come from the shared domain normalizer — never
         // re-implemented here. This backend owns only id + timestamps.
         ...stripUndefined(applyLocationDefaults(input)),
+        ...expiry,
         id: ref.id,
         createdAt: now,
         updatedAt: now,
@@ -75,11 +75,9 @@ export class FirebaseLocationRepository implements LocationRepository {
     return fromLocationDoc(await readOwnWrite(ref, now));
   }
 
-  async findById(id: string): Promise<Location | null> {
-    // findById carries no surveyId, so scan the `locations` collection group by
-    // the stored `id` field to locate the doc regardless of its parent survey.
-    const snap = await getDocsCacheFirst(query(collectionGroup(getDb(), SUBCOLLECTION), where('id', '==', id)));
-    return snap.empty ? null : fromLocationDoc(snap.docs[0]);
+  async findById(surveyId: string, id: string): Promise<Location | null> {
+    const snap = await getDocCacheFirst(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id));
+    return snap.exists() ? fromLocationDoc(snap) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Location[]> {
@@ -87,25 +85,22 @@ export class FirebaseLocationRepository implements LocationRepository {
     return snap.docs.map(fromLocationDoc);
   }
 
-  async update(id: string, input: UpdateLocationInput): Promise<Location> {
-    const existing = await this.findById(id);
-    if (!existing) throw new Error(`Location ${id} not found`);
-    const ref = doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id);
+  async update(surveyId: string, id: string, input: UpdateLocationInput): Promise<Location> {
+    if (!(await this.findById(surveyId, id))) throw new Error(`Location ${id} not found`);
+    const ref = doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id);
     const now = nowTimestamp();
+    // Re-stamp the survey's deletion date: it may have been brought forward.
+    const expiry = await childExpiryField(surveyId);
     queueWrite(
-      updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
+      updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
       `location.update ${id}`,
     );
     return fromLocationDoc(await readOwnWrite(ref, now));
   }
 
-  async delete(id: string): Promise<void> {
-    const existing = await this.findById(id);
-    if (!existing) return; // idempotent
-    queueWrite(
-      deleteDoc(doc(getDb(), 'surveys', existing.surveyId, SUBCOLLECTION, id)),
-      `location.delete ${id}`,
-    );
+  async delete(surveyId: string, id: string): Promise<void> {
+    // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `location.delete ${id}`);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (locations: Location[]) => void): Unsubscribe {

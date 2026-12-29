@@ -9,7 +9,7 @@ import { colours } from "@theme/colours";
 import { fonts, textStyles } from "@theme/fonts";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useActiveSurvey } from "@services/ActiveSurveyProvider";
+import { useSurveyCodes } from "../../hooks/useSurveyCodes";
 import { CodeShare } from "@components/Interactive/CodeShare";
 import KeyIllustration from "@assets/illustrations/key.svg"
 
@@ -18,8 +18,7 @@ type Nav = NativeStackNavigationProp<AdminStackParamList>;
 export function SaveAdminCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { surveyId } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
-    const { context } = useActiveSurvey();
-    const adminCode = context?.survey.adminCode;
+    const adminCode = useSurveyCodes(surveyId).codes?.adminCode;
 
     return (
         <View style={screen.justifyScreen}>

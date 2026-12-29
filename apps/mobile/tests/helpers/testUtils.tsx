@@ -28,6 +28,7 @@ export type MockSurveyService = jest.Mocked<
         | 'completeSurvey'
         | 'resumeSurvey'
         | 'getSurvey'
+        | 'getCodes'
     >
 >;
 
@@ -101,6 +102,7 @@ export const createMockService = (
     completeSurvey: jest.fn().mockResolvedValue(buildSurvey({ status: 'completed' })),
     resumeSurvey: jest.fn().mockResolvedValue(buildContext()),
     getSurvey: jest.fn().mockResolvedValue(buildSurvey()),
+    getCodes: jest.fn().mockResolvedValue({ adminCode: 'ADMIN1', surveyorCode: 'BAT123' }),
     ...overrides,
 });
 

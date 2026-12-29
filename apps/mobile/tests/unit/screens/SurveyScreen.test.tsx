@@ -55,7 +55,7 @@ describe('SurveyScreen', () => {
             const service = withSurveyor('confirmed');
             renderWithActiveSurvey(<SurveyScreen />, service);
             await waitFor(() =>
-                expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', { status: 'ready' }),
+                expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', { status: 'ready' }),
             );
         });
 
@@ -228,7 +228,7 @@ describe('SurveyScreen', () => {
         fireEvent.press(screen.getByLabelText(/^Add seen count/));
 
         await waitFor(() =>
-            expect(updateObservation).toHaveBeenCalledWith('obs-1', {
+            expect(updateObservation).toHaveBeenCalledWith('survey-1', 'obs-1', {
                 seenCount: 3,
                 lastSeenAt: expect.any(Date),
             }),
@@ -279,7 +279,7 @@ describe('SurveyScreen', () => {
 
         fireEvent.press(screen.getByLabelText('Undo'));
         await waitFor(() =>
-            expect(updateObservation).toHaveBeenLastCalledWith('obs-1', {
+            expect(updateObservation).toHaveBeenLastCalledWith('survey-1', 'obs-1', {
                 seenCount: 2,
                 heardCount: 1,
                 lastSeenAt: observation.lastSeenAt,

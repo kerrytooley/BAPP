@@ -1,7 +1,11 @@
 import {
   applySurveyDefaults,
   compareSurveyors,
+  generateSurveyCode,
+  randomHex,
+  ConnectionRequiredError,
   type Survey,
+  type SurveyCodes,
   type CreateSurveyInput,
   type UpdateSurveyInput,
   type SurveyRepository,
@@ -11,16 +15,14 @@ import {
 import {
   collection,
   doc,
-  getDocs,
-  setDoc,
+  getDocFromServer,
+  getDocsFromServer,
   updateDoc,
-  deleteDoc,
-  query,
-  where,
   onSnapshot,
+  writeBatch,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
-import { getDb } from '../config/firebase-app';
+import { getDb, getFirebaseAuth } from '../config/firebase-app';
 import {
   toDateOrNull,
   toDateRequired,
@@ -31,22 +33,24 @@ import {
   getDocsCacheFirst,
   readOwnWrite,
 } from '../config/firestore-mapping';
-import { repoLog } from '../config/logger';
+import { describeError, errorCode, repoError, repoLog } from '../config/logger';
+import { surveyIdFor } from '../config/survey-id';
 import { fromLocationDoc } from '../locations/firebase-location-repository';
 import { fromSurveyorDoc } from '../surveyors/firebase-surveyor-repository';
 import { fromObservationDoc } from '../observations/firebase-observation-repository';
 
 const COLLECTION = 'surveys';
-/** Child subcollections that must be deleted with their parent survey (no
- *  Firestore cascade). Names match the other repositories' SUBCOLLECTION. */
+/** Child subcollections deleted with their survey (Firestore doesn't cascade). */
 const SUBCOLLECTIONS = ['locations', 'surveyors', 'observations'] as const;
+/** Firestore's limit is 500 writes per batch. */
+const BATCH_LIMIT = 450;
+/** How many times a survey created offline is re-sent with fresh codes when its codes turn out to be taken. */
+const MAX_CODE_RETRIES = 3;
 
 function fromSurveyDoc(snap: FirebaseFirestoreTypes.DocumentSnapshot): Survey {
   const d = (snap.data() ?? {}) as FirebaseFirestoreTypes.DocumentData;
   return {
     id: snap.id,
-    adminCode: d.adminCode,
-    surveyorCode: d.surveyorCode,
     name: d.name ?? null,
     postcode: d.postcode ?? null,
     date: toDateOrNull(d.date),
@@ -58,31 +62,81 @@ function fromSurveyDoc(snap: FirebaseFirestoreTypes.DocumentSnapshot): Survey {
     startWeather: d.startWeather ?? null,
     endWeather: d.endWeather ?? null,
     data: d.data ?? {},
+    expiresAt: toDateOrNull(d.expiresAt),
+    memberUids: Array.isArray(d.memberUids) ? d.memberUids : [],
+    adminUids: Array.isArray(d.adminUids) ? d.adminUids : [],
+    termsVersion: d.termsVersion ?? null,
+    termsAcceptedAt: toDateOrNull(d.termsAcceptedAt),
     createdAt: toDateRequired(d.createdAt),
     updatedAt: toDateRequired(d.updatedAt),
   };
 }
 
+export interface FirebaseSurveyRepositoryOptions {
+  /**
+   * Also write the codes onto the survey document, where 1.0 looks for them.
+   * On while 1.0 is still in use (Remote Config `legacy_code_lookup`); off from
+   * the switch-over, when the fields are stripped.
+   */
+  legacyCodeFields?: () => boolean;
+}
+
 export class FirebaseSurveyRepository implements SurveyRepository {
+  private readonly legacyCodeFields: () => boolean;
+
+  constructor({ legacyCodeFields = () => true }: FirebaseSurveyRepositoryOptions = {}) {
+    this.legacyCodeFields = legacyCodeFields;
+  }
+
+  /**
+   * One atomic batch: the survey (with this device as its first member and
+   * admin), its codes, and the two joinCodes lookups. Queued, not awaited, so it
+   * works offline. The id is bound to the creator (see survey-id.ts).
+   *
+   * Codes chosen offline aren't checked; if one is already taken the server
+   * rejects the whole batch when it syncs, and it's re-sent with fresh codes.
+   */
   async create(input: CreateSurveyInput): Promise<Survey> {
-    // Join codes are supplied by the domain service (generated + made unique
-    // there), not invented here. Business defaults come from the shared
-    // normalizer; this backend owns only id + timestamps.
-    //
-    // Pre-generate the id with `doc()` (instead of `addDoc`, whose promise only
-    // resolves on server ack) so we know the ref synchronously and can read the
-    // result back from cache while offline. The write is queued, not awaited.
+    const uid = getFirebaseAuth().currentUser?.uid;
+    if (!uid) throw new Error('survey.create needs a signed-in device');
+    const nonce = randomHex(16);
+    const ref = doc(getDb(), COLLECTION, surveyIdFor(uid, nonce));
     const now = nowTimestamp();
-    const ref = doc(collection(getDb(), COLLECTION));
-    queueWrite(
-      setDoc(ref, {
-        ...stripUndefined(applySurveyDefaults(input)),
-        createdAt: now,
-        updatedAt: now,
-      }),
-      `survey.create ${ref.id}`,
-    );
+    const fields = {
+      ...stripUndefined(applySurveyDefaults(input)),
+      memberUids: [uid],
+      adminUids: [uid],
+      createdBy: uid,
+      sidNonce: nonce,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.sendCreate(ref, fields, input.codes, input.expiresAt, 0);
     return fromSurveyDoc(await readOwnWrite(ref, now));
+  }
+
+  private sendCreate(
+    ref: FirebaseFirestoreTypes.DocumentReference,
+    fields: Record<string, unknown>,
+    codes: SurveyCodes,
+    expiresAt: Date,
+    attempt: number,
+  ): void {
+    const db = getDb();
+    const batch = writeBatch(db);
+    batch.set(ref, { ...fields, ...(this.legacyCodeFields() ? codes : {}) });
+    batch.set(doc(db, COLLECTION, ref.id, 'private', 'codes'), { ...codes, expiresAt });
+    batch.set(doc(db, 'joinCodes', codes.adminCode), { surveyId: ref.id, role: 'admin', expiresAt });
+    batch.set(doc(db, 'joinCodes', codes.surveyorCode), { surveyId: ref.id, role: 'surveyor', expiresAt });
+    repoLog(`write queued: survey.create ${ref.id}${attempt ? ` (retry ${attempt})` : ''}`);
+    batch.commit().catch(async (error: unknown) => {
+      if (attempt < MAX_CODE_RETRIES && errorCode(error) === 'permission-denied' && (await codesTaken(ref.id, codes))) {
+        repoLog(`survey.create ${ref.id}: codes taken, retrying with new codes`);
+        this.sendCreate(ref, fields, freshCodes(), expiresAt, attempt + 1);
+        return;
+      }
+      repoError(error, `queued write failed to sync (survey.create ${ref.id}): ${describeError(error)}`);
+    });
   }
 
   async findById(id: string): Promise<Survey | null> {
@@ -90,12 +144,20 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     return snap.exists() ? fromSurveyDoc(snap) : null;
   }
 
-  async findByAdminCode(adminCode: string): Promise<Survey | null> {
-    return this.findByField('adminCode', adminCode);
-  }
-
-  async findBySurveyorCode(surveyorCode: string): Promise<Survey | null> {
-    return this.findByField('surveyorCode', surveyorCode);
+  /**
+   * The codes, from the admin-only private/codes document; for a 1.0 survey not
+   * yet backfilled, from the survey document. Null for anyone who isn't an admin.
+   */
+  async getCodes(surveyId: string): Promise<SurveyCodes | null> {
+    const uid = getFirebaseAuth().currentUser?.uid;
+    const survey = await this.findById(surveyId).catch(() => null);
+    if (!survey || !uid || !survey.adminUids.includes(uid)) return null;
+    const db = getDb();
+    const codes = await getDocCacheFirst(doc(db, COLLECTION, surveyId, 'private', 'codes')).catch(() => null);
+    const d = codes?.exists() ? codes.data() : (await getDocCacheFirst(doc(db, COLLECTION, surveyId))).data();
+    return typeof d?.adminCode === 'string' && typeof d?.surveyorCode === 'string'
+      ? { adminCode: d.adminCode, surveyorCode: d.surveyorCode }
+      : null;
   }
 
   async update(id: string, input: UpdateSurveyInput): Promise<Survey> {
@@ -108,22 +170,44 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     return fromSurveyDoc(await readOwnWrite(ref, now));
   }
 
+  /**
+   * Delete everything under the survey, its joinCodes and the survey itself,
+   * reading from and writing to the server. Needs a connection: a queued delete
+   * would leave the survey readable on other devices until it synced. Safe to
+   * re-run if it fails part-way; automatic deletion removes anything left.
+   */
   async delete(id: string): Promise<void> {
     const db = getDb();
-    // Firestore does NOT cascade: deleting the survey doc alone would orphan its
-    // locations/surveyors/observations, which remain reachable via collection-group
-    // queries. Delete every child first, then the parent. Reads come from cache
-    // offline; all deletes are queued (not awaited on server ack) and flush on
-    // reconnect, so this stays offline-safe.
+    const ref = doc(db, COLLECTION, id);
+    const snap = await getDocFromServer(ref).catch((error: unknown) => {
+      if (errorCode(error) === 'unavailable') throw new ConnectionRequiredError();
+      throw error;
+    });
+    if (!snap.exists()) return;
+    const survey = snap.data() ?? {};
+    const refs: FirebaseFirestoreTypes.DocumentReference[] = [];
     for (const sub of SUBCOLLECTIONS) {
-      const children = await getDocs(collection(db, COLLECTION, id, sub));
-      for (const child of children.docs) {
-        queueWrite(deleteDoc(child.ref), `survey.delete ${id}/${sub}/${child.id}`);
-      }
+      refs.push(...(await getDocsFromServer(collection(db, COLLECTION, id, sub))).docs.map((d: FirebaseFirestoreTypes.DocumentSnapshot) => d.ref));
     }
-    // Queued, not awaited: the deletion is applied to the local cache
-    // immediately and flushed on reconnect. Awaiting would hang while offline.
-    queueWrite(deleteDoc(doc(db, COLLECTION, id)), `survey.delete ${id}`);
+    // joins can't be listed, but each member's is at joins/{uid}.
+    for (const uid of (survey.memberUids ?? []) as string[]) refs.push(doc(db, COLLECTION, id, 'joins', uid));
+    const codesRef = doc(db, COLLECTION, id, 'private', 'codes');
+    const codes = await getDocFromServer(codesRef);
+    const codeSource = codes.exists() ? codes.data() ?? {} : survey;
+    for (const code of [codeSource.adminCode, codeSource.surveyorCode]) {
+      if (typeof code === 'string') refs.push(doc(db, 'joinCodes', code));
+    }
+    refs.push(codesRef);
+    for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      for (const r of refs.slice(i, i + BATCH_LIMIT)) batch.delete(r);
+      await batch.commit();
+    }
+    // The survey last: the rules check membership against it for the rest.
+    const last = writeBatch(db);
+    last.delete(ref);
+    await last.commit();
+    repoLog(`survey.delete ${id}: ${refs.length + 1} document(s)`);
   }
 
   subscribeById(id: string, callback: (survey: Survey | null) => void): Unsubscribe {
@@ -209,23 +293,20 @@ export class FirebaseSurveyRepository implements SurveyRepository {
       for (const unsubscribe of unsubscribes) unsubscribe();
     };
   }
+}
 
-  private async findByField(field: 'adminCode' | 'surveyorCode', value: string): Promise<Survey | null> {
-    // Codes act as credentials, so they never go into logs (which reach Crashlytics).
-    repoLog(`survey lookup by ${field}`);
-    // Rejects when the server can't be reached and nothing is cached, so callers
-    // can tell "no such code" apart from "couldn't check" (e.g. no signal).
-    const snap = await getDocsCacheFirst(
-      query(collection(getDb(), COLLECTION), where(field, '==', value)),
-      `surveys where ${field} == <redacted>`,
-      { fallbackToCache: false },
-    );
-    const source = snap.metadata?.fromCache ? 'cache' : 'server';
-    repoLog(
-      snap.empty
-        ? `survey lookup by ${field}: not found (${source})`
-        : `survey lookup by ${field}: found ${snap.docs[0].id} (${source})`,
-    );
-    return snap.empty ? null : fromSurveyDoc(snap.docs[0]);
+function freshCodes(): SurveyCodes {
+  const adminCode = generateSurveyCode();
+  let surveyorCode = generateSurveyCode();
+  while (surveyorCode === adminCode) surveyorCode = generateSurveyCode();
+  return { adminCode, surveyorCode };
+}
+
+/** Whether either code already points at a different survey (a clash, not some other rejection). */
+async function codesTaken(surveyId: string, codes: SurveyCodes): Promise<boolean> {
+  for (const code of [codes.adminCode, codes.surveyorCode]) {
+    const snap = await getDocFromServer(doc(getDb(), 'joinCodes', code)).catch(() => null);
+    if (snap?.exists() && snap.data()?.surveyId !== surveyId) return true;
   }
+  return false;
 }

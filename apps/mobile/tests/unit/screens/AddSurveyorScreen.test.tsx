@@ -219,7 +219,7 @@ describe('AddSurveyorScreen', () => {
         renderWithActiveSurvey(<AddSurveyorScreen />, service);
         await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
         fireEvent.press(screen.getByText('close-Bob'));
-        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalledWith('s2'));
+        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 's2'));
         expect(service.removeLocation).not.toHaveBeenCalled();
     });
 
@@ -239,7 +239,7 @@ describe('AddSurveyorScreen', () => {
         await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
         fireEvent.press(screen.getByText('close-Bob'));
         await waitFor(() =>
-            expect(service.removeLocation).toHaveBeenCalledWith('loc-1'),
+            expect(service.removeLocation).toHaveBeenCalledWith('survey-1', 'loc-1'),
         );
     });
 
@@ -281,7 +281,7 @@ describe('AddSurveyorScreen', () => {
 
         fireEvent.press(screen.getByText('Continue'));
         await waitFor(() =>
-            expect(service.updateSurveyor).toHaveBeenCalledWith('lead-1', {
+            expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'lead-1', {
                 name: 'Alicia',
             }),
         );
@@ -305,7 +305,7 @@ describe('AddSurveyorScreen', () => {
                 boundaryPosition: { x: 1, y: 2 },
             }),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('lead-1', {
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'lead-1', {
             locationId: 'loc-new',
         });
     });
@@ -331,7 +331,7 @@ describe('AddSurveyorScreen', () => {
         fireEvent.press(screen.getByText('add-location-lead'));
         fireEvent.press(screen.getByText('submit-location'));
         await waitFor(() =>
-            expect(service.updateLocation).toHaveBeenCalledWith('loc-1', {
+            expect(service.updateLocation).toHaveBeenCalledWith('survey-1', 'loc-1', {
                 boundaryPosition: { x: 1, y: 2 },
             }),
         );
@@ -429,9 +429,9 @@ describe('AddSurveyorScreen', () => {
         await waitFor(() => expect(screen.getByText('save-blank')).toBeOnTheScreen());
 
         fireEvent.press(screen.getByText('Continue'));
-        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalledWith('s3'));
-        expect(service.updateSurveyor).toHaveBeenCalledWith('s2', { name: 'Bob' });
-        expect(service.updateSurveyor).toHaveBeenCalledWith('lead-1', { name: 'Alice' });
+        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 's3'));
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 's2', { name: 'Bob' });
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'lead-1', { name: 'Alice' });
         expect(mockNavigate).toHaveBeenCalledWith('ReviewSurveyDetailsScreen', {
             surveyId: 'survey-1',
         });
@@ -494,7 +494,7 @@ describe('AddSurveyorScreen', () => {
         fireEvent.press(screen.getByText('add-location-Bob'));
         fireEvent.press(screen.getByText('submit-location'));
         await waitFor(() =>
-            expect(service.updateLocation).toHaveBeenCalledWith('loc-1', {
+            expect(service.updateLocation).toHaveBeenCalledWith('survey-1', 'loc-1', {
                 boundaryPosition: { x: 1, y: 2 },
             }),
         );
@@ -506,7 +506,7 @@ describe('AddSurveyorScreen', () => {
                 boundaryPosition: { x: 1, y: 2 },
             }),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('s-carol', {
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 's-carol', {
             locationId: 'loc-new',
         });
     });
@@ -530,10 +530,10 @@ describe('AddSurveyorScreen', () => {
 
         fireEvent.press(screen.getByText('Continue'));
         await waitFor(() =>
-            expect(service.removeSurveyor).toHaveBeenCalledWith('s-blank'),
+            expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 's-blank'),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('s-null', { name: '' });
-        expect(service.updateSurveyor).toHaveBeenCalledWith('s-bob', { name: 'Bob' });
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 's-null', { name: '' });
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 's-bob', { name: 'Bob' });
         expect(mockNavigate).toHaveBeenCalledWith('ReviewSurveyDetailsScreen', {
             surveyId: 'survey-1',
         });
@@ -569,7 +569,7 @@ describe('AddSurveyorScreen', () => {
         await waitFor(() =>
             expect(mockPopTo).toHaveBeenCalledWith('SurveyStatusScreen', { surveyId: 'survey-1' }),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('lead-1', { name: 'Alicia' });
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'lead-1', { name: 'Alicia' });
     });
 
     it('in edit mode cancels back to survey status without saving names', async () => {

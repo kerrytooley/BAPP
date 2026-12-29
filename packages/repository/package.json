@@ -19,7 +19,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:emulator": "firebase emulators:exec --config test/emulator/firebase.json --project demo-bapp-repository --only firestore \"RULES=adoption vitest run --config vitest.emulator.config.mts && RULES=membership vitest run --config vitest.emulator.config.mts\""
   },
   "dependencies": {
     "@bapp/domain": "workspace:*",
@@ -34,6 +35,9 @@
     "react-native": "*"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^16.0.1",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "typescript": "~5.3.3",

@@ -113,7 +113,7 @@ describe('CapturePhotoScreen', () => {
 
         await waitFor(() =>
             expect(service.setLocationImage).toHaveBeenCalledWith(
-                'location-1',
+                'survey-1', 'location-1',
                 'photo.jpg',
                 expect.any(Uint8Array),
                 'frontView',

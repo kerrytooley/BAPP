@@ -7,12 +7,17 @@ import { applyObservationDefaults } from '../observation';
 // These normalizers are the single source of truth for "what a new entity is",
 // shared by every repository backend so in-memory and Firebase can't drift.
 
+const CREATE = {
+  codes: { adminCode: 'abc123', surveyorCode: 'def456' },
+  expiresAt: new Date('2027-01-01T00:00:00Z'),
+  termsVersion: 'draft-1',
+  termsAcceptedAt: new Date('2026-09-04T00:00:00Z'),
+};
+
 describe('applySurveyDefaults', () => {
   it('applies business defaults for a minimal input', () => {
-    const fields = applySurveyDefaults({ adminCode: 'abc123', surveyorCode: 'def456' });
+    const fields = applySurveyDefaults(CREATE);
     expect(fields).toEqual({
-      adminCode: 'abc123',
-      surveyorCode: 'def456',
       name: null,
       postcode: null,
       date: null,
@@ -24,14 +29,16 @@ describe('applySurveyDefaults', () => {
       startWeather: null,
       endWeather: null,
       data: {},
+      expiresAt: CREATE.expiresAt,
+      termsVersion: 'draft-1',
+      termsAcceptedAt: CREATE.termsAcceptedAt,
     });
   });
 
   it('passes provided values through unchanged', () => {
     const date = new Date('2026-06-15T20:00:00Z');
     const fields = applySurveyDefaults({
-      adminCode: 'aaa',
-      surveyorCode: 'bbb',
+      ...CREATE,
       name: 'Bat Survey',
       postcode: 'SW1A 1AA',
       date,
@@ -48,10 +55,10 @@ describe('applySurveyDefaults', () => {
     expect(fields.data).toEqual({ note: 'x' });
   });
 
-  it('passes join codes through without inventing them', () => {
-    const fields = applySurveyDefaults({ adminCode: 'ADMIN', surveyorCode: 'SURV' });
-    expect(fields.adminCode).toBe('ADMIN');
-    expect(fields.surveyorCode).toBe('SURV');
+  it('keeps the join codes out of the survey fields (they are stored apart)', () => {
+    const fields = applySurveyDefaults(CREATE);
+    expect(fields).not.toHaveProperty('adminCode');
+    expect(fields).not.toHaveProperty('codes');
   });
 });
 

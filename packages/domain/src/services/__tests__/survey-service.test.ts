@@ -12,19 +12,51 @@ import {
   InMemorySurveyorRepository,
   InMemoryObservationRepository,
   InMemoryMediaRepository,
+  InMemoryMembershipGateway,
 } from '@bapp/repository';
+import { InMemoryCodeDirectory, NotSignedInError, SURVEY_RETENTION_DAYS, CURRENT_TERMS_VERSION } from '../../membership';
+import { SurveyNotFoundError } from '../../survey-not-found-error';
 
-function createService(validator?: SurveyValidator) {
+/** An in-memory backend shared by several "devices" (services with their own uid and code directory). */
+function createBackend() {
   const locationRepo = new InMemoryLocationRepository();
   const surveyorRepo = new InMemorySurveyorRepository();
   const observationRepo = new InMemoryObservationRepository();
   const mediaRepo = new InMemoryMediaRepository();
-  const surveyRepo = new InMemorySurveyRepository(locationRepo, surveyorRepo, observationRepo);
-  const service = new SurveyService(
-    surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo,
-    validator ?? new NoOpValidator(),
-  );
-  return { service, surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo };
+  let activeUid: string | null = 'admin-device';
+  const identity = { currentUid: () => activeUid };
+  const surveyRepo = new InMemorySurveyRepository(locationRepo, surveyorRepo, observationRepo, identity);
+  const gateway = new InMemoryMembershipGateway(surveyRepo, null);
+  const device = (uid: string | null, { validator, clock }: { validator?: SurveyValidator; clock?: () => Date } = {}) => {
+    const codeDirectory = new InMemoryCodeDirectory();
+    const membership = {
+      currentUid: () => uid,
+      waitForUid: async () => uid,
+      lookup: (code: string) => gateway.lookup(code),
+      join: async (surveyId: string, code: string, role: 'admin' | 'surveyor') => { gateway.signInAs(uid); return gateway.join(surveyId, code, role); },
+      replaceCodes: async (...args: Parameters<InMemoryMembershipGateway['replaceCodes']>) => gateway.replaceCodes(...args),
+    };
+    const service = new SurveyService(
+      surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo,
+      validator ?? new NoOpValidator(), membership, codeDirectory, clock,
+    );
+    // Every call on this device acts as its uid.
+    const asDevice = new Proxy(service, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => { activeUid = uid; return value.apply(target, args); };
+      },
+    });
+    return { service: asDevice, codeDirectory, membership };
+  };
+  return { gateway, surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo, device };
+}
+
+function createService(validator?: SurveyValidator) {
+  const backend = createBackend();
+  const { service } = backend.device('admin-device', { validator });
+  return { ...backend, service };
 }
 
 /**
@@ -44,6 +76,7 @@ class ProcessingMediaRepository implements MediaRepository {
   async delete(reference: string): Promise<void> {
     this.deleted.push(reference);
   }
+  async deleteAll(): Promise<void> {}
   async clearCache(): Promise<void> {}
 }
 
@@ -55,94 +88,257 @@ function createServiceWithProcessingMedia() {
   const surveyRepo = new InMemorySurveyRepository(locationRepo, surveyorRepo, observationRepo);
   const service = new SurveyService(
     surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo,
-    new NoOpValidator(),
+    new NoOpValidator(), new InMemoryMembershipGateway(surveyRepo),
   );
   return { service, mediaRepo };
 }
 
 describe('SurveyService', () => {
   describe('createSurvey', () => {
-    it('creates a draft survey with codes', async () => {
+    it('creates a draft survey with this device as its admin and member', async () => {
       const { service } = createService();
       const survey = await service.createSurvey();
       expect(survey.id).toBeDefined();
-      expect(survey.adminCode).toBeDefined();
-      expect(survey.surveyorCode).toBeDefined();
       expect(survey.status).toBe('draft');
+      expect(survey.adminUids).toEqual(['admin-device']);
+      expect(survey.memberUids).toEqual(['admin-device']);
+      expect(service.isAdmin(survey)).toBe(true);
     });
 
-    it('generates unique codes per survey', async () => {
+    it('keeps the codes off the survey; admins read them separately', async () => {
       const { service } = createService();
-      const s1 = await service.createSurvey();
-      const s2 = await service.createSurvey();
-      expect(s1.adminCode).not.toBe(s2.adminCode);
-      expect(s1.surveyorCode).not.toBe(s2.surveyorCode);
+      const survey = await service.createSurvey();
+      expect(survey).not.toHaveProperty('adminCode');
+      expect(survey).not.toHaveProperty('surveyorCode');
+      const codes = await service.getCodes(survey.id);
+      expect(codes.adminCode).toMatch(/^[a-z0-9]{6}$/);
+      expect(codes.surveyorCode).toMatch(/^[a-z0-9]{6}$/);
+      expect(codes.adminCode).not.toBe(codes.surveyorCode);
     });
 
-    it("still creates a survey when the uniqueness check can't reach the backend", async () => {
-      const { service, surveyRepo } = createService();
-      const offline = new Error('offline');
-      vi.spyOn(surveyRepo, 'findByAdminCode').mockRejectedValue(offline);
-      vi.spyOn(surveyRepo, 'findBySurveyorCode').mockRejectedValue(offline);
+    it('generates different codes per survey', async () => {
+      const { service } = createService();
+      const a = await service.getCodes((await service.createSurvey()).id);
+      const b = await service.getCodes((await service.createSurvey()).id);
+      expect(a.adminCode).not.toBe(b.adminCode);
+      expect(a.surveyorCode).not.toBe(b.surveyorCode);
+    });
+
+    it('sets the deletion date and records the accepted terms', async () => {
+      const now = new Date('2027-03-01T10:00:00Z');
+      const backend = createBackend();
+      const { service } = backend.device('admin-device', { clock: () => now });
       const survey = await service.createSurvey();
-      expect(survey.adminCode).toMatch(/^[a-z0-9]{6}$/);
-      expect(survey.surveyorCode).toMatch(/^[a-z0-9]{6}$/);
+      expect(survey.expiresAt?.getTime()).toBe(now.getTime() + SURVEY_RETENTION_DAYS * 86400000);
+      expect(survey.termsVersion).toBe(CURRENT_TERMS_VERSION);
+      expect(survey.termsAcceptedAt?.getTime()).toBe(now.getTime());
+    });
+
+    it("still creates a survey when the code check can't reach the backend (offline)", async () => {
+      const { service, gateway } = createService();
+      gateway.offline = true;
+      const survey = await service.createSurvey();
+      gateway.offline = false;
+      expect(await service.getCodes(survey.id)).toEqual({
+        adminCode: expect.stringMatching(/^[a-z0-9]{6}$/),
+        surveyorCode: expect.stringMatching(/^[a-z0-9]{6}$/),
+      });
+    });
+
+    it("can't create before the device has ever signed in (first launch offline)", async () => {
+      const backend = createBackend();
+      const { service } = backend.device(null);
+      await expect(service.createSurvey()).rejects.toBeInstanceOf(NotSignedInError);
     });
   });
 
-  describe('resumeSurvey', () => {
-    it('returns full context by admin code', async () => {
-      const { service } = createService();
-      const survey = await service.createSurvey();
-      const ctx = await service.resumeSurvey(survey.adminCode);
+  describe('joining with a code', () => {
+    it('a surveyor code makes another device a member, not an admin', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const survey = await admin.createSurvey();
+      const { surveyorCode } = await admin.getCodes(survey.id);
+      const ctx = await surveyor.joinSurvey(surveyorCode);
       expect(ctx.survey.id).toBe(survey.id);
-      expect(ctx.locations).toEqual([]);
-      expect(ctx.surveyors).toEqual([]);
-      expect(ctx.observations).toEqual([]);
+      expect(ctx.survey.memberUids).toContain('surveyor-device');
+      expect(ctx.survey.adminUids).not.toContain('surveyor-device');
+      await expect(surveyor.getCodes(survey.id)).rejects.toThrow();
     });
 
-    it('accepts admin code with surrounding whitespace and mixed case', async () => {
-      const { service } = createService();
-      const survey = await service.createSurvey();
-      const codeWithWhitespaceAndCase = `  ${survey.adminCode.toUpperCase()}  `;
-
-      const ctx = await service.resumeSurvey(codeWithWhitespaceAndCase);
-      expect(ctx.survey.id).toBe(survey.id);
+    it('the admin code makes another device an admin', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const second = backend.device('second-admin').service;
+      const survey = await admin.createSurvey();
+      const { adminCode } = await admin.getCodes(survey.id);
+      const ctx = await second.resumeSurvey(adminCode);
+      expect(ctx.survey.adminUids).toContain('second-admin');
+      await expect(second.getCodes(survey.id)).resolves.toEqual(await admin.getCodes(survey.id));
     });
 
-    it('throws for unknown admin code', async () => {
-      const { service } = createService();
-      await expect(service.resumeSurvey('badcode')).rejects.toThrow();
-    });
-  });
-
-  describe('joinSurvey', () => {
-    it('returns full context by surveyor code', async () => {
-      const { service } = createService();
-      const survey = await service.createSurvey();
-      const ctx = await service.joinSurvey(survey.surveyorCode);
-      expect(ctx.survey.id).toBe(survey.id);
+    it('accepts codes with surrounding whitespace and mixed case', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const survey = await admin.createSurvey();
+      const { adminCode, surveyorCode } = await admin.getCodes(survey.id);
+      const other = backend.device('other').service;
+      await expect(other.joinSurvey(`  ${surveyorCode.toUpperCase()}  `)).resolves.toMatchObject({ survey: { id: survey.id } });
+      await expect(other.resumeSurvey(` ${adminCode.toUpperCase()}`)).resolves.toMatchObject({ survey: { id: survey.id } });
     });
 
-    it('accepts surveyor code with surrounding whitespace and mixed case', async () => {
+    it('rejects an unknown code as "not found"', async () => {
       const { service } = createService();
-      const survey = await service.createSurvey();
-      const codeWithWhitespaceAndCase = `  ${survey.surveyorCode.toUpperCase()}  `;
-
-      const ctx = await service.joinSurvey(codeWithWhitespaceAndCase);
-      expect(ctx.survey.id).toBe(survey.id);
+      await expect(service.joinSurvey('badcod')).rejects.toBeInstanceOf(SurveyNotFoundError);
+      await expect(service.resumeSurvey('badcod')).rejects.toBeInstanceOf(SurveyNotFoundError);
     });
 
-    it('throws for unknown surveyor code', async () => {
-      const { service } = createService();
-      await expect(service.joinSurvey('badcode')).rejects.toThrow();
+    it('a code only works on its own screen: an admin code is not a surveyor code, and vice versa', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const other = backend.device('other').service;
+      const survey = await admin.createSurvey();
+      const { adminCode, surveyorCode } = await admin.getCodes(survey.id);
+      await expect(other.joinSurvey(adminCode)).rejects.toBeInstanceOf(SurveyNotFoundError);
+      await expect(other.resumeSurvey(surveyorCode)).rejects.toBeInstanceOf(SurveyNotFoundError);
     });
 
     it('passes a connection failure through rather than reporting "not found"', async () => {
-      const { service, surveyRepo } = createService();
-      const offline = new Error('offline');
-      vi.spyOn(surveyRepo, 'findBySurveyorCode').mockRejectedValue(offline);
-      await expect(service.joinSurvey('abc123')).rejects.toBe(offline);
+      const { service, gateway } = createService();
+      gateway.offline = true;
+      await expect(service.joinSurvey('abc123')).rejects.toMatchObject({ code: 'unavailable' });
+    });
+
+    it('a code this device has used before works again offline', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const survey = await admin.createSurvey();
+      const { surveyorCode } = await admin.getCodes(survey.id);
+      await surveyor.joinSurvey(surveyorCode);
+      backend.gateway.offline = true;
+      await expect(surveyor.joinSurvey(surveyorCode)).resolves.toMatchObject({ survey: { id: survey.id } });
+    });
+
+    it('the creating device can resume its own survey offline with its admin code', async () => {
+      const { service, gateway } = createService();
+      const survey = await service.createSurvey();
+      const { adminCode } = await service.getCodes(survey.id);
+      gateway.offline = true;
+      await expect(service.resumeSurvey(adminCode)).resolves.toMatchObject({ survey: { id: survey.id } });
+    });
+
+    it("doesn't rejoin when the device is already a member", async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device');
+      const survey = await admin.service.createSurvey();
+      const { adminCode } = await admin.service.getCodes(survey.id);
+      const join = vi.spyOn(admin.membership, 'join');
+      await admin.service.resumeSurvey(adminCode);
+      expect(join).not.toHaveBeenCalled();
+    });
+
+    it("can't join before the device has ever signed in", async () => {
+      const backend = createBackend();
+      await expect(backend.device(null).service.joinSurvey('abc123')).rejects.toBeInstanceOf(NotSignedInError);
+    });
+  });
+
+  describe('new codes and removing devices', () => {
+    it('new codes replace the old ones; existing members keep access', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const latecomer = backend.device('latecomer').service;
+      const survey = await admin.createSurvey();
+      const old = await admin.getCodes(survey.id);
+      await surveyor.joinSurvey(old.surveyorCode);
+      const next = await admin.replaceCodes(survey.id);
+      expect(next.adminCode).not.toBe(old.adminCode);
+      expect(next.surveyorCode).not.toBe(old.surveyorCode);
+      await expect(latecomer.joinSurvey(old.surveyorCode)).rejects.toBeInstanceOf(SurveyNotFoundError);
+      await expect(latecomer.joinSurvey(next.surveyorCode)).resolves.toBeDefined();
+      expect((await admin.getSurvey(survey.id)).memberUids).toContain('surveyor-device');
+    });
+
+    it('"sign out other devices" removes everyone else, admins included', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const survey = await admin.createSurvey();
+      const codes = await admin.getCodes(survey.id);
+      await backend.device('s1').service.joinSurvey(codes.surveyorCode);
+      await backend.device('a2').service.resumeSurvey(codes.adminCode);
+      await admin.signOutOtherDevices(survey.id);
+      const after = await admin.getSurvey(survey.id);
+      expect(after.memberUids).toEqual(['admin-device']);
+      expect(after.adminUids).toEqual(['admin-device']);
+    });
+
+    it('a surveyor cannot issue new codes', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const survey = await admin.createSurvey();
+      await surveyor.joinSurvey((await admin.getCodes(survey.id)).surveyorCode);
+      await expect(surveyor.replaceCodes(survey.id)).rejects.toThrow();
+    });
+  });
+
+  describe('deleteSurvey', () => {
+    it('deletes the media, then the survey with its children and codes', async () => {
+      const { service, surveyRepo, locationRepo, mediaRepo } = createService();
+      const survey = await service.createSurvey();
+      const { surveyorCode } = await service.getCodes(survey.id);
+      const loc = await service.addLocation(survey.id, {});
+      await service.setLocationImage(survey.id, loc.id, 'front.png', new Uint8Array([1]), 'frontView');
+      await service.setBoundaryImage(survey.id, 'b.png', new Uint8Array([1]));
+      expect(mediaRepo.references().some((r) => r.startsWith(`surveys/${survey.id}/`))).toBe(true);
+
+      await service.deleteSurvey(survey.id);
+
+      expect(await surveyRepo.findById(survey.id)).toBeNull();
+      expect(await locationRepo.findBySurveyId(survey.id)).toEqual([]);
+      expect(mediaRepo.references().filter((r) => r.includes(survey.id))).toEqual([]);
+      await expect(service.joinSurvey(surveyorCode)).rejects.toBeInstanceOf(SurveyNotFoundError);
+    });
+
+    it('also deletes media stored at the old, pre-survey paths', async () => {
+      const { service, mediaRepo, locationRepo } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, {});
+      const old = await mediaRepo.upload(`locations/${loc.id}/frontView/old.png`, new Uint8Array([1]));
+      await locationRepo.update(survey.id, loc.id, { frontViewImage: { ...old, error: null } });
+      await service.deleteSurvey(survey.id);
+      expect(mediaRepo.references()).not.toContain(old.sourceRef);
+    });
+
+    it('only an admin can delete', async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const survey = await admin.createSurvey();
+      await surveyor.joinSurvey((await admin.getCodes(survey.id)).surveyorCode);
+      await expect(surveyor.deleteSurvey(survey.id)).rejects.toThrow(ValidationError);
+      expect(await backend.surveyRepo.findById(survey.id)).not.toBeNull();
+    });
+
+    it('stops before deleting anything if the media cannot be deleted (offline)', async () => {
+      const { service, surveyRepo, mediaRepo } = createService();
+      const survey = await service.createSurvey();
+      vi.spyOn(mediaRepo, 'deleteAll').mockRejectedValue(new Error('offline'));
+      await expect(service.deleteSurvey(survey.id)).rejects.toThrow('offline');
+      expect(await surveyRepo.findById(survey.id)).not.toBeNull();
+    });
+  });
+
+  describe('updateSurvey deletion date', () => {
+    it('can bring the deletion date forward but not push it back', async () => {
+      const { service } = createService();
+      const survey = await service.createSurvey();
+      const sooner = new Date(survey.expiresAt!.getTime() - 86400000);
+      await expect(service.updateSurvey(survey.id, { expiresAt: sooner })).resolves.toMatchObject({ expiresAt: sooner });
+      const later = new Date(sooner.getTime() + 2 * 86400000);
+      await expect(service.updateSurvey(survey.id, { expiresAt: later })).rejects.toThrow(ValidationError);
     });
   });
 
@@ -298,11 +494,11 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      const updated = await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment');
+      const updated = await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment');
 
       expect(updated.equipmentImage).toEqual({
-        sourceRef: `locations/${loc.id}/equipment/gear.png`,
-        renderRef: `locations/${loc.id}/equipment/gear.png`,
+        sourceRef: `surveys/${loc.surveyId}/locations/${loc.id}/equipment/gear.png`,
+        renderRef: `surveys/${loc.surveyId}/locations/${loc.id}/equipment/gear.png`,
         status: 'ready',
         error: null,
       });
@@ -314,11 +510,11 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      const updated = await service.setLocationImage(loc.id, 'front.png', bytes, 'frontView');
+      const updated = await service.setLocationImage(loc.surveyId, loc.id, 'front.png', bytes, 'frontView');
 
       expect(updated.frontViewImage).toEqual({
-        sourceRef: `locations/${loc.id}/frontView/front.png`,
-        renderRef: `locations/${loc.id}/frontView/front.png`,
+        sourceRef: `surveys/${loc.surveyId}/locations/${loc.id}/frontView/front.png`,
+        renderRef: `surveys/${loc.surveyId}/locations/${loc.id}/frontView/front.png`,
         status: 'ready',
         error: null,
       });
@@ -330,10 +526,10 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment');
+      await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment');
 
-      const persisted = await locationRepo.findById(loc.id);
-      expect(persisted?.equipmentImage?.sourceRef).toBe(`locations/${loc.id}/equipment/gear.png`);
+      const persisted = await locationRepo.findById(loc.surveyId, loc.id);
+      expect(persisted?.equipmentImage?.sourceRef).toBe(`surveys/${loc.surveyId}/locations/${loc.id}/equipment/gear.png`);
     });
 
     it('reports upload progress to the caller', async () => {
@@ -342,7 +538,7 @@ describe('SurveyService', () => {
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
       const fractions: number[] = [];
 
-      await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment', (f) => fractions.push(f));
+      await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment', (f) => fractions.push(f));
 
       expect(fractions).toContain(1);
     });
@@ -352,14 +548,14 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      await service.setLocationImage(loc.id, 'first.png', bytes, 'equipment');
-      const firstRef = `locations/${loc.id}/equipment/first.png`;
+      await service.setLocationImage(loc.surveyId, loc.id, 'first.png', bytes, 'equipment');
+      const firstRef = `surveys/${loc.surveyId}/locations/${loc.id}/equipment/first.png`;
 
-      await service.setLocationImage(loc.id, 'second.png', bytes, 'equipment');
+      await service.setLocationImage(loc.surveyId, loc.id, 'second.png', bytes, 'equipment');
 
       await expect(mediaRepo.getDownloadUrl(firstRef)).rejects.toThrow();
-      const updated = await locationRepo.findById(loc.id);
-      expect(updated?.equipmentImage?.sourceRef).toBe(`locations/${loc.id}/equipment/second.png`);
+      const updated = await locationRepo.findById(loc.surveyId, loc.id);
+      expect(updated?.equipmentImage?.sourceRef).toBe(`surveys/${loc.surveyId}/locations/${loc.id}/equipment/second.png`);
     });
 
     it('does not delete when re-uploading the same file name', async () => {
@@ -367,9 +563,9 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment');
-      const ref = `locations/${loc.id}/equipment/gear.png`;
-      await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment');
+      await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment');
+      const ref = `surveys/${loc.surveyId}/locations/${loc.id}/equipment/gear.png`;
+      await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment');
 
       await expect(mediaRepo.getDownloadUrl(ref)).resolves.toMatch(/^data:image\/png;base64,/);
     });
@@ -381,8 +577,8 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      await service.setLocationImage(loc.id, 'first.pdf', bytes, 'EQUIPMENT');
-      await service.setLocationImage(loc.id, 'second.pdf', bytes, 'EQUIPMENT');
+      await service.setLocationImage(loc.surveyId, loc.id, 'first.pdf', bytes, 'EQUIPMENT');
+      await service.setLocationImage(loc.surveyId, loc.id, 'second.pdf', bytes, 'EQUIPMENT');
 
       expect(mediaRepo.deleted).toEqual([]);
     });
@@ -392,14 +588,14 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'North Gate' });
 
-      await service.setLocationImage(loc.id, 'gear.png', bytes, 'equipment');
-      const equipmentRef = `locations/${loc.id}/equipment/gear.png`;
-      await service.setLocationImage(loc.id, 'front.png', bytes, 'frontView');
+      await service.setLocationImage(loc.surveyId, loc.id, 'gear.png', bytes, 'equipment');
+      const equipmentRef = `surveys/${loc.surveyId}/locations/${loc.id}/equipment/gear.png`;
+      await service.setLocationImage(loc.surveyId, loc.id, 'front.png', bytes, 'frontView');
 
       await expect(mediaRepo.getDownloadUrl(equipmentRef)).resolves.toMatch(/^data:image\/png;base64,/);
-      const updated = await locationRepo.findById(loc.id);
+      const updated = await locationRepo.findById(loc.surveyId, loc.id);
       expect(updated?.equipmentImage?.sourceRef).toBe(equipmentRef);
-      expect(updated?.frontViewImage?.sourceRef).toBe(`locations/${loc.id}/frontView/front.png`);
+      expect(updated?.frontViewImage?.sourceRef).toBe(`surveys/${loc.surveyId}/locations/${loc.id}/frontView/front.png`);
     });
   });
 
@@ -462,8 +658,8 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const s1 = await service.addSurveyor(survey.id, { name: 'Alice' });
       const s2 = await service.addSurveyor(survey.id, { name: 'Bob' });
-      await service.completeSurveyor(s1.id);
-      await service.completeSurveyor(s2.id);
+      await service.completeSurveyor(s1.surveyId, s1.id);
+      await service.completeSurveyor(s2.surveyId, s2.id);
       const completed = await service.completeSurvey(survey.id);
       expect(completed.status).toBe('completed');
     });
@@ -511,7 +707,7 @@ describe('SurveyService', () => {
       const { service } = createService();
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, { name: 'Old' });
-      const updated = await service.updateLocation(loc.id, { name: 'New' });
+      const updated = await service.updateLocation(loc.surveyId, loc.id, { name: 'New' });
       expect(updated.name).toBe('New');
     });
   });
@@ -521,8 +717,8 @@ describe('SurveyService', () => {
       const { service, locationRepo } = createService();
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, {});
-      await service.removeLocation(loc.id);
-      expect(await locationRepo.findById(loc.id)).toBeNull();
+      await service.removeLocation(loc.surveyId, loc.id);
+      expect(await locationRepo.findById(loc.surveyId, loc.id)).toBeNull();
     });
 
     it('throws if observations reference the location', async () => {
@@ -531,7 +727,7 @@ describe('SurveyService', () => {
       const loc = await service.addLocation(survey.id, {});
       const surveyor = await service.addSurveyor(survey.id, {});
       await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id });
-      await expect(service.removeLocation(loc.id)).rejects.toThrow(ValidationError);
+      await expect(service.removeLocation(loc.surveyId, loc.id)).rejects.toThrow(ValidationError);
     });
 
     it('throws if a surveyor is assigned to the location', async () => {
@@ -539,7 +735,7 @@ describe('SurveyService', () => {
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, {});
       await service.addSurveyor(survey.id, { locationId: loc.id });
-      await expect(service.removeLocation(loc.id)).rejects.toThrow(ValidationError);
+      await expect(service.removeLocation(loc.surveyId, loc.id)).rejects.toThrow(ValidationError);
     });
   });
 
@@ -560,7 +756,7 @@ describe('SurveyService', () => {
       const { service } = createService();
       const survey = await service.createSurvey();
       const surveyor = await service.addSurveyor(survey.id, { name: 'Old' });
-      const updated = await service.updateSurveyor(surveyor.id, { name: 'New', locationId: 'loc-1' });
+      const updated = await service.updateSurveyor(surveyor.surveyId, surveyor.id, { name: 'New', locationId: 'loc-1' });
       expect(updated.name).toBe('New');
       expect(updated.locationId).toBe('loc-1');
     });
@@ -571,7 +767,7 @@ describe('SurveyService', () => {
       const { service } = createService();
       const survey = await service.createSurvey();
       const surveyor = await service.addSurveyor(survey.id, { name: 'Alice' });
-      const completed = await service.completeSurveyor(surveyor.id);
+      const completed = await service.completeSurveyor(surveyor.surveyId, surveyor.id);
       expect(completed.status).toBe('done');
     });
   });
@@ -618,17 +814,21 @@ describe('SurveyService', () => {
       const { service, surveyorRepo } = createService();
       const survey = await service.createSurvey();
       const surveyor = await service.addSurveyor(survey.id, {});
-      await service.removeSurveyor(surveyor.id);
-      expect(await surveyorRepo.findById(surveyor.id)).toBeNull();
+      await service.removeSurveyor(surveyor.surveyId, surveyor.id);
+      expect(await surveyorRepo.findById(surveyor.surveyId, surveyor.id)).toBeNull();
     });
 
-    it('throws if observations reference the surveyor', async () => {
-      const { service } = createService();
+    it('anonymises a surveyor who has observations, keeping the observations', async () => {
+      const { service, surveyorRepo, observationRepo } = createService();
       const survey = await service.createSurvey();
       const loc = await service.addLocation(survey.id, {});
-      const surveyor = await service.addSurveyor(survey.id, {});
-      await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id });
-      await expect(service.removeSurveyor(surveyor.id)).rejects.toThrow(ValidationError);
+      const surveyor = await service.addSurveyor(survey.id, { name: 'Alice' });
+      const obs = await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id });
+      await service.removeSurveyor(surveyor.surveyId, surveyor.id);
+      const kept = await surveyorRepo.findById(survey.id, surveyor.id);
+      expect(kept?.name).toBeNull();
+      expect(kept?.data.removedAt).toEqual(expect.any(String));
+      expect(await observationRepo.findById(survey.id, obs.id)).not.toBeNull();
     });
   });
 
@@ -661,7 +861,7 @@ describe('SurveyService', () => {
       const obs = await service.addObservation({
         surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id,
       });
-      const updated = await service.updateObservation(obs.id, {
+      const updated = await service.updateObservation(obs.surveyId, obs.id, {
         seenCount: 5,
         lastSeenAt: new Date('2026-06-15T22:31:00Z'),
         flightPaths: [{ id: 'fp-1', surface: 'frontView', points: [{ x: 0, y: 0 }, { x: 10, y: 20 }] }],
@@ -682,7 +882,7 @@ describe('SurveyService', () => {
         surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id, seenCount: 1,
       });
       validate.mockClear();
-      await service.updateObservation(obs.id, { seenCount: 10 });
+      await service.updateObservation(obs.surveyId, obs.id, { seenCount: 10 });
       expect(validate).toHaveBeenCalledTimes(1);
       const [ctx, change] = validate.mock.calls[0];
       const updatedObs = ctx.observations.find((o: { id: string }) => o.id === obs.id);
@@ -694,16 +894,16 @@ describe('SurveyService', () => {
       const { service, observationRepo } = createService(new FieldValidator());
       const { source, other } = await twoObservationsWithSourcePath(service);
       const copy = { ...source.flightPaths[0] };
-      await service.updateObservation(other.id, { flightPaths: [copy] });
+      await service.updateObservation(other.surveyId, other.id, { flightPaths: [copy] });
 
-      expect((await observationRepo.findById(other.id))!.flightPaths).toEqual([copy]);
-      expect((await observationRepo.findById(source.id))!.flightPaths).toEqual(source.flightPaths);
+      expect((await observationRepo.findById(other.surveyId, other.id))!.flightPaths).toEqual([copy]);
+      expect((await observationRepo.findById(source.surveyId, source.id))!.flightPaths).toEqual(source.flightPaths);
     });
 
     it('rejects two different flight paths on the same image', async () => {
       const { service } = createService(new FieldValidator());
       const { other } = await twoObservationsWithSourcePath(service);
-      await expect(service.updateObservation(other.id, {
+      await expect(service.updateObservation(other.surveyId, other.id, {
         flightPaths: [
           { id: 's1', surface: 'boundary', points: [], pathKey: 'k1', label: 'A' },
           { id: 's2', surface: 'boundary', points: [], pathKey: 'k2', label: 'B' },
@@ -715,13 +915,13 @@ describe('SurveyService', () => {
       const { service, observationRepo } = createService(new FieldValidator());
       const { other } = await twoObservationsWithSourcePath(service);
       // Pre-existing inconsistent strokes must not block e.g. a count increment.
-      await observationRepo.update(other.id, {
+      await observationRepo.update(other.surveyId, other.id, {
         flightPaths: [
           { id: 's1', surface: 'boundary', points: [], pathKey: 'k1' },
           { id: 's2', surface: 'boundary', points: [], pathKey: 'k2' },
         ],
       });
-      await expect(service.updateObservation(other.id, { heardCount: 1 })).resolves.toMatchObject({ heardCount: 1 });
+      await expect(service.updateObservation(other.surveyId, other.id, { heardCount: 1 })).resolves.toMatchObject({ heardCount: 1 });
     });
   });
 
@@ -748,25 +948,25 @@ describe('SurveyService', () => {
       const obs = await service.addObservation({
         surveyId: survey.id, locationId: loc.id, surveyorId: surveyor.id,
       });
-      await service.removeObservation(obs.id);
-      expect(await observationRepo.findById(obs.id)).toBeNull();
+      await service.removeObservation(obs.surveyId, obs.id);
+      expect(await observationRepo.findById(obs.surveyId, obs.id)).toBeNull();
     });
 
     it('leaves copies of a reused flight path intact when the first holder is deleted', async () => {
       const { service, observationRepo } = createService();
       const { source, other } = await twoObservationsWithSourcePath(service);
-      await service.updateObservation(other.id, { flightPaths: [{ ...source.flightPaths[0] }] });
+      await service.updateObservation(other.surveyId, other.id, { flightPaths: [{ ...source.flightPaths[0] }] });
       const update = vi.spyOn(observationRepo, 'update');
 
-      await service.removeObservation(source.id);
+      await service.removeObservation(source.surveyId, source.id);
 
       expect(update).not.toHaveBeenCalled();
-      expect((await observationRepo.findById(other.id))!.flightPaths).toEqual(source.flightPaths);
+      expect((await observationRepo.findById(other.surveyId, other.id))!.flightPaths).toEqual(source.flightPaths);
     });
 
     it('ignores an unknown observation', async () => {
       const { service } = createService();
-      await expect(service.removeObservation('missing')).resolves.toBeUndefined();
+      await expect(service.removeObservation('bift', 'missing')).resolves.toBeUndefined();
     });
   });
 });

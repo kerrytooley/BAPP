@@ -93,7 +93,7 @@ describe('SurveyorConfirmLocationScreen', () => {
         await waitFor(() => expect(service.getBoundaryImage).toHaveBeenCalled());
         fireEvent.press(screen.getByLabelText('save-location'));
         await waitFor(() =>
-            expect(service.updateLocation).toHaveBeenCalledWith('location-9', {
+            expect(service.updateLocation).toHaveBeenCalledWith('survey-1', 'location-9', {
                 boundaryPosition: { x: 0.9, y: 0.9 },
             }),
         );
@@ -129,7 +129,7 @@ describe('SurveyorConfirmLocationScreen', () => {
                 boundaryPosition: { x: 0.9, y: 0.9 },
             }),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', {
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', {
             locationId: 'location-1',
         });
 
@@ -163,7 +163,7 @@ describe('SurveyorConfirmLocationScreen', () => {
         await waitFor(() => expect(service.getBoundaryImage).toHaveBeenCalled());
         fireEvent.press(screen.getByLabelText('save-location'));
         await waitFor(() =>
-            expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', {
+            expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', {
                 locationId: 'location-1',
             }),
         );
@@ -252,7 +252,7 @@ describe('SurveyorConfirmLocationScreen', () => {
         await waitFor(() =>
             expect(service.addLocation).toHaveBeenCalledWith('survey-1', {}),
         );
-        expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', {
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', {
             locationId: 'location-1',
         });
         await waitFor(() =>
@@ -314,7 +314,7 @@ describe('SurveyorConfirmLocationScreen', () => {
                 photoType: 'frontView',
             }),
         );
-        expect(service.updateSurveyor).not.toHaveBeenCalledWith('surveyor-1', {
+        expect(service.updateSurveyor).not.toHaveBeenCalledWith('survey-1', 'surveyor-1', {
             status: 'ready',
         });
     });

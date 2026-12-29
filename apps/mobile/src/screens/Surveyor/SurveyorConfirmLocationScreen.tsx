@@ -55,11 +55,11 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
     const saveLocation = async (newPosition: BoundaryPosition) => {
         try {
             if (surveyor && surveyor.locationId) {
-                const updatedLocation = await service.updateLocation(surveyor.locationId, { boundaryPosition: newPosition });
+                const updatedLocation = await service.updateLocation(surveyId, surveyor.locationId, { boundaryPosition: newPosition });
                 console.log('Surveyor location updated:', updatedLocation);
             } else {
                 const location = await service.addLocation(surveyId, { boundaryPosition: newPosition });
-                await service.updateSurveyor(surveyorId, { locationId: location.id });
+                await service.updateSurveyor(surveyId, surveyorId, { locationId: location.id });
                 console.log('Surveyor location saved:', location);
             }
         } catch (e) {
@@ -74,7 +74,7 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
         // No red line boundary for this site: create a placeholder location
         // (no boundary coordinates) so photos can still be attached to it.
         const location = await service.addLocation(surveyId, {});
-        await service.updateSurveyor(surveyorId, { locationId: location.id });
+        await service.updateSurveyor(surveyId, surveyorId, { locationId: location.id });
         return location.id;
     };
 
@@ -87,7 +87,7 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
                 currentSurveyor = surveyContext.surveyors.find((s) => s.id === surveyorId);
             }
             if (currentSurveyor?.status === 'pending') {
-                await service.updateSurveyor(surveyorId, { status: 'confirmed' });
+                await service.updateSurveyor(surveyId, surveyorId, { status: 'confirmed' });
             }
             if (mode === 'resume') await continueResumedSetup(service, navigation, surveyId, surveyorId, 'location');
             else navigation.navigate("CapturePhotoScreen", { surveyId, locationId: id, surveyorId, photoType: 'frontView' });
