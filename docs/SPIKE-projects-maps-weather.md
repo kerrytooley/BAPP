@@ -1,16 +1,16 @@
 # SPIKE: Projects, Google Maps (+ OS/Land Registry) and Weather integration
 
-> **Status:** draft spike for co-author review. No code changes. Nothing here is decided until it has been reviewed.
+> **Status:** draft spike, **revision 2**. It incorporates @rosstooley's review on PR #39 (see [A.0](#a0-revision-2-what-the-review-changed)). No code changes. Nothing here is decided until it has been reviewed.
 >
 > **How to read this:**
 > - **Part A (Decision guide)** lists *every* option found for each sub-feature, not just the preferred one. Each option is rated for complexity, cost, usefulness and legal/policy risk, and Part A suggests a delivery order that mixes sub-features from different features.
-> - **Part B (Research findings)** is the full evidence base, with citations.
+> - **Part B (Research findings)** is the original evidence base, with citations. Sections the review superseded carry a **⚠ Revised** note pointing to the new position.
 >
 > Review comments are best left on the PR, one thread per option ID (e.g. `M-3c`, `W-2a`).
 
 *Research date: December 2026. Prices and terms need re-checking before you commit to anything.*
 
-*Codebase citations are plain-text paths taken from `feature/loading-feedback`, which descends from `main` @ `7e60a3d`. That branch changes only loading/haptics UI in a few mobile screens, so line numbers in `apps/mobile/src/screens/**` may be off by a few lines on `main`. Domain, repository, export, rules and privacy-policy citations are the same on both branches.*
+*Codebase citations are plain-text paths taken from `feature/loading-feedback`, which descends from `main` @ `7e60a3d`; `main` has since moved to `192f558` (#38, join-link hosting). Statements about the **Release 0** (code logging) and **Release A** (membership, retention, controller split) privacy work come from the PR review. That work is not yet pushed to GitHub, so it could not be checked against code here; it is marked "(Release A)" where relied on.*
 
 ---
 
@@ -19,39 +19,44 @@
 BAPP is an Expo SDK 58 / React Native 0.88 app for UK bat emergence and re-entry surveys.[^readme] Its domain model has one flat `Survey` with a postcode string, an uploaded red-line boundary *image*, flight paths stored as normalised `[0,1]` image coordinates, and weather typed in by hand.[^survey-model][^flightpath-model] It has no Project, Site, geographic coordinate, map library or weather API.[^no-maps]
 
 The three features build on each other:
-- **Projects** need a reusable geographic **Site**.
-- **Maps** supply the Site's lat/lng and boundary.
-- **Weather** and **sunset** are computed from the Site's lat/lng.
+- **Projects** are a grouping of ordinary surveys (visits) sharing a nullable `projectId`. Each visit has its own `site` details document.
+- **Maps** supply the visit's lat/lng and boundary, stored in that `site` document.
+- **Weather** and **sunset** are computed from the site's lat/lng.
 
 All three are feasible on iOS and Android with:
-- `react-native-maps` (Google provider; the mobile Maps SDK is free and unlimited).
-- A Cloud Functions proxy for Places and weather.
-- `expo-location` for a one-off GPS fix.
+- **`expo-maps`** to try first (Apple Maps on iOS, Google on Android), with `react-native-maps` on Google as the fallback.
+- A new Cloud Function for weather (Places search is deferred).
 - `suncalc` for offline sunset.
+- Bundled outcode centroids to centre the map offline.
 
-The **biggest blockers are not technical**:
-1. **Security rules.** The v1 Firebase rules let any anonymous user read and write every survey.[^rules-loose] Projects plus precise pins would gather protected-species roost locations in one place, so per-project membership rules should come before release.
-2. **Google Maps Platform terms.** They limit how long lat/lng returned by Places or Geocoding can be stored, prohibit offline tile prefetching, and leave it unclear whether satellite imagery may be stored in exported reports.[^gmp-terms]
-3. **Privacy policy and store disclosures.** The current privacy policy explicitly says the app requests no location permission. It also omits Crashlytics, which already logs survey codes. Both must be updated.[^privacy-policy][^crashlytics-codes]
-4. **Data residency.** Firestore's location is fixed once created, and Cloud Functions default to `us-central1`.[^fn-region][^firestore-immutable]
+**Where things stand after the Release A privacy work (per review):**
+- **Already resolved or in progress:**
+  - Per-survey membership rules replace the open v1 rules.
+  - Firestore and Storage are already in London.
+  - Survey codes are no longer logged.
+  - Retention is fixed at 180 days from creation.
+  - The survey admin is the **controller** and BAPP the **processor**.
+  - Privacy-policy clauses for location, maps, weather and projects are being drafted.
+- **Remaining blockers:**
+  1. **Google Maps Platform terms.** They limit how long Places or Geocoding coordinates can be stored, prohibit offline tile prefetching, and leave it unclear whether satellite imagery may be stored in reports.[^gmp-terms]
+  2. **Offline-first.** No map tiles are available without signal, so the image surfaces must remain the field default.
+  3. **EXIF GPS in photos.** This applies to today's app and should ship in the privacy release.
+  4. **The GPLv3 question** for proprietary map SDKs.
 
 **Recommended order of work:** see [A.3](#a3-suggested-delivery-order). In short:
-1. **Quick wins that need no new dependencies:** directions by postcode, and stop logging codes.
-2. **Projects core:** includes the admin's choice of exporting one visit or the whole project.
-3. **Security and legal gate:** rules v2 and disclosures.
-4. **Coordinates:** pin drop, grid reference, sunset, directions by coordinates.
-5. **Weather auto-fill.**
-6. **Combined project report** and Places search.
-7. **Satellite drawing and boundary import.**
-8. **Optional extras.**
-
-Sub-features from different features are mixed so that the cheap, high-value pieces (for example directions and sunset) ship long before the hard ones (satellite flight-path drawing).
+1. **Quick wins:** directions (with a choice of maps app), grid reference and sunset from the postcode centroid, and EXIF stripping.
+2. **Projects:** "Add another visit" plus the bundled project export.
+3. **Pin drop** with `expo-maps`.
+4. **Weather auto-fill.**
+5. **Combined project report.**
+6. **Boundary import and satellite drawing** (last).
 
 ---
 
 ## Contents
 
 **Part A — Decision guide**
+- [A.0 Revision 2: what the review changed](#a0-revision-2-what-the-review-changed)
 - [A.1 Rating scale](#a1-rating-scale)
 - [A.2 Options catalogue (all options, rated)](#a2-options-catalogue-all-options-rated)
 - [A.3 Suggested delivery order](#a3-suggested-delivery-order)
@@ -73,6 +78,39 @@ Sub-features from different features are mixed so that the cheap, high-value pie
 ---
 
 # Part A — Decision guide
+
+## A.0 Revision 2: what the review changed
+
+@rosstooley reviewed revision 1 against the **Release A** privacy work, which was built in parallel and is not yet merged. Release A covers:
+- Per-survey membership rules.
+- 180-day retention.
+- The admin as controller and BAPP as processor.
+- Offline-first survey creation.
+
+Release 0 (`cbaf1f6`) stopped logging codes. The review settles several options and replaces the Projects data model.
+
+| Area | Revision 1 | Revision 2 (after review) | Thread |
+|---|---|---|---|
+| Security rules | Rules v2 needed first (F-3a); a callable Function exchanges codes for membership | **Done in Release A without Functions.** Members are recorded in `memberUids`/`adminUids`. A join is one batch: a `joins/{uid}` proof plus an `arrayUnion` of the caller's UID. Codes live in `private/codes` (admins only) and a `joinCodes/{code}` lookup. Collection-group reads are removed and Storage is scoped per survey. 78 rules tests, 35 mutants killed. F-3b is no longer an option. | F-3a, F-3b, §5.3 |
+| Region | Firestore location unknown; migration option (F-4b) | **Firestore and Storage are already in `europe-west2` (London)** on `bapp-ca44b`. Only new Functions need a region set. | F-4a, F-4b, §5.1 |
+| Code logging | Codes logged to Crashlytics (F-1) | **Fixed in Release 0.** Crashlytics disclosure is in the privacy-policy draft. | F-1, §6.3 |
+| Cloud Functions | Restore the missing source (F-2a) | **The Functions API has never been enabled; nothing is deployed.** The bundle is dead code. Start a fresh codebase (F-2b) only when weather needs one. | F-2a, §1.3 |
+| Code generation | `generateUniqueCode` checks uniqueness | **Removed in Release A.** Codes are generated offline; a collision is refused by the rules when the device syncs and retried silently. | P-2a, §2.5 |
+| Retention | Not implemented (30-day design); tie retention to project closure | **180 days from creation** (rules cap 181) via `expiresAt` + TTL on every collection group. Admins can delete. A Storage lifecycle rule for photos follows in Release B. | §5.1, §6.1 |
+| Controller | Open question | **Decided:** the survey admin is the controller and BAPP the processor (Release A terms of service). Pins, boundaries and projects are more survey data under those terms. Google Maps is an independent controller. | §6.1, §6.6 |
+| Surveyor notices | Tell surveyors at join time | **Notices live in the admin flow** (pilot feedback). The admin informs surveyors; the share screen reminds the admin. | §6.6 |
+| Projects model | Top-level `sites` + `projects` collections (P-1a), project admin code (P-2a) | **Nullable `projectId` on each survey plus a `surveys/{sid}/site/details` document.** "Add another visit" pre-fills a new survey. No project entity, no second membership system. | P-1, §2.6 |
+| Map library | `react-native-maps` on Google (M-2a) | **Try `expo-maps` first** (Apple Maps on iOS); M-2a is the fallback | M-2 |
+| Places search | ✅ later wave | **⏸ Skip.** Centre the map from bundled outcode centroids instead (offline, no third party). | M-3c, M-3e |
+| Directions | Postcode URL; app chooser optional | **The app chooser (M-1c) is preferred**, so iOS users aren't pushed to Google | M-1 |
+| Weather provenance | New top-level `startWeatherMeta`/`endWeatherMeta` | **Would be refused for surveyors** by the Release A allowlist. Nest it inside `startWeather`/`endWeather` instead. | W-5, §4.4 |
+| EXIF GPS | ✅ with maps | **✅ now:** pull into the privacy release, since it affects today's app | F-6 |
+| Satellite flight paths | ➕ late | **⏸** Only with the image surface kept as the field default (offline-first) | M-7, M-8a |
+| Privacy policy | Full rewrite per feature (F-5) | **Clauses for location, maps, weather and projects are being drafted, ready to switch on.** Store declarations remain per feature. | F-5 |
+
+**Where this revision differs from the review:**
+- **M-4 (grid reference) moves from step 1 to the pin-drop wave.** An 8-figure (10 m) grid reference needs a real pin. A bundled outcode centroid is only accurate to a few km, which is fine for sunset (a 5 km error is ~20 s of sunset time) and weather, but not for a grid reference.
+- **Weather needs the Cloud Functions API enabled**, which needs the Blaze (pay-as-you-go) plan. So W-3a, calling Met Office DataHub directly from the device, is kept as a "no Functions" alternative for reviewers to weigh (A.4).
 
 ## A.1 Rating scale
 
@@ -96,6 +134,9 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 | ⏸ | Defer (revisit if a need emerges) |
 | ❌ | Avoid (or only with the stated condition) |
 | — | Exists today (baseline) |
+| ☑ | Done or in progress elsewhere (Release 0/A) |
+
+**Rev 2** in the notes column marks a rating or verdict changed by the review.
 
 ## A.2 Options catalogue (all options, rated)
 
@@ -103,79 +144,86 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| F-1 | Stop logging survey codes to Crashlytics; disclose Crashlytics in the privacy policy | 1 | 1 | 3 | Reduces | 4 | ✅ | Codes are credentials today. §6.3 |
-| F-2a | Restore the Cloud Functions source (from the sourcemap, or check the unmerged `feature/cloud-report-generation` branch) and set `europe-west2` for new functions | 3 | 1 | 4 | Low | 4 | ✅ | Needed by every proxy and the server export. §1.3 |
-| F-2b | Leave the compiled bundle alone and start a new, small functions codebase just for the proxies | 3 | 1 | 3 | Low | 2 | ➕ | Fallback if F-2a stalls; two codebases to deploy |
-| F-3a | **Rules v2:** project and survey `members`, a callable Function that exchanges a code for membership, scoped Storage paths | 4 | 1 | 5 | Reduces High | 5 | ✅ | **Must ship before precise coordinates are stored.** §5.3 |
-| F-3b | Keep v1 loose rules | 1 | 1 | 1 | High | 0 | ❌ | Tolerable only for Projects without coordinates (Wave 2) |
-| F-3c | Real accounts (Sign in with Apple/Google, or email link) plus membership | 5 | 1 | 5 | Reduces | 4 | ➕ | Cross-device admin; easier GDPR rights handling. §9 Q2 |
-| F-4a | Keep Firestore where it is; put new Functions in `europe-west2`; document the transfer basis | 1 | 1 | 3 | Med | 4 | ✅ | §6.2 |
-| F-4b | Migrate Firestore to London now | 4 | 2 | 2 | Reduces | −2 | ⏸ | Location is immutable, so this means a new database plus migration |
-| F-5 | Legal and disclosure pack: privacy policy rewrite, DPIA screening, Play precise-location declaration and Data safety, Apple nutrition label and privacy manifest, attributions page | 2 | 3 | 5 | Required | 5 | ✅ | **Gate before any location feature is released.** §6 |
-| F-6 | Strip EXIF GPS from uploaded photos | 2 | 1 | 3 | Reduces | 3 | ✅ | §6.1 |
-| F-7a | GPLv3: add a linking exception for proprietary SDKs | 1 | 3 | 4 | Med | 4 | ✅ | Subject to legal advice. §6.5 |
+| F-1 | Stop logging survey codes to Crashlytics; disclose Crashlytics in the privacy policy | 1 | 1 | 3 | Reduces | 4 | ☑ | **Rev 2:** done in Release 0 (`cbaf1f6`); disclosure is in the policy draft. §6.3 |
+| F-2a | Restore the compiled Cloud Functions source | 3 | 1 | 1 | Low | −2 | ❌ | **Rev 2:** the Functions API was never enabled; nothing is live, so there is nothing to restore. §1.3 |
+| F-2b | **New small Functions codebase** (`region: europe-west2`), created only when weather or project export need it | 3 | 1 | 4 | Low | 4 | ✅ | **Rev 2:** promoted. Needs the Cloud Functions API, and so the Blaze plan |
+| F-3a | Membership rules: per-survey `memberUids`/`adminUids`, a join-batch proof, scoped Storage | 4 | 1 | 5 | Reduces High | 5 | ☑ | **Rev 2:** done in Release A without Functions. Projects reuse the per-survey pattern (P-1e). §5.3 |
+| F-3b | Keep v1 loose rules | — | — | — | High | — | ❌ | **Rev 2:** no longer an option; replaced by Release A |
+| F-3c | Real accounts (Sign in with Apple/Google, or email link) | 5 | 1 | 4 | Reduces | 2 | ⏸ | Would remove the need for co-admins to join each visit with its code (P-10) |
+| F-4a | Firestore and Storage in `europe-west2`; document the transfer basis for Google sub-processing and third-party APIs only | 1 | 1 | 3 | Low | 4 | ☑ | **Rev 2:** already in London; the policy draft says so. §6.2 |
+| F-4b | Migrate Firestore to London | — | — | — | — | — | ❌ | **Rev 2:** moot |
+| F-5 | Per-feature store disclosures: Play precise-location declaration and Data safety, Apple nutrition label and privacy manifest, attributions page | 2 | 1 | 5 | Required | 7 | ✅ | **Rev 2:** policy clauses are already being drafted; only store forms and attributions remain per feature. §6.3 |
+| F-6 | **Strip EXIF GPS from uploaded photos** (test with a geotagged photo on iOS and Android) | 2 | 1 | 5 | Reduces High | 7 | ✅ | **Rev 2:** usefulness 3→5. Applies to today's app; ship it in the privacy release. §6.1 |
+| F-7a | GPLv3: add a linking exception for proprietary SDKs | 1 | 3 | 4 | Med | 4 | ✅ | Subject to legal advice. `expo-maps` uses Apple's system MapKit on iOS but still the Google SDK on Android. §6.5 |
 | F-7b | GPLv3: relicense | 1 | 3 | 3 | Med | 2 | ➕ | |
 | F-7c | Avoid Google SDKs entirely (MapLibre + Esri) | 4 | 2 | 3 | Low | 0 | ⏸ | Only if F-7a/b are rejected |
+| F-8 | Never log coordinates (Crashlytics, analytics, Function logs) | 1 | 1 | 4 | Reduces | 6 | ✅ | **Rev 2:** new. A guardrail for every location feature |
 
 ### Feature 1 — Projects (P)
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| P-1a | **Site → Project → Survey (visit)**, with nullable `projectId`/`siteId` on `Survey` | 4 | 1 | 5 | Low | 5 | ✅ | Reusable locations, as the brief asks. §2.2 |
-| P-1b | Project only; location lives on the Project (no reusable Site) | 3 | 1 | 4 | Low | 4 | ➕ | Simpler MVP. Extracting Sites later needs a data migration, so add a nullable `siteId` from day one if chosen |
-| P-1c | Grouping label only (`projectName` string on Survey, no entity) | 1 | 1 | 2 | Low | 2 | ❌ | No project admin, no project report |
+| P-1e | **Nullable `projectId` on Survey plus a `surveys/{sid}/site/details` doc**; each visit stays an ordinary survey with its own members, codes, `expiresAt` and Storage path | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** new recommendation. `projectId` is a random ID that grants nothing. §2.6 |
+| P-1a | Site → Project → Survey with top-level `sites` + `projects` collections | 5 | 1 | 4 | Med | 2 | ❌ | **Rev 2:** a second membership system; Sites outlive the 180-day retention; reference-counted cascades; concentrates sensitive data. §2.2 |
+| P-1b | `projects/{id}` entity, no reusable Site | 4 | 1 | 4 | Med | 3 | ⏸ | **Rev 2:** would still need project-level membership and codes. Reconsider only if projects need their own metadata |
+| P-1c | Grouping label only (`projectName` string, no ID, no pre-fill) | 1 | 1 | 2 | Low | 2 | ❌ | P-1e is the minimal useful version of this |
 | P-1d | Restructure `Survey` into a multi-visit survey | 5 | 1 | 4 | Low | 2 | ❌ | Breaks every screen, rule and export |
-| P-2a | Project-level `adminCode` (reuses `generateUniqueCode`) | 2 | 1 | 4 | Med | 5 | ✅ | Surveyors still join per visit |
-| P-2b | Project admin by account (= F-3c) | 5 | 1 | 5 | Low | 4 | ➕ | |
-| P-3 | Project screens: create project, list visits, "add visit" pre-filled from the site and previous visit | 3 | 1 | 5 | Low | 6 | ✅ | §2.3 |
-| P-4a | Copy surveyor stations from a previous visit (`copyLocationsFromSurvey`) | 2 | 1 | 4 | Low | 5 | ✅ | §2.2 |
-| P-4b | Share station documents across visits | 4 | 1 | 4 | Low | 3 | ❌ | Couples delete cascades |
-| P-5a | Different surveyors per visit | — | — | 5 | — | — | — | **Already works:** slots are per survey |
-| P-5b | Project "people" list for quick name picking | 2 | 1 | 3 | Med | 3 | ➕ | Names visible across visits. §6.6 |
-| P-6 | Project entries in recents / home | 2 | 1 | 4 | Low | 5 | ✅ | §2.3 |
-| P-7a | **Admin chooses the export scope: "This visit" or "Whole project".** The single-visit report stays exactly as today. | 1 | 1 | 5 | Low | 8 | ✅ | The choice appears only for surveys in a project; standalone surveys are unchanged |
-| P-7b | "Whole project" as a **bundle**: zip of the existing per-visit reports plus an index page | 2 | 1 | 3 | Low | 3 | 🔁 | Delivers the choice in Wave 2 without new report code |
-| P-7c | "Whole project" as a **combined report**: `ProjectReportModel`, survey-effort table, per-visit weather with provenance, combined site figure, namespaced XLSX sheets | 4 | 1 | 5 | Low | 5 | ✅ | Replaces P-7b. §2.4 |
-| P-7d | Server-cached project export (`projects/{id}/exports/latest`) | 4 | 1 | 3 | Low | 1 | ⏸ | Needs F-2a and the cloud-report work |
-| P-7e | Visit picker in the project export (include or exclude visits, e.g. abandoned ones) | 2 | 1 | 3 | Low | 3 | ➕ | |
+| P-2a | Project-level `adminCode` | 2 | 1 | 2 | Med | 1 | ❌ | **Rev 2:** not needed under P-1e; `generateUniqueCode` was also removed in Release A |
+| P-2b | Project admin by account (= F-3c) | 5 | 1 | 4 | Low | 2 | ⏸ | |
+| P-3b | **"Add another visit"**: new survey, same `projectId`, pre-filled name, postcode, site doc and stations (**without surveyor names**); **new codes**; boundary image **copied** into the new survey's Storage path (works offline if it's cached) | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** replaces P-3. Date, times, weather, surveyors and observations start blank. §2.6 |
+| P-3 | Dedicated project screens (create project, project status, visit list) | 3 | 1 | 3 | Low | 2 | ⏸ | **Rev 2:** not needed for P-1e |
+| P-3c | "Other visits in this project" list on the admin status screen (query `projectId` + `memberUids array-contains uid`) | 2 | 1 | 3 | Low | 3 | ➕ | **Rev 2:** new. Needs the composite index from P-7c |
+| P-4a | Copy surveyor stations from the previous visit | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** folded into P-3b |
+| P-4b | Share station documents across visits | 4 | 1 | 4 | Low | 3 | ❌ | Couples delete cascades and breaks per-survey membership |
+| P-5a | Different surveyors per visit | — | — | 5 | — | — | — | Already works. Codes are per visit, so surveyors see only the visit they join |
+| P-5b | Project "people" list for quick name picking | 2 | 1 | 3 | Med | 3 | ❌ | **Rev 2:** would spread surveyor names across visits |
+| P-6 | Project entries in recents / home | 2 | 1 | 2 | Low | 1 | ⏸ | **Rev 2:** visits are ordinary surveys, so existing recents already work |
+| P-9 | **Retention: a new visit inherits the earlier visit's `expiresAt`**, so the whole project is deleted together at season end; warn the admin when the date is close | 1 | 1 | 4 | Reduces | 6 | ✅ | **Rev 2:** new. The rules already allow an earlier date. Matches the project clause in the policy draft |
+| P-10 | Co-admin hint in the UI: "co-admins join each new visit with its admin code" | 1 | 1 | 2 | Low | 2 | ✅ | **Rev 2:** new. The rules make only the creator admin of a new survey |
+| P-11 | Project share screen reminds the admin (as controller) to inform surveyors; no notice at surveyor join | 1 | 1 | 3 | Reduces | 4 | ✅ | **Rev 2:** new; consistent with pilot feedback. §6.6 |
+| P-7a | **Admin chooses the export scope: "This visit" or "Whole project".** The single-visit report stays exactly as today. | 1 | 1 | 5 | Low | 8 | ✅ | The choice appears only when `projectId` is set |
+| P-7b | "Whole project" as a **bundle**: zip of the per-visit reports plus an index page | 2 | 1 | 3 | Low | 3 | 🔁 | Ships with P-3b |
+| P-7c | "Whole project" as a **combined report**: loads each visit this device is admin of; `normalizeReport` runs once per visit; survey-effort table; per-visit weather with provenance; combined site figure | 4 | 1 | 5 | Low | 5 | ✅ | Needs a connection, or every visit cached on the device. Needs one composite index (`projectId` + `memberUids`). §2.4 |
+| P-7d | Server-cached project export | 4 | 1 | 2 | Low | −1 | ⏸ | **Rev 2:** usefulness 3→2. No Functions are deployed |
+| P-7e | Visit picker in the project export (include or exclude visits) | 2 | 1 | 3 | Low | 3 | ➕ | |
 | P-8 | "Public" report variant with generalised coordinates (~1 km), roost positions removed | 3 | 1 | 3 | Reduces | 2 | ➕ | For planning portals. §6.4 |
 
 ### Feature 2 — Maps, directions, boundaries (M)
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| M-1a | **Directions by postcode text** via the keyless Google Maps URL (`destination=<postcode>`) | 1 | 1 | 4 | Low | 6 | ✅ | **Works today, before any coordinates exist.** Rural postcodes can cover a wide area. §3.3 |
-| M-1b | Directions by lat/lng (+ `destination_place_id`) | 1 | 1 | 5 | Low | 8 | ✅ | Replaces M-1a once a site has a pin |
-| M-1c | Map-app chooser (Apple Maps / Google Maps / Waze) | 2 | 1 | 3 | Low | 3 | ➕ | Needs `LSApplicationQueriesSchemes` and Android `<queries>` |
+| M-1a | Directions by postcode text via the keyless Google Maps URL | 1 | 1 | 4 | Low | 6 | ✅ | Works today. Opening directions hands the postcode to the user's maps app at their request (one policy line). §3.3 |
+| M-1c | **Maps-app chooser** (Apple Maps / Google Maps / Waze) | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** U 3→4, promoted so iOS users aren't sent to Google. Needs `LSApplicationQueriesSchemes` and Android `<queries>` |
+| M-1b | Directions by lat/lng | 1 | 1 | 5 | Low | 8 | ✅ | Replaces the postcode once a pin exists |
 | M-1d | In-app turn-by-turn (Google Navigation SDK) | 5 | 4 | 2 | Med | −5 | ❌ | |
-| M-2a | **`react-native-maps` with `PROVIDER_GOOGLE`** on both platforms | 3 | 1 | 5 | Med | 6 | ✅ | After a 2–3 day spike on RN 0.88 with static frameworks. §3.1 |
-| M-2b | `expo-maps` | 2 | 1 | 3 | Low | 3 | ➕ | Fallback if the M-2a spike fails. Apple Maps on iOS; needs iOS 17+ |
-| M-2c | `@rnmapbox/maps` | 4 | 2 | 4 | Med | 2 | ⏸ | Real offline packs, but no Google Places on it |
+| M-2b | **`expo-maps`** (Apple Maps on iOS, Google on Android) | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** try first; lighter on privacy on iOS. Needs iOS 17+; some tap callbacks need iOS 18. Satellite and drawing support must be checked in the spike |
+| M-2a | `react-native-maps` with `PROVIDER_GOOGLE` on both platforms | 3 | 1 | 5 | Med | 6 | ➕ | **Rev 2:** fallback. Same imagery on both platforms; untested on RN 0.88 with static frameworks. §3.1 |
+| M-2c | `@rnmapbox/maps` | 4 | 2 | 4 | Med | 2 | ⏸ | Real offline packs |
 | M-2d | MapLibre + licensed imagery or OS tiles | 4 | 3 | 3 | Med | −1 | ❌ | Only if F-7c is chosen |
 | M-3a | Site location as postcode text | — | — | 3 | — | — | — | Today |
-| M-3b | **Pin drop / drag on a map** | 2 | 1 | 5 | Med | 7 | ✅ | No API billing; the pin is user-generated data |
-| M-3c | Places search (Autocomplete + Details) via an App Check proxy | 3 | 1 | 4 | Med | 4 | ✅ | Later wave; stays within the free 10k Details per month; 30-day lat/lng rule. §3.2, §3.4 |
-| M-3d | Google Geocoding of the postcode to centre the map | 2 | 1 | 3 | Med | 3 | ➕ | Same 30-day caching rule |
-| M-3e | Open postcode-centroid dataset (e.g. ONS Postcode Directory / postcodes.io) to centre the map | 2 | 1 | 3 | Low | 3 | ➕ | **Not researched; verify the licence** |
+| M-3b | **Pin drop / drag on a map**, saved to `site/details` | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** risk Med→Low. Survey data under the processor terms, protected by the membership rules |
+| M-3e | **Bundled UK outcode centroids** (~3k entries) to centre the map | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** promoted. Works offline and sends nothing to a third party. **Check the ONS licence** (it may include Royal Mail/OS terms) |
+| M-3c | Places search (Autocomplete + Details) via an App Check proxy | 3 | 1 | 3 | Med | 2 | ⏸ | **Rev 2:** U 4→3, deferred. Needs a Function and Google's 30-day coordinate-caching rule. §3.2, §3.4 |
+| M-3d | Google Geocoding of the postcode | 2 | 1 | 3 | Med | 3 | ⏸ | **Rev 2:** M-3e is better |
 | M-3f | OS Places API | 3 | 3 | 3 | Low | 0 | ⏸ | Outside the OS free credit |
-| M-3g | "Use my location" (`expo-location`, foreground one-off) | 2 | 1 | 3 | Med | 3 | ➕ | Adds the permission prompt, store declarations and privacy wording |
-| M-4 | OS grid reference from coordinates (`geodesy` `OsGridRef`, 8-figure) | 1 | 1 | 4 | Low | 6 | ✅ | §2.4 item 7 |
+| M-3g | "Use my location" (`expo-location`, foreground one-off) | 2 | 1 | 3 | Med | 3 | ⏸ | Permission prompt, Play declaration, policy wording |
+| M-4 | OS grid reference from the pin (`geodesy` `OsGridRef`, 8-figure) | 1 | 1 | 4 | Low | 6 | ✅ | Calculated on the device; works offline. **Needs a pin:** an outcode centroid is too coarse (see A.0) |
 | M-5 | Surveyor stations as geo pins (`Location.geoPosition`) | 2 | 1 | 3 | Med | 3 | ➕ | |
-| M-6a | Red line as an uploaded image | — | — | 4 | — | — | — | Today. Keep as the offline fallback |
-| M-6b | HMLR title plan PDF uploaded as the boundary image | 1 | 2 | 3 | Low | 3 | ➕ | Works today (£7 per title); just guidance in the UI |
-| M-6c | **Import KML/GeoJSON** from the consultant's GIS | 3 | 1 | 4 | Low | 4 | ✅ | §3.8 |
-| M-6d | Draw the red-line polygon on satellite (draggable vertices) | 4 | 1 | 4 | Med | 3 | ➕ | Tracing over Google imagery is a ToS grey area. §3.4 |
-| M-6e | Snap to an HMLR INSPIRE parcel (server-side ingest + point query) | 4 | 2 | 3 | Low | 0 | ⏸ | Indicative boundaries only; England and Wales only |
+| M-6a | Red line as an uploaded image (`survey.boundary`) | — | — | 4 | — | — | — | Today. Stays where it is; the offline fallback |
+| M-6b | HMLR title plan PDF uploaded as the boundary image | 1 | 2 | 3 | Low | 3 | ➕ | Works today (£7 per title) |
+| M-6c | **Import KML/GeoJSON** into `site/details` | 3 | 1 | 4 | Low | 4 | ✅ | Local file; no third party. §3.8 |
+| M-6d | Draw the red-line polygon on satellite | 4 | 1 | 4 | Med | 3 | ➕ | Tracing over Google imagery is a ToS grey area. Apple MapKit terms not researched |
+| M-6e | Snap to an HMLR INSPIRE parcel | 4 | 2 | 3 | Low | 0 | ⏸ | Indicative boundaries only; England and Wales only; needs a Function |
 | M-6f | OS NGD feature boundaries | 4 | 3 | 2 | Low | −3 | ❌ | |
-| M-6g | planning.data.gov.uk application boundaries | 3 | 1 | 1 | Low | −2 | ❌ | Dataset is flagged as not ready |
-| M-7 | Flight paths on satellite (`'map'` surface, lat/lng points) | 5 | 1 | 4 | Med | 2 | ➕ | Highest-risk item (Fabric overlay bugs, gestures), so deliberately late. §3.5 |
-| M-8a | Offline: keep the image surfaces plus a vector-only fallback | 2 | 1 | 5 | Low | 7 | ✅ | **Mandatory if M-7 ships.** §3.6 |
+| M-6g | planning.data.gov.uk application boundaries | 3 | 1 | 1 | Low | −2 | ❌ | Dataset flagged as not ready |
+| M-7 | Flight paths on satellite (`'map'` surface, lat/lng points) | 5 | 1 | 4 | Med | 2 | ⏸ | **Rev 2:** ➕→⏸. **Offline is the blocker:** no tiles without signal. Only ship with M-8a, keeping the image surface as the field default. §3.5 |
+| M-8a | Offline: keep the image surfaces as the field default, plus a vector-only fallback | 2 | 1 | 5 | Low | 7 | ✅ | **Mandatory if M-7 ships**: BAPP is offline-first. §3.6 |
 | M-8b | Offline: Mapbox offline packs | 4 | 3 | 4 | Med | 1 | ⏸ | |
 | M-8c | Offline: prefetch Google tiles | — | — | — | High | — | ❌ | Prohibited by the Google terms |
 | M-9A | Report figure: Google Static Maps stored in the zip | 3 | 1 | 4 | High | 4 | ❌ | Only with written clearance from Google. §3.7 |
 | M-9B | Report figure: hotlinked signed Static Maps URL | 2 | 1 | 2 | Med | 1 | ❌ | Needs connectivity; exposes the key |
 | M-9C | Report figure: Esri World Imagery static map | 3 | 2 | 4 | Low | 3 | ➕ | Esri allows static maps in client reports |
-| M-9D | **Report figure: vector-only** (red line, stations, paths) | 3 | 1 | 4 | Low | 4 | ✅ | |
+| M-9D | **Report figure: vector-only** (red line, stations, paths) | 3 | 1 | 4 | Low | 4 | ✅ | No imagery licensing |
 | M-9E | Report figure: uploaded boundary image | — | — | 3 | — | — | — | Today |
 | M-10 | Separate OS basemap viewer | 3 | 2 | 2 | Low | −1 | ❌ | Cannot be mixed with Google content |
 
@@ -183,70 +231,72 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| W-1 | **Sunset / sunrise from coordinates** with `suncalc` (offline, free) | 1 | 1 | 5 | Low | 8 | ✅ | Pre-fills the manual field. §4.5 |
-| W-2a | **Apple WeatherKit** via proxy (free with the Apple Developer Program, 500k calls/month, works for Android users too) | 3 | 1 | 5 | Med | 6 | ✅ | Recommended **free** provider. Attribution required; storage terms not yet read. §4.6 |
-| W-2b | Met Office DataHub (free 360 calls/day) | 2 | 1 | 4 | Low | 5 | ➕ | UK authoritative, but probably no cloud cover (stays manual) |
+| W-1 | **Sunset / sunrise** with `suncalc` (offline, free), from the outcode centroid (M-3e) and later the pin | 1 | 1 | 5 | Low | 8 | ✅ | Pre-fills the manual field. §4.5 |
+| W-2a | **Apple WeatherKit** via proxy (free with the Apple Developer Program, 500k calls/month; serves Android too) | 3 | 1 | 5 | Med | 6 | ✅ | Recommended free provider. Attribution required; storage terms not yet read. A new sub-processor clause is being drafted. §4.6 |
+| W-2b | Met Office DataHub (free 360 calls/day) | 2 | 1 | 4 | Low | 5 | ➕ | UK authoritative; probably no cloud cover. **The only free option callable without Functions** (W-3a) |
 | W-2c | OpenWeatherMap One Call (1,000 calls/day free; card required) | 3 | 1 | 4 | Med | 4 | ➕ | ODbL share-alike needs checking |
-| W-2d | Open-Meteo **free** tier | 2 | 1 | 5 | High | 7 | ❌ | Non-commercial only. Usable only with Open-Meteo's written OK |
-| W-2e | Open-Meteo **paid** Standard (~$29/month, unconfirmed) | 2 | 3 | 5 | Low | 5 | ➕ | Best paid fallback; all five fields; UKV 2 km model |
+| W-2d | Open-Meteo **free** tier | 2 | 1 | 5 | High | 7 | ❌ | Non-commercial only; usable only with Open-Meteo's written OK |
+| W-2e | Open-Meteo **paid** Standard (~$29/month, unconfirmed) | 2 | 3 | 5 | Low | 5 | ➕ | Best paid fallback |
 | W-2f | Google Weather API | 2 | 1 | 4 | High | 5 | ❌ | Terms restrict storing values |
-| W-2g | Manual entry only | — | — | — | — | — | — | Today. Remains the fallback |
-| W-3a | Call the provider directly from the device | 2 | 1 | 3 | Med | 3 | ➕ | Only viable for keyed free tiers (e.g. Met Office); impossible for WeatherKit |
-| W-3b | **Cloud Function proxy** with App Check (`europe-west2`) | 3 | 1 | 5 | Low | 6 | ✅ | §4.4 |
+| W-2g | Manual entry only | — | — | — | — | — | — | Today; remains the fallback |
+| W-3a | Call the provider directly from the device | 2 | 1 | 3 | Med | 3 | ➕ | **Rev 2:** worth weighing, as it avoids enabling Functions/Blaze. Only works with keyed free tiers (Met Office); the device IP is exposed to the provider |
+| W-3b | **Cloud Function proxy** with App Check (`europe-west2`), rounded coordinates, no coordinate logging | 3 | 1 | 5 | Low | 6 | ✅ | Needs F-2b. §4.4 |
 | W-3c | Proxy plus a Firestore cache by geohash and hour | 4 | 1 | 2 | Low | −1 | ⏸ | Only worthwhile at scale |
-| W-4a | **Weather for the Site's coordinates** (no permission prompt) | 1 | 1 | 5 | Low | 8 | ✅ | |
+| W-4a | **Weather for the site's coordinates** (no permission prompt) | 1 | 1 | 5 | Low | 8 | ✅ | |
 | W-4b | Weather for the device GPS position | 2 | 1 | 2 | Med | 1 | ⏸ | |
-| W-5 | Provenance metadata (`source`, `provider`, `fetchedAt`, overridden fields) | 2 | 1 | 4 | Reduces | 5 | ✅ | Feeds the report columns |
+| W-5a | **Provenance nested inside `startWeather`/`endWeather`** (`source`, `provider`, `fetchedAt`, overridden fields) | 2 | 1 | 4 | Reduces | 5 | ✅ | **Rev 2:** new; fits the Release A surveyor edit allowlist with no rules change. §4.4 |
+| W-5b | Provenance as new top-level `startWeatherMeta`/`endWeatherMeta` | 3 | 1 | 4 | Low | 4 | ❌ | **Rev 2:** refused for surveyors unless the allowlist and its rules tests change |
 | W-6 | Connectivity hint plus a 5 s timeout, then the manual fallback (or manual by choice) | 2 | 1 | 5 | Low | 7 | ✅ | |
 | W-7 | Soft BCT condition warnings | 2 | 1 | 3 | Low | 3 | ➕ | Verify thresholds against the primary guidelines first |
-| W-8 | Backfill historical weather on reconnect | 3 | 2 | 3 | Low | 1 | ⏸ | |
+| W-8 | Backfill historical weather on reconnect | 3 | 2 | 4 | Low | 3 | ➕ | **Rev 2:** U 3→4, ⏸→➕. Suits fieldwork with no signal, if the provider's history plan is affordable |
 | W-9 | Suggested end-of-survey rain minutes | 3 | 1 | 2 | Low | 0 | ⏸ | No provider gives this directly |
 | W-10 | Show cloud in oktas as well as % | 1 | 1 | 3 | Low | 4 | ➕ | |
 
 ## A.3 Suggested delivery order
 
-The waves interleave sub-features across the three features. Each wave ships something usable. The ordering principle:
-1. Free, simple wins first.
-2. Anything that stores **precise coordinates** waits for the security and legal gate (Wave 3).
-3. The riskiest map work comes last.
-
-> **Change from the first draft of this research:** Projects (Wave 2) now go *before* rules v2. Projects without coordinates add little new sensitivity, because postcodes are already stored. Rules v2 becomes a hard gate for *coordinates* instead. New collections still need rules at v1 parity, because Firestore denies unknown collections by default.
+The waves interleave sub-features across the three features and sit **on top of the privacy release** (Release 0/A, plus B for Storage lifecycle). Ordering principles:
+1. Calculations on the device and free links first.
+2. Projects reuse the per-survey model, so they come early.
+3. A map library arrives only when pins are needed.
+4. Anything that fails without signal comes last and always has an offline fallback.
 
 ```mermaid
 flowchart LR
-  W1["Wave 1: Quick wins<br/>F-1, M-1a, F-2a"] --> W2["Wave 2: Projects core<br/>P-1a, P-2a, P-3, P-4a, P-6, P-7a + P-7b"]
-  W1 --> W3["Wave 3: Security and legal gate<br/>F-3a, F-5, F-6, F-4a, F-7a"]
-  W2 --> W4
-  W3 --> W4["Wave 4: Coordinates unlock<br/>M-2a spike, M-3b, M-4, M-1b, W-1"]
-  W4 --> W5["Wave 5: Weather auto-fill<br/>W-2a, W-3b, W-4a, W-5, W-6, W-7"]
-  W4 --> W6["Wave 6: Combined report and search<br/>P-7c, M-3c"]
-  W5 --> W6
-  W6 --> W7["Wave 7: Advanced mapping<br/>M-6c, M-7 + M-8a, M-9D, M-5"]
-  W7 --> W8["Wave 8: Optional extras<br/>M-9C, M-6d/e, W-8, P-8, F-3c, ..."]
+  R["Privacy release<br/>Release 0/A + F-6 EXIF"] --> W1
+  W1["Wave 1: Quick wins<br/>M-1a + M-1c, M-3e, W-1"] --> W2["Wave 2: Projects<br/>P-1e, P-3b, P-9, P-10, P-11, P-7a + P-7b"]
+  W2 --> W3["Wave 3: Pin drop<br/>M-2b spike, M-3b, M-4, M-1b, F-5, F-8"]
+  W3 --> W4["Wave 4: Weather<br/>F-2b, W-2a, W-3b, W-4a, W-5a, W-6, W-7"]
+  W2 --> W5
+  W4 --> W5["Wave 5: Combined report<br/>P-7c, P-3c"]
+  W5 --> W6["Wave 6: Boundaries and satellite<br/>M-6c, M-9D, M-5, then M-7 + M-8a"]
+  W6 --> W7["Wave 7: Optional extras"]
 ```
 
 | Wave | Contents (IDs) | Size | Why here | Unlocks |
 |---|---|---|---|---|
-| **1. Quick wins** | F-1 stop logging codes; **M-1a directions by postcode**; F-2a restore functions source (runs in parallel; enabling work) | S | No new dependencies, no new permissions; immediate field value | Server work in Waves 3–6 |
-| **2. Projects core** | P-1a model (Site holds name and postcode; coordinates nullable); P-2a; P-3; P-4a; P-6; **P-7a export-scope choice** with **P-7b bundle** as the interim "whole project" | M–L | Highest organisational value; no location data yet | Grouping for weather, sunset and the combined report |
-| **3. Security and legal gate** | F-3a rules v2; F-5 disclosures pack; F-6 EXIF strip; F-4a region decision; F-7a licence decision | L (part non-code) | **Must land before precise coordinates are stored or released.** Can be built alongside Wave 2 | Wave 4 release |
-| **4. Coordinates unlock** | Time-boxed M-2a spike (fall back to M-2b); **M-3b pin drop**; **M-4 grid reference**; **M-1b directions by coordinates**; **W-1 sunset/sunrise** | M | One small map screen unlocks four cheap wins | Weather and map features |
-| **5. Weather auto-fill** | W-2a WeatherKit (or W-2b/W-2e per the A.4 decision); W-3b; W-4a; W-5; W-6; W-7 | M | Needs coordinates and a Function; free provider | Weather provenance in reports |
-| **6. Combined report and search** | **P-7c combined project report** (replaces P-7b behind the same choice); M-3c Places search | L | The report now has grid references, sunset and weather provenance to show | |
-| **7. Advanced mapping** | M-6c KML/GeoJSON import; M-7 satellite flight paths **with** M-8a offline fallback; M-9D vector figures; M-5 station pins | L–XL | Highest technical risk; benefits from the settled data model | |
-| **8. Optional extras** | Pick by demand: M-9C Esri figure; M-6d draw red line; M-6e INSPIRE snap; M-1c app chooser; M-3g "use my location"; W-8 backfill; W-10 oktas; P-5b people list; P-7e visit picker; P-8 public variant; F-3c accounts; P-7d server export | varies | Each is independent and individually rated above | |
+| **0. Privacy release** (in progress) | Release 0/A, with **F-6 EXIF stripping pulled in** | — | Applies to today's app; settles rules, region, retention and controller | Everything |
+| **1. Quick wins** | **M-1a + M-1c** directions with a choice of maps app; **M-3e** bundled outcode centroids; **W-1** sunset/sunrise from the centroid | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
+| **2. Projects** | **P-1e** `projectId` + `site/details`; **P-3b** "Add another visit" (includes P-4a); **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice; **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
+| **3. Pin drop** | Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a); **M-3b** pin into `site/details`; **M-4** grid reference; **M-1b** directions by coordinates; W-1 switched to the pin; **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
+| **4. Weather** | **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
+| **5. Combined report** | **P-7c** (replaces P-7b behind the same choice); **P-3c** other-visits list (same composite index) | L | The report can now show grid references, sunset and weather provenance | |
+| **6. Boundaries and satellite** | **M-6c** KML/GeoJSON import; **M-9D** vector figures; **M-5** station pins; **last: M-7** satellite flight paths, **only with M-8a** | L–XL | Highest technical risk; worst offline behaviour | |
+| **7. Optional extras** | By demand: W-8 backfill; M-9C Esri figure; M-6d draw red line; M-6e INSPIRE snap; M-3c Places search; M-3g "use my location"; W-10 oktas; P-7e visit picker; P-8 public variant; F-3c accounts | varies | Each is independent and rated above | |
 
-**Avoid (unless circumstances change):** P-1c, P-1d, P-4b, M-1d, M-2d, M-6f, M-6g, M-8c, M-9A (without written clearance), M-9B, M-10, W-2d (without written permission), W-2f, F-3b (once coordinates exist).
+**Avoid (unless circumstances change):** F-2a, F-3b, F-4b, P-1a, P-1c, P-1d, P-2a, P-4b, P-5b, M-1d, M-2d, M-6f, M-6g, M-8c, M-9A (without written clearance), M-9B, M-10, W-2d (without written permission), W-2f, W-5b.
 
 ## A.4 Decisions needed from reviewers
 
-1. **P-1a vs P-1b:** a reusable Site entity now, or a Project-only MVP?
-2. **P-7:** confirm that the admin chooses between "This visit" and "Whole project". Is the interim P-7b bundle worth shipping, or wait for P-7c?
-3. **W-2:** WeatherKit (free, heavy attribution) vs Met Office (free, no cloud) vs Open-Meteo paid (~$29/month, all fields)?
-4. **M-3c:** is Places search needed at all, given pin drop and postcode centring?
-5. **F-3a vs F-3c:** code-based membership now, or invest in real accounts?
-6. **F-7:** GPLv3 handling for the Google SDKs (legal advice needed).
-7. **M-9:** vector-only report figures by default, or pursue Esri or Google clearance for imagery?
+**Settled by the review** (please confirm): the controller split, the region, membership without Functions, 180-day retention, notices in the admin flow, and the P-1e projects model.
+
+**Still open:**
+1. **P-7b:** ship the interim bundle with Projects, or wait for P-7c?
+2. **M-2:** accept `expo-maps` first, so iOS and Android show different imagery (Apple vs Google)? This matters if flight paths (M-7) are ever drawn on satellite.
+3. **Weather route:** enable Cloud Functions (Blaze) for WeatherKit (W-2a + W-3b), or avoid a server with Met Office direct (W-2b + W-3a, no cloud cover)?
+4. **M-3e:** confirm the ONS outcode centroid licence allows bundling in the app.
+5. **F-7:** GPLv3 handling for the Google SDK, which `expo-maps` still uses on Android (legal advice needed).
+6. **M-9:** vector-only report figures by default, or pursue Esri or Google clearance for imagery?
+7. **Merge order:** Release A should merge before Wave 2, since P-1e and P-9 depend on its rules and `expiresAt`.
 8. The remaining open questions in [§9](#9-open-questions-and-decisions-for-review).
 
 ---
@@ -310,6 +360,8 @@ export interface Survey {
 
 ### 1.3 Things the research found that differ from expectations
 
+> **⚠ Revised (rev 2):** The Cloud Functions API has **never been enabled** on `bapp-ca44b`, so the bundle is dead code and nothing server-side is live. New features start a fresh codebase (F-2b) rather than restoring this one. `exportThrottles` and function-only export rules exist only on the unmerged `feature/cloud-report-generation` branch.
+
 - **Functions source is missing.** `functions/` contains only a compiled 2.2 MB esbuild bundle (`lib/index.js`) and its sourcemap. The bundle references files such as `packages/repository/src/mapping/survey-docs.ts` and an export `fingerprint` that do not exist in the working tree. `firebase/firebase.json` has no `functions` block.[^functions-missing] **Server-side changes, such as project exports or a weather or Places proxy, need the functions source restored or rewritten first.**
 - **No `exportThrottles`.** No `exportThrottles` collection, and no function-only rules for `reports/**` or `exports`, exist in the current `firestore.rules` or `storage.rules`. Both files are fully open to any signed-in user.[^rules-loose] One stored repository memory claims otherwise and should be treated as stale.
 - **Two export paths.** The mobile app exports locally, assembling the zip on the device and opening the share sheet. The bundled Cloud Functions also build `exports/latest` zips on completion or on request, but no client code calls that path today.[^export-paths]
@@ -317,6 +369,8 @@ export interface Survey {
 ---
 
 ## 2. Feature 1 — Projects (and reusable Sites)
+
+> **⚠ Revised (rev 2):** The Site → Project → Survey model in §2.2–§2.3 (A.2 P-1a) is **superseded by §2.6**: a nullable `projectId` on each survey plus a `site` subcollection. §2.2–§2.3 are kept as the rejected alternative. §2.1 (domain need) and §2.4 (reporting) still apply.
 
 ### 2.1 Domain need
 
@@ -334,7 +388,7 @@ Reports present:
 
 So a "Project" is the unit a consultant reports on, and each existing `Survey` is a **visit**. The few competitor tools found (Ecobat, a Survey123-based bat app) model a persistent site or roost with repeat visits. That supports a **Site → Project → Survey (visit)** shape.[^competitors]
 
-### 2.2 Proposed data model
+### 2.2 Proposed data model (rev 1, superseded by §2.6)
 
 ```mermaid
 erDiagram
@@ -385,7 +439,7 @@ erDiagram
 - **`Location` (surveyor station) is per survey today.** Stations are often reused across visits. Add `copyLocationsFromSurvey(sourceSurveyId)` to `SurveyService` rather than sharing documents, which avoids cross-survey coupling in the delete cascade.
 - **Codes.** Give the Project its own `adminCode`, reusing `generateUniqueCode`.[^codes] Surveyors keep joining per-survey codes, so subcontracted surveyors see only the visit they are on.
 
-### 2.3 Firestore layout and repository changes
+### 2.3 Firestore layout and repository changes (rev 1, superseded by §2.6)
 
 | Item | Change | Evidence |
 |---|---|---|
@@ -419,21 +473,71 @@ The whole export pipeline assumes **one survey**:
 3. **Weather sheet.** A table per visit, with **provenance columns** (manual, auto, model, provider, fetched-at). Optionally show cloud in **oktas** as well as %, since consultant reports often use oktas.[^report-contents][^oktas]
 4. **Namespacing.** Prefix figure IDs and sheet names by visit (e.g. `v2_loc_{id}`, `V2 Surveyor 1 - Name`). Keep the 31-character XLSX sheet name limit.[^report-model]
 5. **Combined map figure.** Collect all visits' `'map'`-surface flight paths on one site figure, with a per-visit toggle. The HTML runtime already supports path-group toggles.[^report-model]
-6. **Server cache.** Use `projects/{id}/exports/latest` with a fingerprint that combines the member survey fingerprints, `site.updatedAt` and `project.updatedAt`. Add delete triggers for project deletion and for a survey leaving a project. The current trigger handles survey deletion only.[^fingerprint]
+6. **Server cache** (P-7d, deferred: no Functions are deployed). Use `projects/{id}/exports/latest` with a fingerprint that combines the member survey fingerprints, `site.updatedAt` and `project.updatedAt`. Add delete triggers for project deletion and for a survey leaving a project. The current trigger handles survey deletion only.[^fingerprint]
 7. **Site location block.** Address, postcode and an 8-figure OS grid reference (10 m). Reports use 8 or 10 figures.[^gridref-practice] Converting with `geodesy`'s `OsGridRef` (Helmert) is accurate to about 4–5 m, which is enough for 8 figures. 10-figure precision would need OSTN15.[^geodesy]
 8. **Sensitive-location handling.** Add an option to produce a "public" variant with roost-level positions generalised, for example to 1 km. This matches how BCT shares NBMP data (§6.4).[^bct-sharing]
 
 ### 2.5 Offline
 
-Firestore's offline cache and fire-and-forget `queueWrite` already let surveys be created offline. Code-uniqueness checks swallow lookup failures, so offline creation still works.[^offline][^codes] Projects and Sites can use the same pattern.
+> **⚠ Revised (rev 2):** Release A removed the code-uniqueness lookup altogether. Codes are generated without a server check, so creating a survey works offline. A clash is refused by the rules when the device syncs and retried silently with new codes. "Add another visit" (§2.6) inherits this.
+
+*Rev 1 text:* Firestore's offline cache and fire-and-forget `queueWrite` already let surveys be created offline. Code-uniqueness checks swallow lookup failures, so offline creation still works.[^offline][^codes] Projects and Sites can use the same pattern.
 
 **Caveat:** a project created offline on one device is invisible to other devices until it syncs. Joining by code needs the server, because `fallbackToCache:false` is set on code lookups.[^offline]
+
+### 2.6 Revised model (rev 2): `projectId` + `site` subcollection
+
+Proposed in review. Each visit stays an ordinary survey with its own members, codes, `expiresAt` and Storage path, so it reuses the Release A per-survey membership rules. There is no project entity, no project membership, and no reference-counted Site.
+
+```mermaid
+erDiagram
+  SURVEY ||--o| SITE_DETAILS : "site/details (one fixed doc)"
+  SURVEY ||--o{ LOCATION : has
+  SURVEY ||--o{ SURVEYOR : "slots (per visit)"
+  SURVEY ||--o{ OBSERVATION : has
+  SURVEY {
+    string projectId "nullable random id, copied to each visit, grants nothing"
+    string_array memberUids "Release A"
+    string_array adminUids "Release A"
+    timestamp expiresAt "Release A, inherited by later visits"
+    MediaAsset boundary "red-line image, stays here; copied per visit"
+    Weather startWeather "provenance nested inside (W-5a)"
+  }
+  SITE_DETAILS {
+    string postcode
+    string osGridRef "from pin (M-4)"
+    LatLng pin "later (M-3b)"
+    LatLng_array redLine "later (M-6c)"
+    string boundarySource "drawn|imported|inspire"
+    timestamp expiresAt "no later than the survey's"
+  }
+```
+
+| Aspect | Design |
+|---|---|
+| **`projectId`** | A random ID created with the first visit and copied to each later visit. It grants nothing by itself. |
+| **Combined queries** | `where('projectId','==',id)` together with `where('memberUids','array-contains',uid)`. The rules only allow "my surveys" queries, so knowing a project ID gives no access. Needs **one composite index**. Surveyors on one visit can't see the others. |
+| **`surveys/{sid}/site/details`** | A single fixed doc holding the postcode and grid reference now, and the pin, red line and boundary source later. It keeps geometry out of the survey doc, which keeps it out of "my surveys" lists and the surveyor edit allowlist. **Rules:** members read, admins write, `expiresAt` no later than the survey's. Needs a **TTL policy** on the `site` collection group, an entry in the delete cascade, and inclusion in the export. |
+| **"Add another visit"** | Pre-fills the name, postcode, site doc, and surveyor stations (names of places and positions, **not surveyor names**). Date, times, weather, surveyors and observations start blank. **New codes** for each visit, so surveyors see only the visit they join. The **boundary image is copied** into the new survey's Storage path, not shared; this works offline if the image is cached on the device. |
+| **Retention** | A new visit **inherits the earlier visit's `expiresAt`**, so the whole project is deleted together at the end of the season. The rules already allow an earlier date. Warn the admin when the date is close. Matches the project clause being drafted for the privacy policy. |
+| **Co-admins** | The rules make only the creator admin of a new survey, so co-admins of visit 1 join visit 2 with its admin code. Explain this in the UI (P-10). Accounts (F-3c) would remove the need. |
+| **Combined export** | Loads each visit this device is admin of and runs the existing `normalizeReport` once per visit (§2.4). Needs a connection, or every visit cached on the device. |
+| **Not needed** | P-2a (project admin code), `ProjectContext`, a project role in recents, P-5b (project people list). |
+
+**Repository and service changes (estimate):**
+- Survey model: add `projectId: string | null` (nullable, per the PR template).
+- New `SiteDetails` model and repository port, with in-memory and Firebase adapters.
+- `SurveyService.addVisit(sourceSurveyId)` performs the pre-fill and copy.
+- Add `site` to the survey delete cascade and to `SurveyContext` loading. `subscribeSurveyContext` waits for a fixed number of listeners, so this needs care.
+- Rules: a `site` match block, plus rules tests covering the `expiresAt` cap.
 
 ---
 
 ## 3. Feature 2 — Google Maps, directions, satellite drawing, OS / Land Registry
 
 ### 3.1 Library choice (iOS + Android)
+
+> **⚠ Revised (rev 2):** try **expo-maps first** (M-2b): Apple Maps on iOS is lighter on privacy, and Google Maps is then an independent controller on Android only. Keep react-native-maps on Google (M-2a) as the fallback if expo-maps can't do the satellite or pin features. The verdicts below are the rev 1 view.
 
 | Option | Verdict |
 |---|---|
@@ -452,6 +556,8 @@ Firestore's offline cache and fire-and-forget `queueWrite` already let surveys b
 - Jest needs a mock for maps and location, like the existing Firebase mock. E2E (Appium) must handle location permission dialogs.[^mobile-testing]
 
 ### 3.2 Site selection: search or drop a pin
+
+> **⚠ Revised (rev 2):** **Places search (M-3c) is deferred.** Pin drop (M-3b) is centred from **bundled UK outcode centroids** (M-3e, ~3k entries, licence to check). That works offline and sends nothing to a third party. The pin is saved to `surveys/{sid}/site/details` (§2.6). The Places flow below is kept for if search is wanted later.
 
 ```mermaid
 sequenceDiagram
@@ -483,6 +589,8 @@ sequenceDiagram
 - **Postcode route:** keep the existing postcode field. A postcode can centre the map, which gives a cheaper and ToS-simpler option than Google geocoding. OS Places API is one source (paid outside the OS £1,000 credit).[^os-plans] An open postcode dataset would also work; it was not researched here.
 
 ### 3.3 Directions ("pop out" to maps)
+
+> **⚠ Revised (rev 2):** prefer a **maps-app chooser** (M-1c) so iOS users aren't sent to Google by default.
 
 Use the universal, keyless and unbilled URL as the primary option:
 `https://www.google.com/maps/dir/?api=1&destination=LAT,LNG&travelmode=driving` (add `&destination_place_id=` when known).[^maps-urls]
@@ -623,7 +731,7 @@ sequenceDiagram
   participant Net as expo-network / fetch timeout
   participant CF as getCurrentWeather (Cloud Function, europe-west2, App Check)
   participant Cache as Firestore weatherCache/{geohash5}_{hour}
-  participant P as Provider (example: Open-Meteo; same flow for WeatherKit)
+  participant P as Provider (e.g. Open-Meteo or WeatherKit)
   L->>App: opens Start weather
   App->>Net: online?
   alt online & site has lat/lng
@@ -644,12 +752,16 @@ sequenceDiagram
 ```
 
 - **Proxy, not direct calls.** The commercial key stays server-side, App Check protects the endpoint, and a per-location per-hour cache cuts calls.[^weather-providers]
-  - The functions bundle sets no region, so it defaults to us-central1.[^fn-region] Deploy new functions in **europe-west2**.
+  - The functions bundle sets no region, so it would default to us-central1.[^fn-region] Deploy new functions in **europe-west2**.
+  - **Rev 2:** no Functions are deployed today. This proxy would be the first, which means enabling the Cloud Functions API and the Blaze plan. Never log coordinates in the Function (F-8).
 - **Use the Site's lat/lng, not device GPS, by default.** This minimises data and needs no permission prompt.
   - Device GPS (`expo-location`, foreground only, a one-off `getCurrentPositionAsync`) is optional, for sites without a pin or as a check of "on site".
   - Handle Android coarse-only and iOS `reduced` accuracy.[^expo-location]
 - **Connectivity detection.** None exists today.[^offline] Add `expo-network` (or NetInfo), but treat it as a hint. A short fetch timeout (e.g. 5 s) followed by a manual fallback is the real guard.[^netinfo]
-- **Provenance.** Keep `Weather` as five strings for backward compatibility. Add a nullable `startWeatherMeta`/`endWeatherMeta`, or use the `data` bag:
+- **Provenance.** Keep `Weather` as five strings for backward compatibility.
+  - **⚠ Revised (rev 2):** new top-level `startWeatherMeta`/`endWeatherMeta` fields would be **refused for surveyors**. Under the Release A rules, a member who isn't an admin may change only `startWeather`, `endWeather`, `status` and `updatedAt`, and surveyors are the ones entering weather.
+  - So **nest the provenance inside the existing `startWeather`/`endWeather` maps** (W-5a), e.g. `startWeather.meta`. The alternative (W-5b) is adding the fields to the surveyor allowlist, with a rules test.
+  - Provenance shape:
 
   ```ts
   { source: 'manual' | 'auto-current' | 'auto-backfill', provider?: 'open-meteo',
@@ -713,11 +825,22 @@ At about 2 calls per survey, every free tier above covers projected usage many t
 - Concurrent edits are last-write-wins.[^offline]
 - Media has a durable upload queue at `documentDirectory/bapp-pending-uploads/`.[^offline]
 
-**Not yet in place**
+> **⚠ Revised (rev 2):** After Release 0/A:
+> - Firestore and Storage are **already in `europe-west2` (London)**.
+> - Codes are no longer logged; Crashlytics still records the anonymous UID, which is disclosed in the policy draft.
+> - The open rules are replaced by per-survey membership rules (§5.3).
+> - Retention is **180 days from creation** via `expiresAt` + TTL on every collection group; a Storage lifecycle rule for photos follows in Release B.
+> - The Cloud Functions API was never enabled.
+>
+> The rev 1 bullets below describe `main` as of `7e60a3d`.
+
+**Not yet in place (rev 1)**
 - No region is configured. Functions default to us-central1, and Firestore's location is immutable after creation, so moving to London (europe-west2) means a new database or project plus a migration.[^fn-region][^firestore-immutable]
 - The architecture doc proposes an `expiresAt` 30-day TTL and a GDPR Storage sweep. **Neither is implemented.**[^retention]
 
 ### 5.2 What the new features add
+
+> **⚠ Revised (rev 2):** Under the §2.6 model, Projects add `surveys.projectId`, a `site/details` subcollection (rules, TTL, cascade) and one composite index, instead of `projects`/`sites` collections. Maps geometry lives in `site/details`. Weather provenance nests inside `startWeather`/`endWeather`. Places Functions are deferred.
 
 | Area | Projects | Maps | Weather |
 |---|---|---|---|
@@ -728,6 +851,15 @@ At about 2 calls per survey, every free tier above covers projected usage many t
 | Offline | Queued creates; join needs server | Tiles unavailable; vector or image fallback; GPS works | Manual fallback; optional backfill |
 
 ### 5.3 Security prerequisite: v2 membership rules
+
+> **⚠ Revised (rev 2):** **Implemented in Release A, without a callable Function.**
+> - Per-survey `memberUids`/`adminUids`.
+> - A join is one batch: a `joins/{uid}` proof containing the code, plus an `arrayUnion` of the caller's UID, checked by the rules against `joinCodes/{code}` and `private/codes` (admins only).
+> - Collection-group reads are removed and Storage is scoped per survey.
+> - Removing a member re-issues the codes, and survey IDs are bound to their creator.
+> - 78 rules tests; 35 mutants, all killed.
+>
+> Under §2.6, projects need **no** project-level membership. The callable remains the documented upgrade path (`FIREBASE_ARCHITECTURE.md`, "If we used Cloud Functions"). The rev 1 text below is kept for context.
 
 The architecture doc already sketches v2 as accounts plus per-survey `members` and `adminUid`. It states that survey codes "gate nothing at the rules layer" and that cross-survey confidentiality of roost locations is only contained by v2.[^v2-rules]
 
@@ -750,7 +882,8 @@ Projects make this more urgent:
 ### 6.1 Personal data and lawful basis (UK GDPR / DPA 2018 / DUAA 2025)
 
 - **What counts as personal data.** A precise pin or boundary on a residential property, linked to an identifiable owner or occupier, is personal data. So are surveyor names and any device GPS. The safe default is to treat Site data as personal data (subagent's assessment).[^legal]
-- **Lawful basis.** The new "recognised legitimate interest" basis under DUAA (in force from 5 Feb 2026) covers a narrow set of purposes and is unlikely to fit. Use **contract** for users' own data and **legitimate interests** (Art 6(1)(f), with a documented balancing test) for site and owner data.[^legal]
+- **⚠ Revised (rev 2):** the **controller split is decided**. The survey admin (ecologist or consultancy) is the **controller**, and BAPP is their **processor** under the processor terms in the Release A terms of service. Pins, boundaries and project data are more survey data under those terms, so BAPP needs no lawful basis of its own for them. The lawful-basis analysis below now applies only to BAPP's own technical data.
+- **Lawful basis (rev 1).** The new "recognised legitimate interest" basis under DUAA (in force from 5 Feb 2026) covers a narrow set of purposes and is unlikely to fit. Use **contract** for users' own data and **legitimate interests** (Art 6(1)(f), with a documented balancing test) for site and owner data.[^legal]
 - **DPIA.** The ICO's mandatory DPIA triggers include *tracking* geolocation, and processing where a breach could endanger health or safety.
   - A one-off GPS fix with no tracking probably doesn't meet the mandatory trigger.
   - A **short DPIA or screening record is still advisable**, given precise pins combined with protected-species roosts.[^ico-dpia]
@@ -758,13 +891,15 @@ Projects make this more urgent:
   - Store Site coordinates, never surveyor tracks.
   - Use a one-off GPS fix only.
   - Send **rounded** coordinates to weather providers (~0.05° is enough for 1–11 km models).
-  - Strip EXIF GPS from photos. It is probably preserved today; no stripping code exists.[^exif]
-- **Retention.** The privacy policy says data is kept "as long as your account or survey remains active". The designed 30-day TTL and Storage sweep are not implemented.[^privacy-policy][^retention] Projects make "survey completed" a weaker end point. Define retention at **project** closure, and cascade it to visits, sites (if unreferenced), exports and media.
+  - Strip EXIF GPS from photos. It is probably preserved today; no stripping code exists.[^exif] **Rev 2:** confirmed by review; this applies to today's app, so it is pulled into the privacy release (F-6). It needs a test with a geotagged photo on iOS and Android.
+- **⚠ Revised (rev 2): retention is 180 days from creation**, not tied to closure. Every document has an `expiresAt` (rules cap 181 days), with TTL on every collection group, and admins can delete a survey. For projects, later visits inherit the first visit's `expiresAt` (P-9), so "one season" is the unit. This also argues against a reusable Site that outlives a season.
+- **Retention (rev 1).** The privacy policy says data is kept "as long as your account or survey remains active". The designed 30-day TTL and Storage sweep are not implemented.[^privacy-policy][^retention] Projects make "survey completed" a weaker end point. Define retention at **project** closure, and cascade it to visits, sites (if unreferenced), exports and media.
 
 ### 6.2 International transfers and region
 
 - Google is a **processor** under the Firebase DPA. Transfers rely on the Data Privacy Framework (DPF) UK Extension, with Standard Contractual Clauses (SCCs) as fallback. This comes from a secondary summary; check the primary DPA.[^firebase-dpa]
 - Google has a DPF participant entry. **UK Extension status was not confirmed.**[^dpf]
+- **⚠ Revised (rev 2):** Firestore and Storage are **already in `europe-west2` (London)**, so nothing needs migrating. The transfer basis only needs documenting for Google's own sub-processing and for third-party APIs (weather, Maps).
 - Firestore location cannot be changed after creation.[^firestore-immutable] Deploying new Functions (Places and weather proxies, project export) in `europe-west2` is easy. Moving the existing data is a migration.
 
 ### 6.3 New recipients and disclosures
@@ -774,10 +909,11 @@ Projects make this more urgent:
 | Google Maps Platform | **Independent controller** under the Maps Controller-Controller Data Protection Terms[^maps-controller] | Device IP, map viewport, search text, place IDs | Name it in the privacy policy, link the Maps End User Additional Terms and Google Privacy Policy (ToS §3.2.2)[^gmp-terms] |
 | Weather provider | Recipient or processor (check terms) | Rounded lat/lng (from Function egress, not device IP, if proxied) | Name in the privacy policy, add to transfer analysis |
 | OS / HMLR | Data licensors | Tile and feature requests | Attribution page |
-| Crashlytics (existing) | Processor | UID, device info, **survey codes in breadcrumbs** | Already undisclosed. Disclose it, and stop logging codes.[^crashlytics-codes] |
+| Crashlytics (existing) | Processor | UID, device info | **Rev 2:** codes are no longer logged (Release 0); the anonymous UID is disclosed in the policy draft.[^crashlytics-codes] |
 
 **Required document and store updates:**
-- **Privacy policy.** It currently says there is no location permission, that the App "does not track your device's background GPS location", and that Firebase is the only processor.[^privacy-policy] Rewrite the permissions, processors, retention and region sections.
+- **⚠ Revised (rev 2):** privacy-policy clauses for location, maps, weather and projects are **being drafted, ready to switch on**, so no separate rewrite is needed per feature. Opening directions hands the postcode to the user's maps app at their request, which needs one policy line.
+- **Privacy policy (rev 1).** It currently says there is no location permission, that the App "does not track your device's background GPS location", and that Firebase is the only processor.[^privacy-policy] Rewrite the permissions, processors, retention and region sections.
 - **Google Play.**
   - Foreground-only location with a prominent in-app disclosure.
   - `ACCESS_FINE_LOCATION` needs a Play Console declaration, mandatory from **27 Jan 2027**.
@@ -821,8 +957,9 @@ BCT's own data sharing practice:
 
 - **Different surveyors per visit**, possibly from different companies:
   - Show surveyor names only to members of that project.
-  - Tell surveyors at join time that their name will appear in project reports (Art 13/14 transparency).[^legal]
-- **Controller split.** Decide early. If consultancies invite their own staff, the consultancy may be the controller and BAPP its processor. That would need a DPA template and changes BAPP's obligations.[^legal]
+  - ~~Tell surveyors at join time that their name will appear in project reports.~~ **⚠ Revised (rev 2):** this conflicts with pilot feedback. Surveyors are lightweight, paid per job, and assume data entry was approved in advance. All data-handling notices now live in the **admin** flow: the admin, as controller, informs their surveyors, and the share screen reminds them. Projects keep this: no notice at surveyor join, and the project share screen tells the admin (P-11).[^legal]
+  - Under §2.6 each visit has its own codes and members, so surveyor names are visible only to that visit's members.
+- **Controller split. ⚠ Decided (rev 2):** the admin is the controller and BAPP the processor (see §6.1). Rev 1 text: decide early. If consultancies invite their own staff, the consultancy may be the controller and BAPP its processor. That would need a DPA template and changes BAPP's obligations.[^legal]
 
 ### 6.7 Drones
 
@@ -847,7 +984,8 @@ Assumption: **500 surveys per month, 150 new sites per month** (illustrative).
 | WeatherKit (alternative) | – | 500k per month with $99 per year Apple membership | ~1,000 | $0 (already a member) |
 | OS Data Hub | £0.19 per NGD feature request; £0.0331 per premium map view | £1,000 premium credit; OpenData free | low | £0 |
 | HMLR INSPIRE | – | free | – | £0 (plus ingest and storage effort) |
-| Cloud Functions + Firestore (proxy + cache) | Firebase Blaze | Generous free tier | ~3k invocations | ≈$0–5 |
+| Cloud Functions + Firestore (proxy + cache) | Firebase Blaze | Generous free tier | ~3k invocations | ≈$0–5. **Rev 2:** the Functions API is not yet enabled; enabling it needs Blaze (card on file, budget alerts advised) |
+| Bundled outcode centroids (M-3e) | – | – | ~3k rows in the app | £0 (licence check) |
 
 **Cost risk is low**. The main financial risk is a **leaked or unrestricted key**. Mitigations:
 - Restrict mobile keys by package plus SHA-1, or by bundle ID.
@@ -859,7 +997,7 @@ Assumption: **500 surveys per month, 150 new sites per month** (illustrative).
 
 ## 8. Complexity and phased plan
 
-> The **delivery order in [A.3](#a3-suggested-delivery-order) replaces the sequencing below.** The table and chart are kept for their dependency and risk detail.
+> The **delivery order in [A.3](#a3-suggested-delivery-order) replaces the sequencing below.** The table and chart are kept for their dependency and risk detail. **Rev 2:** items 0, 1 and part of 11 are done or in progress in Release 0/A. Item 2 is replaced by §2.6.
 
 | # | Work item | Complexity | Depends on | Main risks |
 |---|---|---|---|---|
@@ -913,6 +1051,8 @@ gantt
 
 ## 9. Open questions and decisions for review
 
+> **Rev 2:** Q1 → answered by §2.6 (no reusable Site). Q2 → per-visit codes for now; accounts (F-3c) deferred. Q3 → decided (admin is controller). Q8 → moot (already London). See [A.4](#a4-decisions-needed-from-reviewers) for the current open list.
+
 1. **Hierarchy naming.** Is it "Project → Survey (visit)" with a reusable "Site"? Or should a Project be the site itself, making Sites unnecessary? The brief asks for location reuse across projects, so this report assumes separate Sites.
 2. **Who is the admin of a project?** Is it one device or person (code), or real accounts? Real accounts make v2 rules, cross-device admin and GDPR rights requests much easier.
 3. **Controller model.** Is BAPP the controller for all data, or a processor for consultancies?
@@ -932,11 +1072,13 @@ gantt
 
 ## 10. Confidence assessment
 
+> **⚠ Revised (rev 2):** statements about Release 0/A (membership rules, retention, region, code logging, removed `generateUniqueCode`, Functions API never enabled) come from @rosstooley's PR review. That work is not yet on GitHub (`main` @ `192f558` still has `generateUniqueCode` and the open v1 rules), so they could not be verified against code here. Treat them as **reviewer-confirmed, pending merge**.
+
 **High confidence (verified in the repo by the subagents, with file and line citations):**
 - The current domain model, services, screens, navigation and export pipeline.
-- The loose rules, anonymous auth, App Check and offline patterns.
+- The loose rules (on `main`; replaced by Release A), anonymous auth, App Check and offline patterns.
 - No maps, location or weather code exists.
-- The privacy policy content, Crashlytics code logging, and the GPLv3 licence.
+- The privacy policy content, Crashlytics code logging (fixed in Release 0), and the GPLv3 licence.
 
 **Medium–high (official vendor pages):**
 - Google Maps Platform prices and free caps.
