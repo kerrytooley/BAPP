@@ -3,13 +3,14 @@ import { Title } from "@components/Common/Titles";
 import { SurveyorStackParamList } from "@navigators/SurveyorNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { screen } from "@theme/screen";
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View, Text } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { BatGrid } from "@components/Display/BatGrid";
 import { bats } from "../../data/bats";
 import { useSurveyService } from "@services/surveyServiceContext";
-import { CreateObservationInput } from "@bapp/domain";
+import { useActiveSurvey } from "@services/ActiveSurveyProvider";
+import { CreateObservationInput, recentSpecies } from "@bapp/domain";
 import { colours } from "@theme/colours";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
@@ -18,6 +19,11 @@ export function SelectSpeciesPage(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { surveyId, locationId, surveyorId } = useRoute<RouteProp<SurveyorStackParamList, 'SelectSpeciesScreen'>>().params;
     const service = useSurveyService();
+    const { context } = useActiveSurvey();
+    const recent = useMemo(
+        () => recentSpecies(context?.observations ?? [], surveyorId, locationId),
+        [context, surveyorId, locationId],
+    );
     const [isLoading, setIsLoading] = useState(false);
     const isSubmittingRef = useRef(false);
 
@@ -61,7 +67,7 @@ export function SelectSpeciesPage(): React.JSX.Element {
                     <Title title="Add New Bat Type" subtitle="Tap species to continue" />
                 </View>
                 <View style={[screen.content, { marginTop: 16 }]} >
-                    <BatGrid isLoading={isLoading} bats={bats} onPress={(species) => handlePress(species)} />
+                    <BatGrid isLoading={isLoading} bats={bats} recent={recent} onPress={(species) => handlePress(species)} />
                 </View>
             </ScrollView >
             {isLoading && (

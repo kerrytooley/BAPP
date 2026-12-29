@@ -19,13 +19,15 @@ export interface BatItemProps {
     bat: Bat,
     onPress: () => void
     disabled: boolean
+    /** Defaults to the species; set it when the same bat appears more than once on a screen. */
+    testID?: string
 }
 
-export const BatItem = ({ bat, onPress, disabled }: BatItemProps) => {
+export const BatItem = ({ bat, onPress, disabled, testID = bat.species }: BatItemProps) => {
     const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
 
     return (
-        <TouchableOpacity disabled={disabled} onPress={onPress} accessibilityRole="button" testID={bat.species} accessibilityLabel={bat.species} style={styles.container}>
+        <TouchableOpacity disabled={disabled} onPress={onPress} accessibilityRole="button" testID={testID} accessibilityLabel={bat.species} style={styles.container}>
             <View style={styles.batItem}>
                 <BatIcon width="50%" height="50%" style={styles.batImage} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Bat Info" hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} style={styles.infoTooltip} onPress={() => setIsFullScreen(true)}>
