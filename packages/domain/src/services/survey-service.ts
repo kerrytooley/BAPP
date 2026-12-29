@@ -3,7 +3,7 @@ import type { LocationImageType, MediaAsset } from '../models/media';
 import type { Location, CreateLocationInput, UpdateLocationInput } from '../models/location';
 import type { Surveyor, CreateSurveyorInput, UpdateSurveyorInput } from '../models/surveyor';
 import type { Observation, CreateObservationInput, UpdateObservationInput } from '../models/observation';
-import type { SurveyContext } from '../survey-context';
+import { separateRemovedSurveyors, type SurveyContext } from '../survey-context';
 import type { SurveyRepository, Unsubscribe } from '../repositories/survey-repository';
 import type { LocationRepository } from '../repositories/location-repository';
 import type { SurveyorRepository } from '../repositories/surveyor-repository';
@@ -173,7 +173,7 @@ export class SurveyService {
   // --- Survey ---
 
   async getSurveyContext(surveyId: string): Promise<SurveyContext> {
-    return this.surveyRepository.getSurveyContext(surveyId);
+    return separateRemovedSurveyors(await this.surveyRepository.getSurveyContext(surveyId));
   }
 
   /**
@@ -182,7 +182,8 @@ export class SurveyService {
    * to the repository, which owns the subscription mechanics.
    */
   subscribeSurveyContext(surveyId: string, callback: (context: SurveyContext) => void): Unsubscribe {
-    return this.surveyRepository.subscribeSurveyContext(surveyId, callback);
+    return this.surveyRepository.subscribeSurveyContext(surveyId, (context) =>
+      callback(separateRemovedSurveyors(context)));
   }
 
   /**
@@ -229,7 +230,8 @@ export class SurveyService {
   }
 
   async completeSurvey(surveyId: string): Promise<Survey> {
-    const ctx = await this.surveyRepository.getSurveyContext(surveyId);
+    // Removed surveyors can't finish, so they don't hold the survey open.
+    const ctx = await this.getSurveyContext(surveyId);
     const notDone = ctx.surveyors.filter(s => s.status !== 'done');
     if (notDone.length > 0) {
       throw new ValidationError(
@@ -490,18 +492,25 @@ export class SurveyService {
    * (their name is removed; their observations stay with the survey and show as
    * a removed surveyor), so their personal data goes but the survey stays whole.
    */
-  async removeSurveyor(surveyId: string, surveyorId: string): Promise<void> {
+  /**
+   * Remove a surveyor. Someone who has recorded observations is anonymised
+   * instead (name removed, observations and location kept) so the report stays
+   * whole; returns which happened.
+   */
+  async removeSurveyor(surveyId: string, surveyorId: string): Promise<'deleted' | 'anonymised'> {
     const observations = await this.observationRepository.findBySurveyId(surveyId);
     if (observations.some(o => o.surveyorId === surveyorId)) {
       const surveyor = await this.surveyorRepository.findById(surveyId, surveyorId);
-      if (!surveyor) return;
-      await this.surveyorRepository.update(surveyId, surveyorId, {
-        name: null,
-        data: { ...surveyor.data, removedAt: this.clock().toISOString() },
-      });
-      return;
+      if (surveyor) {
+        await this.surveyorRepository.update(surveyId, surveyorId, {
+          name: null,
+          data: { ...surveyor.data, removedAt: this.clock().toISOString() },
+        });
+      }
+      return 'anonymised';
     }
     await this.surveyorRepository.delete(surveyId, surveyorId);
+    return 'deleted';
   }
 
   // --- Observations ---
@@ -559,7 +568,7 @@ export class SurveyService {
       && (role !== 'admin' || known.adminUids.includes(uid));
     if (!alreadyIn) await this.membership.join(target.surveyId, code, role);
     await this.codeDirectory.put(code, target);
-    return this.surveyRepository.getSurveyContext(target.surveyId);
+    return this.getSurveyContext(target.surveyId);
   }
 
   private async requireUid(): Promise<string> {

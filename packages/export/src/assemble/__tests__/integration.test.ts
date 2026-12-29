@@ -11,6 +11,7 @@ import {
     InMemoryObservationRepository,
     InMemoryMediaRepository,
     InMemorySurveyRepository,
+    InMemoryMembershipGateway,
 } from '@bapp/repository';
 import { assembleSurveyExport, REPORT_HTML } from '../assemble';
 import { JsZipPackager } from '../jszip-packager';
@@ -39,6 +40,7 @@ function makeService() {
         observationRepo,
         mediaRepo,
         new NoOpValidator(),
+        new InMemoryMembershipGateway(surveyRepo),
     );
     return service;
 }
@@ -65,12 +67,12 @@ async function seedSurvey(service: SurveyService): Promise<string> {
     await service.setBoundaryImage(survey.id, 'boundary.png', PNG);
 
     const location = await service.addLocation(survey.id, { name: 'North elevation' });
-    await service.updateLocation(location.id, { boundaryPosition: { x: 0.5, y: 0.5 } });
-    await service.setLocationImage(location.id, 'front.png', PNG, 'frontView');
-    await service.setLocationImage(location.id, 'equipment.png', PNG, 'equipment');
+    await service.updateLocation(survey.id, location.id, { boundaryPosition: { x: 0.5, y: 0.5 } });
+    await service.setLocationImage(survey.id, location.id, 'front.png', PNG, 'frontView');
+    await service.setLocationImage(survey.id, location.id, 'equipment.png', PNG, 'equipment');
 
     const surveyor = await service.addSurveyor(survey.id, { name: 'Ada', isLead: true });
-    await service.updateSurveyor(surveyor.id, { locationId: location.id });
+    await service.updateSurveyor(survey.id, surveyor.id, { locationId: location.id });
 
     const obs = await service.addObservation({
         surveyId: survey.id,
@@ -78,7 +80,7 @@ async function seedSurvey(service: SurveyService): Promise<string> {
         surveyorId: surveyor.id,
         species: 'Noctule',
     });
-    await service.updateObservation(obs.id, {
+    await service.updateObservation(survey.id, obs.id, {
         flightPaths: [
             { id: 'fp_b', surface: 'boundary', points: [{ x: 0.1, y: 0.2 }, { x: 0.4, y: 0.5 }] },
             { id: 'fp_f', surface: 'frontView', points: [{ x: 0.2, y: 0.3 }, { x: 0.6, y: 0.7 }] },

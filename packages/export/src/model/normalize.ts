@@ -1,5 +1,6 @@
 import {
   buildFlightPathGroups,
+  REMOVED_SURVEYOR_NAME,
   type FlightPathGroup,
   type FlightPathSurface,
   type Location,
@@ -27,7 +28,12 @@ import type {
  * base image become figures (there must be pixels to draw on).
  */
 export function normalizeReport(context: SurveyContext): ReportModel {
-  const { survey, surveyors, locations, observations } = context;
+  const { survey, locations, observations } = context;
+  // Removed surveyors come last, so the active ones keep their numbers.
+  const surveyors = [
+    ...context.surveyors,
+    ...(context.removedSurveyors ?? []).map((s) => ({ ...s, name: REMOVED_SURVEYOR_NAME })),
+  ];
 
   const ordered = [...observations].sort(compareObservations);
 

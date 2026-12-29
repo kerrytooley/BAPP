@@ -80,11 +80,19 @@ export function AddSurveyorScreen(): React.JSX.Element {
         }
     };
 
+    // Someone who has started may have recorded observations, which stay; say so first.
+    const [confirmRemove, setConfirmRemove] = useState<Surveyor | null>(null);
+    const requestRemove = (surveyor: Surveyor) => {
+        if (surveyor.status === "pending") void removeSurveyor(surveyor.id);
+        else setConfirmRemove(surveyor);
+    };
+
     const removeSurveyor = async (id: string) => {
         const locationId = surveyors.find((s) => s.id === id)?.locationId ?? null;
-        await service.removeSurveyor(surveyId, id);
+        const outcome = await service.removeSurveyor(surveyId, id);
         console.log('Surveyor removed:', id);
-        if (locationId) {
+        // An anonymised surveyor's observations still point at their location.
+        if (locationId && outcome !== "anonymised") {
             try {
                 await service.removeLocation(surveyId, locationId);
                 console.log('Surveyor location removed:', locationId);
@@ -170,7 +178,7 @@ export function AddSurveyorScreen(): React.JSX.Element {
                             onAddLocation={() => openLocationSheet(surveyor.id)}
                             canAddLocation={!!boundaryImageUrl}
                             onLocationUnavailable={() => setShowBoundaryRequired(true)}
-                            onClose={() => removeSurveyor(surveyor.id)}
+                            onClose={() => requestRemove(surveyor)}
                             hasLocation={surveyor.locationId != null}
                         />
                     ))}
@@ -203,6 +211,20 @@ export function AddSurveyorScreen(): React.JSX.Element {
                 }
                 confirmLabel="OK"
                 onConfirm={() => setShowBoundaryRequired(false)}
+            />
+            <ConfirmModal
+                visible={confirmRemove !== null}
+                title={`Remove ${confirmRemove?.name?.trim() || "this surveyor"}?`}
+                message="Their name is removed from this survey. Any observations they've recorded stay in the survey and its report."
+                confirmLabel="Remove"
+                cancelLabel="Cancel"
+                destructive
+                onConfirm={() => {
+                    const target = confirmRemove;
+                    setConfirmRemove(null);
+                    if (target) void removeSurveyor(target.id);
+                }}
+                onCancel={() => setConfirmRemove(null)}
             />
         </View>
     );

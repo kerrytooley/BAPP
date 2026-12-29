@@ -602,3 +602,52 @@ describe('AddSurveyorScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 });
+
+describe('AddSurveyorScreen removing a surveyor who has started', () => {
+    const started = () => createMockService({
+        subscribeSurveyContext: mockSubscribeContext(
+            buildContext({
+                surveyors: [
+                    buildSurveyor({ id: 'lead-1', isLead: true, name: 'Alice' }),
+                    buildSurveyor({ id: 's2', isLead: false, name: 'Bob', locationId: 'loc-1', status: 'ready' }),
+                ],
+                locations: [buildLocation({ id: 'loc-1' })],
+            }),
+        ),
+    });
+
+    it('explains that the name goes and the observations stay before removing', async () => {
+        const service = started();
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
+        fireEvent.press(screen.getByText('close-Bob'));
+
+        expect(screen.getByText('Remove Bob?')).toBeOnTheScreen();
+        expect(screen.getByText(/Their name is removed from this survey\. Any observations they've recorded stay in the survey and its report/)).toBeOnTheScreen();
+        expect(service.removeSurveyor).not.toHaveBeenCalled();
+
+        fireEvent.press(screen.getByText('Remove'));
+        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 's2'));
+    });
+
+    it('keeps the surveyor when cancelled', async () => {
+        const service = started();
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
+        fireEvent.press(screen.getByText('close-Bob'));
+        fireEvent.press(screen.getByText('Cancel'));
+        await waitFor(() => expect(screen.queryByText('Remove Bob?')).toBeNull());
+        expect(service.removeSurveyor).not.toHaveBeenCalled();
+    });
+
+    it("keeps the location when the surveyor's observations keep them in the survey", async () => {
+        const service = started();
+        service.removeSurveyor.mockResolvedValue('anonymised');
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
+        fireEvent.press(screen.getByText('close-Bob'));
+        fireEvent.press(screen.getByText('Remove'));
+        await waitFor(() => expect(service.removeSurveyor).toHaveBeenCalled());
+        expect(service.removeLocation).not.toHaveBeenCalled();
+    });
+});

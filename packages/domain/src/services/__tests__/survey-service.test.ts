@@ -880,6 +880,63 @@ describe('SurveyService', () => {
       expect(kept?.data.removedAt).toEqual(expect.any(String));
       expect(await observationRepo.findById(survey.id, obs.id)).not.toBeNull();
     });
+
+    it('says whether the surveyor was deleted or anonymised', async () => {
+      const { service } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, {});
+      const kept = await service.addSurveyor(survey.id, { name: 'Alice' });
+      const gone = await service.addSurveyor(survey.id, { name: 'Bob' });
+      await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: kept.id });
+      expect(await service.removeSurveyor(survey.id, kept.id)).toBe('anonymised');
+      expect(await service.removeSurveyor(survey.id, gone.id)).toBe('deleted');
+    });
+
+    it('keeps an anonymised surveyor out of the active surveyors, but lists them as removed', async () => {
+      const { service } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, {});
+      const alice = await service.addSurveyor(survey.id, { name: 'Alice', locationId: loc.id });
+      const bob = await service.addSurveyor(survey.id, { name: 'Bob' });
+      await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: alice.id });
+      await service.removeSurveyor(survey.id, alice.id);
+
+      const ctx = await service.getSurveyContext(survey.id);
+      expect(ctx.surveyors.map(s => s.id)).toEqual([bob.id]);
+      expect(ctx.removedSurveyors?.map(s => s.id)).toEqual([alice.id]);
+      expect(ctx.observations).toHaveLength(1);
+      expect(ctx.locations.map(l => l.id)).toContain(loc.id);
+    });
+
+    it('filters removed surveyors from live context updates too', async () => {
+      const { service } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, {});
+      const alice = await service.addSurveyor(survey.id, { name: 'Alice' });
+      await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: alice.id });
+      await service.removeSurveyor(survey.id, alice.id);
+
+      const seen: string[][] = [];
+      const unsubscribe = service.subscribeSurveyContext(survey.id, ctx => seen.push(ctx.surveyors.map(s => s.id)));
+      await new Promise(r => setTimeout(r, 0));
+      unsubscribe();
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every(ids => !ids.includes(alice.id))).toBe(true);
+    });
+
+    it('lets a survey complete when a removed surveyor never finished', async () => {
+      const { service } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, {});
+      const alice = await service.addSurveyor(survey.id, { name: 'Alice' });
+      const bob = await service.addSurveyor(survey.id, { name: 'Bob' });
+      await service.addObservation({ surveyId: survey.id, locationId: loc.id, surveyorId: alice.id });
+      await service.removeSurveyor(survey.id, alice.id);
+      await service.updateSurveyor(survey.id, bob.id, { status: 'done' });
+
+      const completed = await service.completeSurvey(survey.id);
+      expect(completed.status).toBe('completed');
+    });
   });
 
   describe('addObservation', () => {
