@@ -8,6 +8,8 @@ import type { SurveyContext, Unsubscribe } from '@bapp/domain';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
 import { InputCodeScreen } from '@screens/Surveyor/InputCodeScreen';
 import { CodeConfirmationScreen } from '@screens/Surveyor/CodeConfirmationScreen';
+import { SaveAdminCodeScreen } from '@screens/Admin/SaveAdminCodeScreen';
+import { ShareCodeScreen } from '@screens/Admin/ShareCodeScreen';
 import { LOADING_SHOW_DELAY_MS } from '../../../src/hooks/useDelayedVisibility';
 import { buildContext, buildSurvey } from '../../helpers/factories';
 import {
@@ -203,5 +205,67 @@ defineFeature(feature, (test) => {
       expect(screen.getByTestId('confirmation-survey-title')).toHaveTextContent(title);
       expect(screen.queryByTestId('confirmation-survey-skeleton')).toBeNull();
     });
+  });
+
+  /** Opens `ui` with a survey subscription that stays empty until the returned `emit` is called. */
+  const openBeforeLoaded = (ui: React.JSX.Element) => {
+    let emit: ((context: SurveyContext) => void) | null = null;
+    service.subscribeSurveyContext = jest.fn((_id: string, callback: (ctx: SurveyContext) => void): Unsubscribe => {
+      emit = callback;
+      return jest.fn();
+    });
+    renderWithActiveSurvey(ui, service);
+    return (context: SurveyContext) => act(() => emit?.(context));
+  };
+
+  const expectCodePlaceholder = () => {
+    expect(screen.getByLabelText('Generating code')).toBeOnTheScreen();
+    expect(screen.queryByTestId('survey-code')).not.toBeOnTheScreen();
+  };
+
+  const expectSharableCode = (code: string) => {
+    expect(screen.getByTestId('survey-code')).toHaveTextContent(code);
+    expect(screen.queryByLabelText('Generating code')).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Share survey code' })).toBeEnabled();
+  };
+
+  test('A new admin code shows a placeholder until it has been generated', ({ given, then, and, when }) => {
+    let arrive: (context: SurveyContext) => void = () => { };
+
+    given('the save admin code screen is open before the survey has loaded', () => {
+      arrive = openBeforeLoaded(<SaveAdminCodeScreen />);
+    });
+
+    then('a code placeholder is shown instead of the admin code', expectCodePlaceholder);
+
+    and("the admin can't continue or share yet", () => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Share survey code' })).toBeDisabled();
+    });
+
+    when(/^the admin code "(.*)" arrives$/, (code: string) => {
+      arrive(buildContext({ survey: buildSurvey({ adminCode: code }) }));
+    });
+
+    then(/^the admin code "(.*)" is shown and can be shared$/, (code: string) => {
+      expectSharableCode(code);
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+  });
+
+  test('The surveyor code shows a placeholder until it has been generated', ({ given, then, when }) => {
+    let arrive: (context: SurveyContext) => void = () => { };
+
+    given('the share code screen is open before the survey has loaded', () => {
+      arrive = openBeforeLoaded(<ShareCodeScreen />);
+    });
+
+    then('a code placeholder is shown instead of the surveyor code', expectCodePlaceholder);
+
+    when(/^the surveyor code "(.*)" arrives$/, (code: string) => {
+      arrive(buildContext({ survey: buildSurvey({ surveyorCode: code }) }));
+    });
+
+    then(/^the surveyor code "(.*)" is shown and can be shared$/, expectSharableCode);
   });
 });

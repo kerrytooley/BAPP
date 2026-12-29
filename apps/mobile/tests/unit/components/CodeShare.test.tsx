@@ -50,4 +50,16 @@ describe('CodeShare', () => {
             expect(consoleSpy).toHaveBeenCalledWith('Failed to share code', error),
         );
     });
+
+    it('shows a placeholder and does not share until the code is ready', () => {
+        const shareSpy = jest.spyOn(Share, 'share');
+        render(<CodeShare codeType="admin" />);
+
+        expect(screen.getByLabelText('Generating code')).toBeBusy();
+        expect(screen.queryByTestId('survey-code')).not.toBeOnTheScreen();
+        const share = screen.getByRole('button', { name: 'Share survey code' });
+        expect(share).toBeDisabled();
+        fireEvent.press(share);
+        expect(shareSpy).not.toHaveBeenCalled();
+    });
 });

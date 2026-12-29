@@ -3,6 +3,7 @@ import { fonts } from "@theme/fonts";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Upload as Export } from "@components/Common/Icons"
 import { Share } from "react-native";
+import { SkeletonBlock } from "@components/Display/Skeleton";
 
 export interface CodeShareProps {
     value?: string;
@@ -29,10 +30,30 @@ export const CodeShare = ({
 
     return (
         <View style={styles.container}>
-            <View style={styles.codeContainer}>
-                <Text testID="survey-code" accessibilityLabel={value} style={styles.codeText}>{value}</Text>
-            </View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share survey code" onPress={() => shareSurveyCode(value, codeType)}>
+            {value ?
+                <View style={styles.codeContainer}>
+                    <Text testID="survey-code" accessibilityLabel={value} style={styles.codeText}>{value}</Text>
+                </View>
+                :
+                // Code-shaped, so the code drops into place without the layout shifting.
+                <View
+                    testID="survey-code-skeleton"
+                    accessible
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Generating code"
+                    accessibilityState={{ busy: true }}
+                    style={[styles.codeContainer, styles.codePlaceholder]}
+                >
+                    <SkeletonBlock width={CODE_PLACEHOLDER_WIDTH} height={fonts.size.xxl} />
+                </View>
+            }
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Share survey code"
+                accessibilityState={{ disabled: !value }}
+                disabled={!value}
+                style={!value && styles.shareDisabled}
+                onPress={() => shareSurveyCode(value, codeType)}>
                 <Export width={36} />
             </TouchableOpacity>
         </View >
@@ -40,7 +61,15 @@ export const CodeShare = ({
 
 }
 
+const CODE_PLACEHOLDER_WIDTH = 168;
+
 export const styles = StyleSheet.create({
+    codePlaceholder: {
+        paddingVertical: 24,
+    },
+    shareDisabled: {
+        opacity: 0.4,
+    },
     codeContainer: {
         backgroundColor: colours.inputBackground,
         borderRadius: 16,

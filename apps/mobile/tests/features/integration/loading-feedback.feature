@@ -44,3 +44,16 @@ Feature: Showing progress after a tap
     Then placeholders are shown instead of the survey details
     When the survey details arrive
     Then the survey name "Dusk count - SW1A 1AA" is shown
+
+  Scenario: A new admin code shows a placeholder until it has been generated
+    Given the save admin code screen is open before the survey has loaded
+    Then a code placeholder is shown instead of the admin code
+    And the admin can't continue or share yet
+    When the admin code "ADMIN1" arrives
+    Then the admin code "ADMIN1" is shown and can be shared
+
+  Scenario: The surveyor code shows a placeholder until it has been generated
+    Given the share code screen is open before the survey has loaded
+    Then a code placeholder is shown instead of the surveyor code
+    When the surveyor code "BAT123" arrives
+    Then the surveyor code "BAT123" is shown and can be shared
