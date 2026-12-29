@@ -4,16 +4,11 @@ import { haptics } from '@services/haptics';
 import * as crashReporting from '@services/crashReporting';
 import { LoadingOverlayProvider } from '@services/LoadingOverlayProvider';
 import { useAsyncAction } from '../../../src/hooks/useAsyncAction';
+import { deferred } from '../../helpers/testUtils';
 
 jest.mock('@services/haptics', () => ({
     haptics: { tap: jest.fn(), success: jest.fn(), error: jest.fn() },
 }));
-
-function deferred() {
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => { resolve = r; });
-    return { promise, resolve };
-}
 
 const withOverlay = ({ children }: { children: ReactNode }) => (
     <LoadingOverlayProvider>{children}</LoadingOverlayProvider>

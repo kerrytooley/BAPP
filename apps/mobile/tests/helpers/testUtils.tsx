@@ -132,3 +132,11 @@ export const renderWithActiveSurvey = (
             </ActiveSurveyProvider>
         </SurveyServiceProvider>,
     );
+
+/** A promise the test settles by hand, to hold an async action mid-flight. */
+export function deferred<T = void>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+}

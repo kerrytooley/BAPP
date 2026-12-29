@@ -14,6 +14,8 @@ import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { logEvent, reportError } from "@services/crashReporting";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -37,6 +39,18 @@ export function AdminCodeScreen(): React.JSX.Element {
     const service = useSurveyService();
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
+    const resume = useAsyncAction(async () => {
+        try {
+            logEvent(`Resuming survey with admin code "${code}"`);
+            const { survey } = await service.resumeSurvey(code);
+            void recordRecentSurvey(survey, "admin");
+            navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
+        } catch (e) {
+            reportError(e, `Error resuming survey for admin code "${code}"`);
+            haptics.error();
+            setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
+        }
+    }, { loadingMessage: "Opening survey…" });
 
     return (
         <View style={screen.justifyScreen} >
@@ -62,17 +76,8 @@ export function AdminCodeScreen(): React.JSX.Element {
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
-                        onPress={async () => {
-                            try {
-                                logEvent(`Resuming survey with admin code "${code}"`);
-                                const { survey } = await service.resumeSurvey(code);
-                                void recordRecentSurvey(survey, "admin");
-                                navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
-                            } catch (e) {
-                                reportError(e, `Error resuming survey for admin code "${code}"`);
-                                setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
-                            }
-                        }}
+                        loading={resume.pending}
+                        onPress={resume.run}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >

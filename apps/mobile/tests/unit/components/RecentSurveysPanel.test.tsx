@@ -74,9 +74,11 @@ describe('RecentSurveysPanel', () => {
         expect(screen.queryByText('Survey 11')).toBeNull();
     });
 
-    it('blocks other taps while one survey is opening', () => {
+    it('shows the opening survey as busy with a bat loader and blocks other taps', () => {
         const handlers = renderPanel({ surveys: [survey()], opening: survey() });
         expect(screen.getByLabelText('Open Dusk count - SW1A 1AA')).toBeDisabled();
+        expect(screen.getByLabelText('Open Dusk count - SW1A 1AA')).toBeBusy();
+        expect(screen.getByTestId('recent-survey-opening', { includeHiddenElements: true })).toBeTruthy();
         fireEvent.press(screen.getByLabelText('Open Dusk count - SW1A 1AA'));
         expect(handlers.onOpen).not.toHaveBeenCalled();
     });

@@ -206,7 +206,7 @@ export function SurveyStatusScreen(): React.JSX.Element {
                 })}
                 <Text style={styles.expiryNote}>Surveys expire 90 days after they're created. Export your report before then.</Text>
             </ScrollView>
-            <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} disabled={exporting} onPress={handleExport} />
+            <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} loading={exporting} onPress={handleExport} />
             <ConfirmModal
                 visible={exporting || !!notice}
                 loading={exporting}

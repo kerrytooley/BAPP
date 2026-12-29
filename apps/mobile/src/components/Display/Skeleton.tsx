@@ -76,7 +76,38 @@ export function Skeleton({
     );
 }
 
+export interface SkeletonImageProps {
+    aspectRatio?: number;
+    style?: StyleProp<ViewStyle>;
+    testID?: string;
+    accessibilityLabel?: string;
+}
+
+/** A rounded placeholder standing in for an image that is still downloading. */
+export function SkeletonImage({
+    aspectRatio = 4 / 3,
+    style,
+    testID = 'image-skeleton',
+    accessibilityLabel = 'Loading image',
+}: SkeletonImageProps): React.JSX.Element {
+    return (
+        <View
+            testID={testID}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{ busy: true }}
+            style={[styles.image, { aspectRatio }, style]}
+        >
+            <SkeletonBlock height="100%" radius={24} />
+        </View>
+    );
+}
+
 const styles = StyleSheet.create({
+    image: {
+        width: '100%',
+    },
     block: {
         backgroundColor: colours.inputBackground,
     },

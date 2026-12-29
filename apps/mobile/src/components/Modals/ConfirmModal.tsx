@@ -1,4 +1,5 @@
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { BatLoader } from "@components/Display/BatLoader";
 import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
 import { Button } from "../Common/Button";
@@ -36,7 +37,7 @@ export const ConfirmDialog = ({
     <Pressable testID="confirm-modal-backdrop" style={styles.backdrop} onPress={loading ? undefined : onCancel} accessible={false}>
         {/* Swallows taps so they don't reach the backdrop. */}
         <Pressable style={styles.modal} onPress={() => { }} accessible={false}>
-            {loading && <ActivityIndicator size="large" color={colours.light} style={styles.spinner} />}
+            {loading && <BatLoader size={64} style={styles.spinner} />}
             <Text style={[styles.title, loading && styles.centred]}>{title}</Text>
             {message && <Text style={[styles.message, loading && styles.centred]}>{message}</Text>}
             {!loading &&

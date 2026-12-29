@@ -1,6 +1,6 @@
 import * as Reanimated from 'react-native-reanimated';
 import { render, screen } from '@testing-library/react-native';
-import { Skeleton, SkeletonBlock } from '@components/Display/Skeleton';
+import { Skeleton, SkeletonBlock, SkeletonImage } from '@components/Display/Skeleton';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -21,5 +21,13 @@ describe('Skeleton', () => {
         jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
         render(<SkeletonBlock width={120} height={80} radius={12} />);
         expect(screen.toJSON()).toBeTruthy();
+    });
+});
+
+describe('SkeletonImage', () => {
+    it('holds the space of the image it stands in for', () => {
+        render(<SkeletonImage aspectRatio={2} accessibilityLabel="Loading map" />);
+        expect(screen.getByRole('progressbar', { name: 'Loading map' })).toBeBusy();
+        expect(screen.getByTestId('image-skeleton')).toHaveStyle({ aspectRatio: 2 });
     });
 });
