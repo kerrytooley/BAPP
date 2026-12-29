@@ -90,11 +90,10 @@ describe('InputCodeScreen', () => {
     });
 });
 
-describe('InputCodeScreen notice', () => {
-    it('tells surveyors who sees their data and that it is deleted automatically', () => {
+describe('InputCodeScreen for a surveyor', () => {
+    it("doesn't ask surveyors about data handling: the admin has already agreed to it", () => {
         renderWithService(<InputCodeScreen />, createMockService());
-        expect(screen.getByText(/Your name and observations are shared with this survey's admin and surveyors/)).toBeOnTheScreen();
-        expect(screen.getByText(/deleted automatically/)).toBeOnTheScreen();
-        expect(screen.getByText('Privacy notice')).toBeOnTheScreen();
+        expect(screen.queryByText(/shared with this survey's admin/)).toBeNull();
+        expect(screen.queryByTestId('terms-checkbox')).toBeNull();
     });
 });

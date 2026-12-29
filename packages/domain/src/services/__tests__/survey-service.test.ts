@@ -153,6 +153,18 @@ describe('SurveyService', () => {
     });
   });
 
+  describe('creating a survey offline', () => {
+    it("doesn't ask the server whether its new codes are taken", async () => {
+      const backend = createBackend();
+      const { service } = backend.device('admin-device');
+      const lookup = vi.spyOn(backend.gateway, 'lookup');
+      const survey = await service.createSurvey();
+      const codes = await service.getCodes(survey.id);
+      expect(lookup).not.toHaveBeenCalled();
+      expect(codes.adminCode).not.toBe(codes.surveyorCode);
+    });
+  });
+
   describe('losing access to a survey', () => {
     const joined = async () => {
       const backend = createBackend();

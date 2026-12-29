@@ -5,7 +5,10 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { CompositeNavigationProp, useNavigation } from "@react-navigation/native";
 import { screen } from "@theme/screen";
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { formatDeletionDate } from "@services/legal";
+import { colours } from "@theme/colours";
+import { textStyles } from "@theme/fonts";
 import { Title } from "@components/Common/Titles";
 import { CodeShare } from "@components/Interactive/CodeShare";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
@@ -34,6 +37,11 @@ export function ShareCodeScreen(): React.JSX.Element {
             </View>
             <View style={styles.content} >
                 <CodeShare value={surveyorCode} codeType='surveyor' />
+                {/* Data handling is the admin's to agree to; surveyors just join and survey. */}
+                <Text style={styles.notice}>
+                    Surveyors who join add their name and observations to this survey, which you and they can see.
+                    {context?.survey.expiresAt ? ` Everything is deleted automatically on ${formatDeletionDate(context.survey.expiresAt)}.` : ""}
+                </Text>
             </View>
             <Button label="Return Home" variant="light" onPress={() => navigation.navigate("Welcome")} />
         </View>
@@ -55,6 +63,11 @@ const styles = StyleSheet.create({
     illustration: {
         alignSelf: "center",
         marginVertical: 24
+    },
+    notice: {
+        ...textStyles.inputText,
+        color: colours.light,
+        marginTop: 24,
     },
 
 })

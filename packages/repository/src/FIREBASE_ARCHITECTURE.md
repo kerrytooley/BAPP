@@ -200,7 +200,7 @@ it asks who decides why and how personal data is processed.
 | Processor terms | Terms of service with Article 28 clauses, accepted by the admin when creating a survey (version + timestamp recorded). |
 | Storage limitation | Fixed retention via Firestore TTL + Storage cleanup — see [Data retention](#data-retention-gdpr). |
 | Erasure | Admin can delete a survey and remove surveyors in-app. Data-subject requests are routed to the admin where possible; where the admin can't be identified (anonymous), the operator deletes a survey only on proof of control, which means the requester supplies the survey's admin code. |
-| Breach notification | Breach runbook. Anonymous admins can't be emailed, so a Remote Config banner is the channel for notifying them. |
+| Breach notification | Breach runbook. Anonymous admins can't be emailed, so an in-app banner driven by `config/flags` is the channel for notifying them (release B). |
 | Transparency | A privacy notice that matches this section, plus short in-app notices when creating/joining a survey and the deletion date shown on each survey. |
 | Records | A record of processing (Article 30), a DPIA (home locations combined with protected-species data), and an ICO data protection fee self-assessment (BAPP is exempt while it is free and not trading; re-check if that changes). |
 
@@ -305,20 +305,38 @@ still awaiting deletion.
   code restores admin access, the surveyor code restores membership. Losing both
   the device and the admin code can only be recovered through the operator, on
   proof of control (see [Data protection position](#data-protection-position-uk-gdpr)).
-- **Rejected queued writes are surfaced.** Repositories queue writes without
-  awaiting them (see `readOwnWrite` above). A write rejected when it finally
-  syncs — the survey was deleted or expired, the user was removed, or a code
-  collided — is reported through a write-failure channel the app shows, with an
-  offer to export the unsynced entries on the device.
+- **Lost access is surfaced.** `subscribeSurveyContext` takes an `onLost`
+  callback, called at most once when the server says the survey is gone, a
+  listener is refused (`permission-denied`), this device's uid leaves
+  `memberUids` (the only sign under the adoption rules), or one of the survey's
+  queued writes is refused (`config/write-failures.ts`, fed by `queueWrite`).
+  The device that deleted the survey isn't told. The app explains, lets an
+  admin export what is on the device, then forgets the survey locally. A code
+  collision on an offline create is retried with new codes instead
+  (`FirebaseSurveyRepository.create`). Known gaps: a refused write while nothing
+  is watching that survey is only logged (the next open shows the notice), and
+  a removed device keeps its Firestore cache of the survey until the app's
+  data is cleared.
+- **Removed surveyors.** Removing a surveyor who has recorded observations
+  anonymises them (`name: null`, `data.removedAt`) so the observations and
+  their location stay. `SurveyService` lists them in
+  `SurveyContext.removedSurveyors`, not `surveyors`, and the report shows them
+  as "Removed surveyor".
 - **Deleted surveys can't be resurrected by stale writes.** Survey edits use
   `updateDoc`, which fails on a missing doc; child writes fail the membership
   check once the survey doc is gone; and the survey id can only be re-created by
   its creator.
 - **Lookups carry `surveyId`.** Every repository lookup is survey-scoped; the rules
   allow no collection-group queries.
-- **Minimum supported version.** Remote Config holds the minimum app version, and
-  older versions show an "update required" screen. The check uses the last
-  fetched value and never blocks offline use when a fetch fails.
+- **Minimum supported version.** `config/flags` (`minVersionIos`,
+  `minVersionAndroid`, `storeUrlIos`, `storeUrlAndroid`) holds the minimum app
+  version, and older versions show an "update required" screen. The check uses
+  the last fetched value and never blocks offline use when a fetch fails.
+- **App settings live in Firestore, not Remote Config.** `config/flags` is
+  readable by any signed-in device and written only with the Admin SDK
+  (`firebase/admin`, `legacy-flag`). `@react-native-firebase/remote-config`
+  pulls in `@react-native-firebase/analytics`, which would autolink Google
+  Analytics into the app; the privacy notice doesn't cover that.
 
 **Guessing codes.** Codes are six lowercase alphanumeric characters
 (36⁶ ≈ 2.2 billion). A targeted attack on one survey is infeasible. Rules can't
@@ -593,7 +611,7 @@ How the Firebase side is tested (the full suite list is in the root `README.md`)
 7. **App Check** — device attestation providers, enforced on Firestore and Storage
 8. **TTL policies** — on `expiresAt` for every collection group (see [Data retention](#data-retention-gdpr))
 9. **Storage lifecycle rule** — deletes media by age
-10. **Remote Config** — minimum supported app version, feature flags and a notice banner
+10. **`config/flags` document** — minimum supported app version, store links and the legacy-codes flag (written with `firebase/admin`)
 11. **Backups** — Firestore point-in-time recovery, with a retention window that matches the privacy notice
 
 ### Firebase CLI + config files (recommended for now)

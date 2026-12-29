@@ -600,19 +600,16 @@ export class SurveyService {
    * use; offline it's accepted unchecked (a clash among ~2 billion codes is
    * negligible), and the backend rejects a clash when the survey syncs.
    */
+  /**
+   * Two distinct fresh codes. Not checked against the server, so creating works
+   * offline; a code that turns out to be taken is replaced when the create syncs
+   * (see FirebaseSurveyRepository.create).
+   */
   private async generateCodes(): Promise<SurveyCodes> {
-    const adminCode = await this.unusedCode([]);
-    const surveyorCode = await this.unusedCode([adminCode]);
+    const adminCode = generateSurveyCode();
+    let surveyorCode = generateSurveyCode();
+    while (surveyorCode === adminCode) surveyorCode = generateSurveyCode();
     return { adminCode, surveyorCode };
-  }
-
-  private async unusedCode(avoid: string[]): Promise<string> {
-    for (;;) {
-      const code = generateSurveyCode();
-      if (avoid.includes(code)) continue;
-      const taken = await this.membership.lookup(code).catch(() => null);
-      if (!taken) return code;
-    }
   }
 }
 

@@ -121,6 +121,8 @@ export function CreateSurvey(): React.JSX.Element {
         if (needsTerms) {
             setTermsNeeded(true);
             setTermsError(true);
+            // The terms sit below the fields, often behind the button: bring them up.
+            scrollToField("terms");
             return;
         }
         setIsSubmitting(true);
@@ -168,10 +170,10 @@ export function CreateSurvey(): React.JSX.Element {
                 </View>
 
                 {!editing && termsNeeded && (
-                    <>
+                    <View style={{ width: "100%", gap: 8 }} onLayout={(e) => { fieldY.current.terms = e.nativeEvent.layout.y; }}>
                         <TermsAcceptance accepted={termsAccepted} onChange={(v) => { setTermsAccepted(v); setTermsError(false); }} />
                         {termsError && <Text style={{ ...textStyles.inputText, color: colours.red, width: "100%" }}>Agree to the terms to create a survey</Text>}
-                    </>
+                    </View>
                 )}
             </ScrollView>
             {editing

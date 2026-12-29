@@ -232,7 +232,7 @@ export function SurveyStatusScreen(): React.JSX.Element {
                 })}
                 <Text style={styles.expiryNote}>Surveys are deleted automatically. Export your report before then to keep a copy.</Text>
                 {isAdmin &&
-                    <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={() => setDeleteStage("confirm")}>
+                    <TouchableOpacity testID="delete-survey" accessibilityRole="button" accessibilityLabel="Delete survey" hitSlop={8} onPress={() => setDeleteStage("confirm")}>
                         <Text style={styles.delete}>Delete survey</Text>
                     </TouchableOpacity>
                 }

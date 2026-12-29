@@ -27,3 +27,13 @@ Feature: Admin creates a survey
     When the admin enters the survey name "Dusk count" and postcode "NOT A POSTCODE"
     And continues past the survey details
     Then the error "Enter a valid UK postcode, e.g. SW1A 1AA" is shown
+
+  Scenario: Admin agrees to the terms before the first survey
+    Given the app is open on the welcome screen
+    When the admin starts a new survey
+    And enters the survey name "Dusk count" and postcode "SW1A 1AA"
+    And continues without agreeing to the terms
+    Then the error "Agree to the terms to create a survey" is shown
+    When the admin agrees to the terms
+    And continues past the survey details
+    Then an admin code is shown to keep safe

@@ -49,6 +49,8 @@ const MUTANTS = [
   ['joinCodes: overwritable', "allow update: if false;\n      allow delete", "allow update: if signedIn();\n      allow delete"],
   ['joinCodes: for any survey', '&& uid() in getAfter(target()).data.adminUids', '', "also enforced: the code must match the target's private/codes, which only its admins write"],
   ['joinCodes: unmatched code', "&& codesAfter(request.resource.data.surveyId)[", "&& true || codesAfter(request.resource.data.surveyId)["],
+  ['config: writable', "      allow list, write: if false;\n    }\n\n    // code", "      allow list: if false;\n      allow write: if signedIn();\n    }\n\n    // code"],
+  ['config: readable signed out', "match /config/{docId} {\n      allow get: if request.auth != null;", "match /config/{docId} {\n      allow get: if true;"],
 ];
 
 rmSync(outDir, { recursive: true, force: true });

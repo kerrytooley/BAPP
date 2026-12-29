@@ -38,6 +38,15 @@ is its own wdio suite, so one journey can be run on its own (see
 | `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
 | `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |
 | `resume` | The surveyor leaves and comes back through the recent surveys menu: part-way through setup, with skipped steps (the setup-incomplete reminder), with a complete setup, and after the survey has ended. |
+| `rollout` | The 1.1 membership rollout: a survey made by 1.0 (seeded in its shape) opens before the backfill, after it, and after the switch-over; a new survey is set up, joined and reopened under the switch-over rules; the admin deletes a survey; a surveyor's phone is told when the survey is deleted elsewhere; a surveyor re-enters their code without signal. The migrations run through `firebase/admin`'s CLI against the emulators only. |
+
+**Rules.** Scenarios run under the adoption rules (`firebase/firestore.rules`
+and `storage.rules`, live while 1.0 and 1.1 coexist). Scenarios tagged
+`@membership-rules` run under the rules deployed at the switch-over
+(`firestore.membership.rules`, `storage.membership.rules`), and
+`E2E_RULES=membership` runs every scenario under them — run the smoke suite
+that way at checkpoints to check that existing journeys survive the
+switch-over. The `Before` hook loads the rules into the emulators.
 
 Scenarios tagged `@ios-only` / `@android-only` are skipped on the other
 platform. The iOS-only ones need the simulator's photo library or file system
