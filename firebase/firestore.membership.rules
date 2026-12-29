@@ -1,0 +1,187 @@
+rules_version = '2';
+// Membership rules (FIREBASE_ARCHITECTURE.md, "Survey membership" and "Security
+// rules"). Deployed at the switch-over; until then firestore.rules (v1) is live.
+// Tested by firebase/rules-tests (pnpm --filter @bapp/rules-tests test).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function maxRetention() { return duration.value(120, 'd'); }
+    function isCode(c) { return c is string && c.matches('^[a-z0-9]{6}$'); }
+
+    match /surveys/{sid} {
+      function surveyPath() { return /databases/$(database)/documents/surveys/$(sid); }
+      function codesPath() { return /databases/$(database)/documents/surveys/$(sid)/private/codes; }
+      function survey() { return get(surveyPath()).data; }
+      function surveyAfter() { return getAfter(surveyPath()).data; }
+      function isMember() { return signedIn() && uid() in survey().memberUids; }
+      function isAdmin() { return signedIn() && uid() in survey().adminUids; }
+
+      // A new survey's id is bound to its creator: the first 32 hex chars of
+      // sha256(creatorUid + '/' + sidNonce). Stops a former member re-creating a
+      // deleted survey at a known id and inheriting its not-yet-deleted children.
+      // Surveys created before the membership model keep their random ids, with
+      // createdBy and sidNonce set to null by the backfill.
+      function sidBoundTo(u, nonce) {
+        return nonce is string && nonce.size() >= 16 && nonce.size() <= 64
+          && sid == hashing.sha256(u + '/' + nonce).toHexString().lower()[0:32];
+      }
+
+      function validExpiryOnCreate(e) {
+        return e is timestamp && e > request.time && e <= request.time + maxRetention();
+      }
+
+      // What any member may change on the survey doc: the weather readings, and
+      // marking the survey completed (the last surveyor to finish does this).
+      function memberEditOk(after, before) {
+        return after.diff(before).affectedKeys()
+            .hasOnly(['startWeather', 'endWeather', 'status', 'updatedAt'])
+          && (after.status == before.status || after.status == 'completed');
+      }
+
+      // Join: the caller adds exactly its own uid, proven by its joins doc written
+      // in the same batch, whose code resolves (joinCodes) to this survey + role.
+      function joinOk(after, before) {
+        let jAfter = getAfter(/databases/$(database)/documents/surveys/$(sid)/joins/$(uid()));
+        let jc = get(/databases/$(database)/documents/joinCodes/$(jAfter.data.code)).data;
+        let wantMembers = uid() in before.memberUids
+          ? before.memberUids : before.memberUids.concat([uid()]);
+        let wantAdmins = (jc.role == 'admin' && !(uid() in before.adminUids))
+          ? before.adminUids.concat([uid()]) : before.adminUids;
+        return signedIn()
+          && after.diff(before).affectedKeys().hasOnly(['memberUids', 'adminUids', 'updatedAt'])
+          && jc.surveyId == sid
+          && after.memberUids == wantMembers
+          && after.adminUids == wantAdmins
+          && after.memberUids.size() <= 100;
+      }
+
+      // Admin edit: anything except growing membership, raising expiresAt or
+      // rebinding the id. Shrinking membership (removal) must also replace both
+      // codes in the same batch (private/codes changes; the old joinCodes are
+      // deleted, which private/codes' update rule enforces).
+      function adminEditOk(after, before) {
+        let membershipChanged = after.diff(before).affectedKeys().hasAny(['memberUids', 'adminUids']);
+        let codesBefore = get(codesPath()).data;
+        let codesAfter = getAfter(codesPath()).data;
+        return after.expiresAt is timestamp && after.expiresAt <= before.expiresAt
+          && after.createdBy == before.createdBy && after.sidNonce == before.sidNonce
+          && (!membershipChanged || (
+            before.memberUids.toSet().hasAll(after.memberUids)
+            && after.memberUids.toSet().hasAll(after.adminUids)
+            && after.adminUids.size() >= 1
+            && codesAfter.adminCode != codesBefore.adminCode
+            && codesAfter.surveyorCode != codesBefore.surveyorCode));
+      }
+
+      allow get: if isMember();
+      // Only "my surveys" queries: where('memberUids', 'array-contains', uid).
+      allow list: if signedIn() && uid() in resource.data.memberUids;
+
+      // Offline-capable create: one atomic batch with private/codes + 2 joinCodes.
+      allow create: if signedIn()
+        && request.resource.data.adminUids == [uid()]
+        && request.resource.data.memberUids == [uid()]
+        && request.resource.data.createdBy == uid()
+        && sidBoundTo(uid(), request.resource.data.sidNonce)
+        && validExpiryOnCreate(request.resource.data.expiresAt)
+        && existsAfter(codesPath());
+
+      allow update: if signedIn() && (
+        (uid() in resource.data.adminUids && adminEditOk(request.resource.data, resource.data))
+        || (uid() in resource.data.memberUids && memberEditOk(request.resource.data, resource.data))
+        || joinOk(request.resource.data, resource.data));
+
+      // Client-side delete by an admin (children first, survey doc last).
+      allow delete: if signedIn() && uid() in resource.data.adminUids;
+
+      match /private/{docId} {
+        function codeMaps(code, role) {
+          return existsAfter(/databases/$(database)/documents/joinCodes/$(code))
+            && getAfter(/databases/$(database)/documents/joinCodes/$(code)).data.surveyId == sid
+            && getAfter(/databases/$(database)/documents/joinCodes/$(code)).data.role == role;
+        }
+        function codesShapeOk(d) {
+          return d.keys().hasOnly(['adminCode', 'surveyorCode', 'expiresAt'])
+            && isCode(d.adminCode) && isCode(d.surveyorCode) && d.adminCode != d.surveyorCode
+            && d.expiresAt is timestamp && d.expiresAt <= surveyAfter().expiresAt
+            && codeMaps(d.adminCode, 'admin') && codeMaps(d.surveyorCode, 'surveyor');
+        }
+        allow get: if docId == 'codes' && isAdmin();
+        allow list: if false;
+        allow create: if docId == 'codes' && signedIn()
+          && uid() in surveyAfter().adminUids
+          && codesShapeOk(request.resource.data);
+        // New codes: both replaced; the old joinCodes docs deleted in the batch.
+        allow update: if docId == 'codes' && isAdmin()
+          && codesShapeOk(request.resource.data)
+          && request.resource.data.adminCode != resource.data.adminCode
+          && request.resource.data.surveyorCode != resource.data.surveyorCode
+          && !existsAfter(/databases/$(database)/documents/joinCodes/$(resource.data.adminCode))
+          && !existsAfter(/databases/$(database)/documents/joinCodes/$(resource.data.surveyorCode));
+        allow delete: if signedIn() && (!exists(surveyPath()) || isAdmin());
+      }
+
+      // Proof of knowing a code, for a join. Own uid only; never readable by others.
+      match /joins/{joinUid} {
+        allow get: if signedIn() && uid() == joinUid;
+        allow list: if false;
+        allow create, update: if signedIn() && uid() == joinUid
+          && request.resource.data.keys().hasOnly(['code', 'expiresAt'])
+          && isCode(request.resource.data.code)
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= surveyAfter().expiresAt
+          && get(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.surveyId == sid
+          && uid() in surveyAfter().memberUids;
+        allow delete: if signedIn() && (uid() == joinUid || !exists(surveyPath()) || isAdmin());
+      }
+
+      // Every child carries an expiresAt no later than the survey's, never raised.
+      function childExpiryOk() {
+        let e = request.resource.data.expiresAt;
+        return e is timestamp && e <= survey().expiresAt
+          && (resource == null || e <= resource.data.expiresAt);
+      }
+
+      match /locations/{id} {
+        allow read: if isMember();
+        allow create, update: if isMember() && childExpiryOk();
+        allow delete: if isAdmin() || (signedIn() && !exists(surveyPath()));
+      }
+      match /surveyors/{id} {
+        allow read: if isMember();
+        allow create, update: if isMember() && childExpiryOk();
+        allow delete: if isAdmin() || (signedIn() && !exists(surveyPath()));
+      }
+      match /observations/{id} {
+        allow read: if isMember();
+        allow create, update: if isMember() && childExpiryOk();
+        allow delete: if isMember() || (signedIn() && !exists(surveyPath()));
+      }
+    }
+
+    // code -> { surveyId, role, expiresAt }. Point lookups only, never listed.
+    match /joinCodes/{code} {
+      function target() { return /databases/$(database)/documents/surveys/$(request.resource.data.surveyId); }
+      function codesAfter(sid) { return getAfter(/databases/$(database)/documents/surveys/$(sid)/private/codes).data; }
+      allow get: if signedIn();
+      allow list: if false;
+      // A create on an existing doc is evaluated as an update and denied, so a
+      // collision or a hijack rejects the whole batch. Must match the survey's
+      // post-batch private/codes.
+      allow create: if signedIn() && isCode(code)
+        && request.resource.data.keys().hasOnly(['surveyId', 'role', 'expiresAt'])
+        && request.resource.data.role in ['admin', 'surveyor']
+        && uid() in getAfter(target()).data.adminUids
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= getAfter(target()).data.expiresAt
+        && codesAfter(request.resource.data.surveyId)[
+             request.resource.data.role == 'admin' ? 'adminCode' : 'surveyorCode'] == code;
+      allow update: if false;
+      allow delete: if signedIn() && (
+        !exists(/databases/$(database)/documents/surveys/$(resource.data.surveyId))
+        || uid() in get(/databases/$(database)/documents/surveys/$(resource.data.surveyId)).data.adminUids);
+    }
+  }
+}

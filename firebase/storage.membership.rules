@@ -1,0 +1,25 @@
+rules_version = '2';
+// Membership rules for Storage, deployed with firestore.membership.rules at the
+// switch-over. Media lives under surveys/{sid}/...; membership comes from the
+// Firestore survey doc via a cross-service firestore.get() (each one is a billed
+// Firestore read). Tested by firebase/rules-tests.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /surveys/{sid}/{allPaths=**} {
+      function survey() {
+        return firestore.get(/databases/(default)/documents/surveys/$(sid)).data;
+      }
+      function isMember() { return request.auth != null && request.auth.uid in survey().memberUids; }
+
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*|application/pdf');
+      // Members replace photos (the superseded one is deleted); admins delete the
+      // whole survey's media before deleting the survey doc.
+      allow delete: if isMember();
+    }
+    // Everything else (including the legacy locations/... paths, which the media
+    // backfill moves under surveys/) is closed.
+  }
+}
