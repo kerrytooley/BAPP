@@ -57,14 +57,14 @@ export function InputCodeScreen(): React.JSX.Element {
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
                             try {
-                                logEvent(`Joining survey with surveyor code "${code}"`);
+                                logEvent('Joining survey with a surveyor code');
                                 const surveyContext = await service.joinSurvey(code);
                                 void recordRecentSurvey(surveyContext.survey, "surveyor");
 
-                                logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${code}"`);
+                                logEvent(`Joined survey ${surveyContext.survey.id} using a surveyor code`);
                                 navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
                             } catch (e) {
-                                reportError(e, `Error joining survey for surveyor code "${code}"`);
+                                reportError(e, 'Error joining survey with a surveyor code');
                                 setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
                             }
                         }

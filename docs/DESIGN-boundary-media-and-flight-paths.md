@@ -1,6 +1,27 @@
 # Design: Boundary media & flight paths
 
-Status: proposed → in progress on `feature/boundary-media-and-flight-paths`.
+Status: merged to `main`. References below to "until the Firebase adapter is
+written" and "no caching yet" predate the Firebase adapters, the offline/media
+caches and `subscribeSurveyContext`, all of which have shipped.
+
+> **As built — where the code differs from this design:**
+> - `BoundaryMedia` / `BoundaryMediaStatus` shipped as the generic `MediaAsset` /
+>   `MediaAssetStatus` (`packages/domain/src/models/media.ts`), used for the
+>   boundary and both location photos.
+> - `getBoundaryImageUrl` / `BoundaryImageResult` shipped as `getBoundaryImage()`
+>   and `getLocationImage()`, which return `ImageResult`.
+> - `FlightPath` also has `createdAt`, `pathKey` and `label`, added for path reuse
+>   and lettering (`models/observation.ts`, `models/flight-path-groups.ts`).
+> - **Replace invariant not met yet:** the code repoints the field *before* the
+>   new render reaches `ready`; only garbage collection waits for `ready`
+>   (`survey-service.ts`, the blank-on-replace TODO).
+> - **Storage paths partly moved:** the adapter sanitizes file names, but the
+>   domain still builds the bucket paths (`surveys/{id}/boundary/…`,
+>   `locations/{id}/…`).
+> - The `uploading` status and doc-sourced upload progress are still deferred,
+>   now because they need a two-phase upload shape, not because the Firebase
+>   adapter didn't exist (see `firebase/README.md`, deferred follow-up 2).
+> - Export is XLSX/HTML, not a council CSV.
 
 This note captures a set of related changes discovered while wiring up the
 red-line boundary (RLB) feature. They cluster around three things:

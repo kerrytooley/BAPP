@@ -211,19 +211,20 @@ export class FirebaseSurveyRepository implements SurveyRepository {
   }
 
   private async findByField(field: 'adminCode' | 'surveyorCode', value: string): Promise<Survey | null> {
-    repoLog(`survey lookup by ${field} "${value}"`);
+    // Codes act as credentials, so they never go into logs (which reach Crashlytics).
+    repoLog(`survey lookup by ${field}`);
     // Rejects when the server can't be reached and nothing is cached, so callers
     // can tell "no such code" apart from "couldn't check" (e.g. no signal).
     const snap = await getDocsCacheFirst(
       query(collection(getDb(), COLLECTION), where(field, '==', value)),
-      `surveys where ${field} == "${value}"`,
+      `surveys where ${field} == <redacted>`,
       { fallbackToCache: false },
     );
     const source = snap.metadata?.fromCache ? 'cache' : 'server';
     repoLog(
       snap.empty
-        ? `survey lookup by ${field} "${value}": not found (${source})`
-        : `survey lookup by ${field} "${value}": found ${snap.docs[0].id} (${source})`,
+        ? `survey lookup by ${field}: not found (${source})`
+        : `survey lookup by ${field}: found ${snap.docs[0].id} (${source})`,
     );
     return snap.empty ? null : fromSurveyDoc(snap.docs[0]);
   }

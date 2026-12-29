@@ -42,8 +42,8 @@ describe('FirebaseSurveyRepository lookup logging', () => {
   it('logs a not-found surveyor code lookup', async () => {
     getDocsFromServer.mockResolvedValue({ ...emptySnap, metadata: { fromCache: false } });
     await expect(repo.findBySurveyorCode('abc123')).resolves.toBeNull();
-    expect(logger.log).toHaveBeenCalledWith('server query surveys where surveyorCode == "abc123": 0 doc(s)');
-    expect(logger.log).toHaveBeenCalledWith('survey lookup by surveyorCode "abc123": not found (server)');
+    expect(logger.log).toHaveBeenCalledWith('server query surveys where surveyorCode == <redacted>: 0 doc(s)');
+    expect(logger.log).toHaveBeenCalledWith('survey lookup by surveyorCode: not found (server)');
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -53,7 +53,7 @@ describe('FirebaseSurveyRepository lookup logging', () => {
     await expect(repo.findBySurveyorCode('abc123')).rejects.toBe(denied);
     expect(logger.error).toHaveBeenCalledWith(
       denied,
-      'server read failed (surveys where surveyorCode == "abc123"): permission-denied',
+      'server read failed (surveys where surveyorCode == <redacted>): permission-denied',
     );
   });
 
@@ -62,7 +62,16 @@ describe('FirebaseSurveyRepository lookup logging', () => {
     getDocsFromServer.mockRejectedValue(offline);
     await expect(repo.findByAdminCode('abc123')).rejects.toBe(offline);
     expect(logger.error).not.toHaveBeenCalled();
-    expect(logger.log).toHaveBeenCalledWith('server read offline: surveys where adminCode == "abc123"');
+    expect(logger.log).toHaveBeenCalledWith('server read offline: surveys where adminCode == <redacted>');
+  });
+
+  it('never logs the code itself', async () => {
+    getDocsFromServer.mockResolvedValue({ ...emptySnap, metadata: { fromCache: false } });
+    await repo.findByAdminCode('abc123');
+    await repo.findBySurveyorCode('def456');
+    const logged = JSON.stringify([logger.log.mock.calls, logger.error.mock.calls]);
+    expect(logged).not.toContain('abc123');
+    expect(logged).not.toContain('def456');
   });
 
   it('serves a cached match without asking the server', async () => {
@@ -71,6 +80,6 @@ describe('FirebaseSurveyRepository lookup logging', () => {
     const survey = await repo.findByAdminCode('abc123');
     expect(survey?.id).toBe('s1');
     expect(getDocsFromServer).not.toHaveBeenCalled();
-    expect(logger.log).toHaveBeenCalledWith('survey lookup by adminCode "abc123": found s1 (cache)');
+    expect(logger.log).toHaveBeenCalledWith('survey lookup by adminCode: found s1 (cache)');
   });
 });

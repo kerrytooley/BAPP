@@ -64,12 +64,12 @@ export function AdminCodeScreen(): React.JSX.Element {
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
                             try {
-                                logEvent(`Resuming survey with admin code "${code}"`);
+                                logEvent('Resuming survey with an admin code');
                                 const { survey } = await service.resumeSurvey(code);
                                 void recordRecentSurvey(survey, "admin");
                                 navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
                             } catch (e) {
-                                reportError(e, `Error resuming survey for admin code "${code}"`);
+                                reportError(e, 'Error resuming survey with an admin code');
                                 setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
                             }
                         }}

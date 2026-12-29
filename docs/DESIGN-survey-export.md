@@ -1,6 +1,27 @@
 # Design: Survey export / report generation
 
-Status: in progress on the export feature branch.
+Status: on-device export shipped on `main` (e2e `export` journey). The
+server-side path was prototyped on an abandoned branch and never deployed
+(its compiled bundle has since been removed); BAPP has no Cloud Functions.
+
+> **As built — where the code differs from this design:**
+> - The entry point is the function `assembleSurveyExport`
+>   (`packages/export/src/assemble/assemble.ts`), not a `SurveyReportAssembler` use case.
+> - There are two ports, `MediaResolver` and `Packager` (`ports.ts`); there is no
+>   Delivery port. Sharing is the plain function `shareSurveyExport`.
+> - The app adapters are in `apps/mobile/src/services/export/`
+>   (`expoMediaResolver.ts`, `shareExport.ts`, `exportSurvey.ts`). `JsZipPackager`
+>   is in `packages/export/src/assemble/jszip-packager.ts`.
+> - Figure kinds include `equipment` (id `equip_{locationId}`) as well as
+>   `boundary` and `frontView`.
+> - The zip is named `{name}-{postcode}-{YYYY-MM-DD}-results.zip`.
+> - The HTML has figure tabs, a checklist of shared flight-path *groups* (letter,
+>   colour, member count, expandable members) plus location pins, and Copy to
+>   clipboard, with PNG download as the fallback.
+> - Export is triggered from the admin `SurveyStatusScreen`.
+> - The server path runs as Firestore triggers (`buildExportOnCompletion`,
+>   `buildExportOnRequest`, `deleteExportsOnSurveyDelete`) rather than a callable
+>   `generateSurveyReport`.
 
 End-of-survey **data pack** for the **admin to harvest** and write their own
 report — we do **not** write the report for them. The admin gets an interactive
