@@ -30,13 +30,16 @@ export const CodeShare = ({
 
     return (
         <View style={styles.container}>
+            {/* Keyed so the code mounts a fresh view: reusing the placeholder's
+                left Android reporting it as "busy". */}
             {value ?
-                <View style={styles.codeContainer}>
+                <View key="code" style={styles.codeContainer}>
                     <Text testID="survey-code" accessibilityLabel={value} style={styles.codeText}>{value}</Text>
                 </View>
                 :
                 // Code-shaped, so the code drops into place without the layout shifting.
                 <View
+                    key="code-placeholder"
                     testID="survey-code-skeleton"
                     accessible
                     accessibilityRole="progressbar"

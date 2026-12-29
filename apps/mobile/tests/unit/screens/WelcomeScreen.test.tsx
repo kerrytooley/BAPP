@@ -145,7 +145,7 @@ describe('WelcomeScreen', () => {
             fireEvent.press(await screen.findByLabelText('Remove Dusk count - SW1A 1AA'));
             fireEvent.press(screen.getByText('Remove'));
 
-            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).toBeNull(), { timeout: 10000 });
+            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).not.toBeOnTheScreen(), { timeout: 10000 });
         }, 20000);
 
         it('closes the menu', async () => {
