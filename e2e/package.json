@@ -6,7 +6,9 @@
     "scripts": {
         "postinstall": "node scripts/link-appium-drivers.cjs",
         "test:ios": "wdio run ./wdio.ios.conf.ts",
+        "test:ios:focus": "CUCUMBER_TAGS=@focus E2E_FAIL_FAST=1 wdio run ./wdio.ios.conf.ts",
         "test:android": "wdio run ./wdio.android.conf.ts",
+        "test:android:focus": "CUCUMBER_TAGS=@focus E2E_FAIL_FAST=1 wdio run ./wdio.android.conf.ts",
         "typecheck": "tsc --noEmit",
         "appium:doctor": "appium driver doctor xcuitest && appium driver doctor uiautomator2"
     },

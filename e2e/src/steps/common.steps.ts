@@ -2,7 +2,7 @@ import { Before, Given, When } from '@wdio/cucumber-framework';
 import { expect } from '@wdio/globals';
 
 import { welcomeScreen } from '../screens/welcome.screen';
-import { launchOnFreshDevice } from '../support/app';
+import { launchOnFreshDevice, stopApp } from '../support/app';
 import { clearFirestore, countAuthUsers, waitForNewSignIn, waitForSurveyToSync } from '../support/emulators';
 import { addLatency, loseSignal, resetNetwork, restoreSignal } from '../support/network';
 import { resetState, state } from '../support/world';
@@ -13,7 +13,16 @@ import { resetState, state } from '../support/world';
  * phone whose very first launch is offline can't sign in until a later launch.)
  */
 async function startOnNewPhone(): Promise<void> {
-    const users = await countAuthUsers();
+    // Stop the app before counting: at the start of a session it is still signing
+    // in from its first launch, and that sign-in would be mistaken for the new one.
+    await stopApp();
+    let users = await countAuthUsers();
+    for (let settled = false; !settled;) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const now = await countAuthUsers();
+        settled = now === users;
+        users = now;
+    }
     await launchOnFreshDevice();
     await waitForNewSignIn(users);
     await expect(welcomeScreen.joinAsAdmin()).toBeDisplayed();

@@ -55,7 +55,7 @@ describe('SurveyStatusScreen', () => {
         fireEvent.press(screen.getByLabelText('Share surveyor code'));
 
         await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
-        expect(shareSpy.mock.calls[0][0].message).toContain('Enter this code to join: BAT123');
+        expect(shareSpy.mock.calls[0][0].message).toContain('Tap to join: https://join.bapp-app.com/j#BAT123');
     });
 
     it('shows each surveyor progress label and a setup dot in the header', async () => {
