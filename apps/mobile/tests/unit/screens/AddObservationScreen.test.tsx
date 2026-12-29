@@ -226,7 +226,7 @@ describe('AddObservationScreen', () => {
         fireEvent.press(screen.getByText('Delete Observation'));
         fireEvent.press(screen.getByText('Cancel'));
 
-        await waitFor(() => expect(screen.queryByText('Delete observation?')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Delete observation?')).not.toBeOnTheScreen());
         expect(removeObservation).not.toHaveBeenCalled();
         expect(mockNavigate).not.toHaveBeenCalled();
     });

@@ -30,7 +30,7 @@ describe('ScreenHeader', () => {
         fireEvent.press(screen.getByLabelText('Return home'));
         fireEvent.press(screen.getByText('Cancel'));
 
-        await waitFor(() => expect(screen.queryByText('Return home?')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Return home?')).not.toBeOnTheScreen());
         expect(navigation.navigate).not.toHaveBeenCalled();
     });
 

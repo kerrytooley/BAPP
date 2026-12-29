@@ -151,6 +151,6 @@ describe('UploadRedLineBoundaryScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(await screen.findByText('Upload failed')).toBeOnTheScreen();
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('Upload failed')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Upload failed')).not.toBeOnTheScreen());
     });
 });

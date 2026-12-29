@@ -65,7 +65,7 @@ describe('WelcomeScreen', () => {
             await waitFor(() =>
                 expect(mockNavigate).toHaveBeenCalledWith('Admin', { screen: 'SurveyStatusScreen', params: { surveyId: 'survey-1' } }),
             );
-            await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Your recent surveys')).not.toBeOnTheScreen());
         });
 
         it('first makes this device a member of a survey it used under 1.0', async () => {
@@ -161,7 +161,7 @@ describe('WelcomeScreen', () => {
             fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
             fireEvent.press(await screen.findByText('Keep'));
 
-            await waitFor(() => expect(screen.queryByText('Remove from list')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Remove from list')).not.toBeOnTheScreen());
             expect(screen.getByLabelText('Open Dusk count - SW1A 1AA')).toBeOnTheScreen();
             errorSpy.mockRestore();
         });
@@ -175,14 +175,14 @@ describe('WelcomeScreen', () => {
             fireEvent.press(await screen.findByLabelText('Remove Dusk count - SW1A 1AA'));
             fireEvent.press(screen.getByText('Remove'));
 
-            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).toBeNull(), { timeout: 10000 });
+            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).not.toBeOnTheScreen(), { timeout: 10000 });
         }, 20000);
 
         it('closes the menu', async () => {
             renderWithService(<WelcomeScreen />, createMockService());
             await openMenu();
             fireEvent.press(screen.getByLabelText('Close recent surveys'));
-            await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Your recent surveys')).not.toBeOnTheScreen());
         });
     });
 });

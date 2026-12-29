@@ -64,7 +64,7 @@ describe('AdminCodeScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
 
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('Survey not found')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Survey not found')).not.toBeOnTheScreen());
         errorSpy.mockRestore();
     });
 

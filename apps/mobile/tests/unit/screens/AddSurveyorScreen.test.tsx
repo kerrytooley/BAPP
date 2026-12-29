@@ -349,7 +349,7 @@ describe('AddSurveyorScreen', () => {
         expect(screen.getByText('Upload a red line boundary to add surveyor locations.')).toBeOnTheScreen();
 
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('Red line boundary needed')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Red line boundary needed')).not.toBeOnTheScreen());
         expect(service.addLocation).not.toHaveBeenCalled();
     });
 
@@ -636,7 +636,7 @@ describe('AddSurveyorScreen removing a surveyor who has started', () => {
         await waitFor(() => expect(screen.getByText('save-Bob')).toBeOnTheScreen());
         fireEvent.press(screen.getByText('close-Bob'));
         fireEvent.press(screen.getByText('Cancel'));
-        await waitFor(() => expect(screen.queryByText('Remove Bob?')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Remove Bob?')).not.toBeOnTheScreen());
         expect(service.removeSurveyor).not.toHaveBeenCalled();
     });
 

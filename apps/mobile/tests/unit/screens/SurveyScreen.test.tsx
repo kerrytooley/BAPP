@@ -125,7 +125,7 @@ describe('SurveyScreen', () => {
             expect(screen.getByText('Time to begin the survey')).toBeOnTheScreen();
             expect(screen.queryByText('Cancel')).toBeNull();
             fireEvent.press(screen.getByText('Okay'));
-            await waitFor(() => expect(screen.queryByText('Time to begin the survey')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Time to begin the survey')).not.toBeOnTheScreen());
         });
 
         it('prompts at the end time and ends the survey on request', async () => {
@@ -150,7 +150,7 @@ describe('SurveyScreen', () => {
             act(() => jest.advanceTimersByTime(60_000));
             fireEvent.press(screen.getByText('Okay'));
 
-            await waitFor(() => expect(screen.queryByText('Survey end time reached')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Survey end time reached')).not.toBeOnTheScreen());
             expect(mockNavigate).not.toHaveBeenCalled();
         });
 
@@ -298,7 +298,7 @@ describe('SurveyScreen', () => {
         await waitFor(() => expect(screen.getByLabelText('Done')).toBeOnTheScreen());
 
         fireEvent.press(screen.getByLabelText('Done'));
-        await waitFor(() => expect(screen.queryByLabelText('Done')).toBeNull());
+        await waitFor(() => expect(screen.queryByLabelText('Done')).not.toBeOnTheScreen());
     });
 
     it('navigates to the observation screen when editing an entry', async () => {
@@ -344,7 +344,7 @@ describe('SurveyScreen', () => {
         expect(screen.getByText('End survey?')).toBeOnTheScreen();
 
         fireEvent.press(screen.getByText('Cancel'));
-        await waitFor(() => expect(screen.queryByText('End survey?')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('End survey?')).not.toBeOnTheScreen());
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 

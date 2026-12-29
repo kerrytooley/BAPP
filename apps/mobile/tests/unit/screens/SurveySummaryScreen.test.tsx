@@ -146,7 +146,7 @@ describe('SurveySummaryScreen', () => {
         expect(screen.getByText('Could not save your results. Please try again.')).toBeOnTheScreen();
 
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('OK')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('OK')).not.toBeOnTheScreen());
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 

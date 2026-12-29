@@ -88,6 +88,14 @@ function exclusive<T>(change: () => Promise<T>): Promise<T> {
     return run;
 }
 
+/** Resolves once every change queued so far has been saved (tests wait on it between cases). */
+export async function recentSurveysSettled(): Promise<void> {
+    for (let seen = queue; ; seen = queue) {
+        await seen;
+        if (seen === queue) return;
+    }
+}
+
 /** Apply `change` to the stored list and save the result. */
 function update(change: (list: RecentSurvey[]) => RecentSurvey[]): Promise<RecentSurvey[]> {
     return exclusive(async () => {

@@ -137,7 +137,7 @@ describe('SurveyStatusScreen', () => {
         fireEvent.press(await screen.findByText(/^Export & Share/));
 
         await waitFor(() => expect(exportMock).toHaveBeenCalledWith(service, 'survey-1'));
-        await waitFor(() => expect(screen.queryByText('Generating export…')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Generating export…')).not.toBeOnTheScreen());
         expect(screen.queryByText('Export ready')).toBeNull();
         expect(screen.queryByText('Export failed')).toBeNull();
     });
@@ -151,7 +151,7 @@ describe('SurveyStatusScreen', () => {
         expect(await screen.findByText('Export ready')).toBeOnTheScreen();
         expect(screen.getByText("Sharing isn't available on this device.")).toBeOnTheScreen();
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('Export ready')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Export ready')).not.toBeOnTheScreen());
     });
 
     it('tells the admin when the export fails', async () => {
