@@ -3,6 +3,7 @@ import { identifyUser, logEvent, reportError } from '@services/crashReporting';
 import { initAppCheck } from '@services/appCheck';
 import { SecureCodeDirectory } from '@services/codeDirectory';
 import { adoptRecentSurveys } from '@services/membershipMigration';
+import { setAppSettings } from '@services/appSettings';
 
 /**
  * Firebase (react-native-firebase) backend wiring. Kept in its own module so the
@@ -71,6 +72,9 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     // config/flags.legacyCodes: whether 1.0's way of finding surveys (codes on
     // the survey document) is still supported. On until the switch-over.
     const flags = new FirebaseAppFlags();
+    setAppSettings(flags);
+    // Cached settings (e.g. a minimum version) apply from the first screen.
+    await Promise.race([flags.refresh(), new Promise((resolve) => setTimeout(resolve, 3000))]);
     const surveyRepo = new FirebaseSurveyRepository({ legacyCodeFields: flags.legacyCodes });
     const locationRepo = new FirebaseLocationRepository();
     const surveyorRepo = new FirebaseSurveyorRepository();

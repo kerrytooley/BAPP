@@ -8,6 +8,8 @@ jest.mock('@services/export/exportSurvey', () => ({
 
 import { screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { Share } from 'react-native';
+import { ConnectionRequiredError } from '@bapp/domain';
+import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
 import { SurveyStatusScreen } from '@screens/Admin/SurveyStatusScreen';
 import { exportSurvey } from '@services/export/exportSurvey';
 import { buildContext, buildSurvey, buildSurveyor } from '../../helpers/factories';
@@ -209,5 +211,62 @@ describe('SurveyStatusScreen', () => {
                 expect(mockNavigate).toHaveBeenCalledWith('CreateSurvey', { surveyId: 'survey-1', editing: true });
             },
         );
+    });
+});
+
+describe('SurveyStatusScreen deletion', () => {
+    beforeEach(() => {
+        service.deleteSurvey.mockReset().mockResolvedValue(undefined);
+        service.isAdmin.mockReset().mockReturnValue(true);
+    });
+
+    it('shows when the survey is deleted automatically', async () => {
+        service.subscribeSurveyContext = mockSubscribeContext(contextWith(buildSurvey({ expiresAt: new Date(2027, 1, 14) })));
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        expect(await screen.findByText(/Deleted automatically on 14 Feb 2027/)).toBeOnTheScreen();
+    });
+
+    it('deletes the survey for everyone after confirming, then leaves it', async () => {
+        await recordRecentSurvey(buildSurvey(), 'admin');
+        service.deleteSurvey.mockResolvedValue(undefined);
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByText('Delete survey'));
+        expect(screen.getByText(/for everyone/)).toBeOnTheScreen();
+        expect(service.deleteSurvey).not.toHaveBeenCalled();
+        fireEvent.press(screen.getByText('Delete'));
+        await waitFor(() => expect(service.deleteSurvey).toHaveBeenCalledWith('survey-1'));
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('Welcome'));
+        expect(await loadRecentSurveys()).toEqual([]);
+    });
+
+    it('can be cancelled', async () => {
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByText('Delete survey'));
+        fireEvent.press(screen.getByText('Cancel'));
+        expect(service.deleteSurvey).not.toHaveBeenCalled();
+    });
+
+    it('explains that deleting needs a connection', async () => {
+        service.deleteSurvey.mockRejectedValueOnce(new ConnectionRequiredError());
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByText('Delete survey'));
+        fireEvent.press(screen.getByText('Delete'));
+        expect(await screen.findByText(/needs a connection/i)).toBeOnTheScreen();
+        expect(mockNavigate).not.toHaveBeenCalledWith('Welcome');
+    });
+
+    it('says so if deleting fails part-way, and that it can be tried again', async () => {
+        service.deleteSurvey.mockRejectedValueOnce(new Error('boom'));
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByText('Delete survey'));
+        fireEvent.press(screen.getByText('Delete'));
+        expect(await screen.findByText(/try again/i)).toBeOnTheScreen();
+    });
+
+    it('is only offered to admins', async () => {
+        service.isAdmin.mockReturnValue(false);
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        await screen.findByText(/Dusk count/);
+        expect(screen.queryByText('Delete survey')).toBeNull();
     });
 });

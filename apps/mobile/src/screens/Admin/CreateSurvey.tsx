@@ -14,6 +14,11 @@ import { DatePickerInput } from "@components/DateTime/DatePickerInput";
 import { TimePickerInput } from "@components/DateTime/TimePickerInput";
 import { validatePostcode, validateRequiredText, validateSurveyTiming } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
+import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
+import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
+import { Text } from "react-native";
+import { colours } from "@theme/colours";
+import { textStyles } from "@theme/fonts";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -31,6 +36,16 @@ export function CreateSurvey(): React.JSX.Element {
     const [endTime, setEndTime] = useState<Date | undefined>(undefined);
     const [sunsetTime, setSunsetTime] = useState<Date | undefined>(undefined);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // Asked once per terms version, before the first survey is created.
+    const [termsNeeded, setTermsNeeded] = useState(false);
+    const [termsAccepted, setTermsAccepted] = useState(false);
+    const [termsError, setTermsError] = useState(false);
+    useEffect(() => {
+        if (editing) return;
+        let live = true;
+        void hasAcceptedTerms().then((done) => { if (live) setTermsNeeded(!done); });
+        return () => { live = false; };
+    }, [editing]);
     // Errors stay hidden until the first Continue/Save, then update live.
     const [submitted, setSubmitted] = useState(false);
     const [originalTiming, setOriginalTiming] = useState<{ date?: number; start?: number }>({});
@@ -101,9 +116,17 @@ export function CreateSurvey(): React.JSX.Element {
             scrollToFirstError(current);
             return;
         }
+        // Checked here too, not only from the effect, so a quick tap can't skip it.
+        const needsTerms = !editing && !termsAccepted && !(await hasAcceptedTerms());
+        if (needsTerms) {
+            setTermsNeeded(true);
+            setTermsError(true);
+            return;
+        }
         setIsSubmitting(true);
         try {
             const surveyId = createdSurveyId.current ?? (await service.createSurvey()).id;
+            if (termsAccepted) void recordTermsAccepted();
             createdSurveyId.current = surveyId;
             const updated = await service.updateSurvey(surveyId, {
                 name: name.trim(),
@@ -144,6 +167,12 @@ export function CreateSurvey(): React.JSX.Element {
                     <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" value={endTime} onChange={setEndTime} onOpen={() => scrollToField("end")} error={shown("end")} />
                 </View>
 
+                {!editing && termsNeeded && (
+                    <>
+                        <TermsAcceptance accepted={termsAccepted} onChange={(v) => { setTermsAccepted(v); setTermsError(false); }} />
+                        {termsError && <Text style={{ ...textStyles.inputText, color: colours.red, width: "100%" }}>Agree to the terms to create a survey</Text>}
+                    </>
+                )}
             </ScrollView>
             {editing
                 ? <ButtonGroup

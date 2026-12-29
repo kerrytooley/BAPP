@@ -5,6 +5,8 @@ jest.mock('@react-navigation/native', () =>
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { AdminCodeScreen } from '@screens/Admin/AdminCodeScreen';
 import { loadRecentSurveys } from '@services/recentSurveys';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { hasAcceptedTerms, recordTermsAccepted } from '@services/legal';
 import { SurveyNotFoundError } from '@bapp/domain';
 import { buildContext, buildSurvey } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
@@ -13,8 +15,10 @@ import {
     resetNavigationMock,
 } from '../../helpers/reactNavigationMock';
 
-beforeEach(() => {
+beforeEach(async () => {
     resetNavigationMock();
+    await AsyncStorage.clear();
+    await recordTermsAccepted();
 });
 
 describe('AdminCodeScreen', () => {
@@ -97,5 +101,42 @@ describe('AdminCodeScreen', () => {
 
         fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'abc123');
         expect(screen.getByLabelText('Continue')).toBeEnabled();
+    });
+});
+
+describe('AdminCodeScreen terms', () => {
+    beforeEach(() => AsyncStorage.clear());
+
+    it('asks for the terms before resuming the first time', async () => {
+        const service = createMockService({
+            resumeSurvey: jest.fn().mockResolvedValue(buildContext({ survey: buildSurvey({ id: 's1' }) })),
+        });
+        renderWithService(<AdminCodeScreen />, service);
+
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'ADMIN1');
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByText('Agree to the terms to open this survey')).toBeOnTheScreen();
+        expect(service.resumeSurvey).not.toHaveBeenCalled();
+
+        fireEvent.press(screen.getByTestId('terms-checkbox'));
+        fireEvent.press(screen.getByText('Continue'));
+
+        await waitFor(() => expect(service.resumeSurvey).toHaveBeenCalledWith('ADMIN1'));
+        await waitFor(async () => expect(await hasAcceptedTerms()).toBe(true));
+    });
+
+    it('does not record acceptance when the code fails', async () => {
+        const service = createMockService({
+            resumeSurvey: jest.fn().mockRejectedValue(new SurveyNotFoundError('ADMIN1')),
+        });
+        renderWithService(<AdminCodeScreen />, service);
+
+        fireEvent.press(await screen.findByTestId('terms-checkbox'));
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'ADMIN1');
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByText('Survey not found')).toBeOnTheScreen();
+        expect(await hasAcceptedTerms()).toBe(false);
     });
 });

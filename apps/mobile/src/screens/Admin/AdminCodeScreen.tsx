@@ -5,15 +5,19 @@ import { Title } from "@components/Common/Titles";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { screen } from "@theme/screen";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
 import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { logEvent, reportError } from "@services/crashReporting";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
+import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
+import { colours } from "@theme/colours";
+import { textStyles } from "@theme/fonts";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -38,6 +42,16 @@ export function AdminCodeScreen(): React.JSX.Element {
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
 
+    // Admins agree to the terms once per terms version, like on create.
+    const [termsNeeded, setTermsNeeded] = useState(false);
+    const [termsAccepted, setTermsAccepted] = useState(false);
+    const [termsError, setTermsError] = useState(false);
+    useEffect(() => {
+        let live = true;
+        void hasAcceptedTerms().then((done) => { if (live) setTermsNeeded(!done); });
+        return () => { live = false; };
+    }, []);
+
     return (
         <View style={screen.justifyScreen} >
             <KeyboardAvoidingView
@@ -57,15 +71,27 @@ export function AdminCodeScreen(): React.JSX.Element {
                         <View >
                             <CodeInput testID="admin-code-input" placeholder="XXXXXX" value={code} onChangeText={setCode} error={showCodeError ? codeError : null} />
                         </View>
+                        {termsNeeded && (
+                            <View style={styles.terms}>
+                                <TermsAcceptance accepted={termsAccepted} onChange={(v) => { setTermsAccepted(v); setTermsError(false); }} />
+                                {termsError && <Text style={styles.termsError}>Agree to the terms to open this survey</Text>}
+                            </View>
+                        )}
                     </View>
                     <Button
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
                         onPress={async () => {
+                            if (!termsAccepted && !(await hasAcceptedTerms())) {
+                                setTermsNeeded(true);
+                                setTermsError(true);
+                                return;
+                            }
                             try {
                                 logEvent('Resuming survey with an admin code');
                                 const { survey } = await service.resumeSurvey(code);
+                                if (termsAccepted) void recordTermsAccepted();
                                 void recordRecentSurvey(survey, "admin");
                                 navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
                             } catch (e) {
@@ -101,6 +127,13 @@ const styles = StyleSheet.create({
     },
     illustration: {
         alignSelf: "center",
+    },
+    terms: {
+        gap: 8,
+    },
+    termsError: {
+        ...textStyles.inputText,
+        color: colours.red,
     },
     scrollContent: {
         ...screen.scrollContent,

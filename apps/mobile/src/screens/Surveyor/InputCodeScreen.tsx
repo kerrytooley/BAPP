@@ -7,12 +7,15 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { screen } from "@theme/screen";
 import React, { useState } from "react"
 import { useNavigation } from "@react-navigation/native";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSurveyService } from "../../services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
-import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
+import { isBlank, SURVEY_RETENTION_DAYS, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { logEvent, reportError } from "@services/crashReporting";
+import { PRIVACY_URL } from "@services/legal";
+import { colours } from "@theme/colours";
+import { textStyles } from "@theme/fonts";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -50,6 +53,10 @@ export function InputCodeScreen(): React.JSX.Element {
                         <Title title="Input Survey Code" subtitle="Join survey by entering code shared by lead surveyor" />
 
                         <CodeInput testID="survey-code-input" placeholder="XXXXXX" value={code} onChangeText={handleChangeCode} error={showCodeError ? codeError : joinError} />
+                        <Text style={styles.notice}>
+                            Your name and observations are shared with this survey's admin and surveyors, and deleted automatically {SURVEY_RETENTION_DAYS} days after the survey was created.{" "}
+                            <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy notice</Text>
+                        </Text>
                     </View>
                     <Button
                         variant="light"
@@ -77,6 +84,13 @@ export function InputCodeScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+    notice: {
+        ...textStyles.inputText,
+        color: colours.light,
+    },
+    link: {
+        textDecorationLine: "underline",
+    },
     content: {
         ...screen.content,
         justifyContent: "flex-start",

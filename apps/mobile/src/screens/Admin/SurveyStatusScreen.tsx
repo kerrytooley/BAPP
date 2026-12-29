@@ -24,6 +24,9 @@ import { StatusDot } from "@components/Common/StatusDot";
 import { Upload as ShareIcon } from "@components/Common/Icons";
 import { shareSurveyCode } from "@components/Interactive/CodeShare";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { ConnectionRequiredError } from "@bapp/domain";
+import { forgetRecentSurvey } from "@services/recentSurveys";
+import { formatDeletionDate } from "@services/legal";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<AdminStackParamList>,
@@ -65,6 +68,24 @@ export function SurveyStatusScreen(): React.JSX.Element {
     const surveyors = context?.surveyors;
     const [exporting, setExporting] = useState(false);
     const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
+    const [deleteStage, setDeleteStage] = useState<"confirm" | "deleting" | null>(null);
+    const isAdmin = !!survey && service.isAdmin(survey);
+
+    const handleDelete = async () => {
+        setDeleteStage("deleting");
+        try {
+            await service.deleteSurvey(surveyId);
+            await forgetRecentSurvey(surveyId, "admin");
+            await forgetRecentSurvey(surveyId, "surveyor");
+            setDeleteStage(null);
+            navigation.navigate("Welcome");
+        } catch (e) {
+            setDeleteStage(null);
+            setNotice(e instanceof ConnectionRequiredError
+                ? { title: "No connection", message: "Deleting a survey needs a connection, so it's removed for everyone at once. Try again when you have signal." }
+                : { title: "Couldn't delete the survey", message: "Some of it may already be deleted. Please try again; anything left is deleted automatically." });
+        }
+    };
 
     const handleExport = async () => {
         setExporting(true);
@@ -140,6 +161,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     {surveyors && (
                         <Text style={styles.subtext}>{doneCount} of {surveyors.length} surveyors completed</Text>
                     )}
+                    {survey?.expiresAt && (
+                        <Text style={styles.subtext}>Deleted automatically on {formatDeletionDate(survey.expiresAt)}</Text>
+                    )}
                 </Card>
                 {surveyorCode &&
                     <Card cardLabel="Surveyor Code">
@@ -206,9 +230,24 @@ export function SurveyStatusScreen(): React.JSX.Element {
                         </Expandable>
                     );
                 })}
-                <Text style={styles.expiryNote}>Surveys expire 90 days after they're created. Export your report before then.</Text>
+                <Text style={styles.expiryNote}>Surveys are deleted automatically. Export your report before then to keep a copy.</Text>
+                {isAdmin &&
+                    <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={() => setDeleteStage("confirm")}>
+                        <Text style={styles.delete}>Delete survey</Text>
+                    </TouchableOpacity>
+                }
             </ScrollView>
             <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} disabled={exporting} onPress={handleExport} />
+            <ConfirmModal
+                visible={deleteStage !== null}
+                destructive
+                loading={deleteStage === "deleting"}
+                title={deleteStage === "deleting" ? "Deleting survey…" : "Delete this survey?"}
+                message={deleteStage === "deleting" ? undefined : "It's deleted for everyone: you and every surveyor lose it, with its photos and observations. This can't be undone. Export the report first if you want a copy."}
+                confirmLabel="Delete"
+                onConfirm={() => void handleDelete()}
+                onCancel={() => setDeleteStage(null)}
+            />
             <ConfirmModal
                 visible={exporting || !!notice}
                 loading={exporting}
@@ -226,6 +265,12 @@ const styles = StyleSheet.create({
         ...screen.scrollContent,
         paddingVertical: 24,
         gap: 16,
+    },
+    delete: {
+        ...textStyles.inputText,
+        color: colours.red,
+        textAlign: "center",
+        paddingVertical: 8,
     },
     text: {
         ...textStyles.inputText,

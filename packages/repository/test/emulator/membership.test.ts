@@ -2,7 +2,7 @@
 // Firestore emulator under one rules set (RULES=adoption | membership; the
 // test:emulator script runs both). Each "device" is its own SDK instance with
 // its own cache and network switch, so offline behaviour is real, not mocked.
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, getDoc, getDocFromServer, getDocs, collection, query, where, setDoc, Timestamp } from 'firebase/firestore';
 import {
@@ -504,9 +504,14 @@ describe(`app settings (${RULES} rules)`, () => {
     const flags = new FirebaseAppFlags();
     await device.as(() => flags.refresh());
     expect(flags.legacyCodes()).toBe(true);
-    await seed({ 'config/flags': { legacyCodes: false } });
+    const changed = vi.fn();
+    flags.onChange(changed);
+    await seed({ 'config/flags': { legacyCodes: false, minVersionIos: '1.1.0' } });
     await device.as(() => flags.refresh());
     expect(flags.legacyCodes()).toBe(false);
+    expect(flags.text('minVersionIos')).toBe('1.1.0');
+    expect(flags.text('minVersionAndroid')).toBeNull();
+    expect(changed).toHaveBeenCalled();
   });
 
   it('keeps the last value offline', async () => {

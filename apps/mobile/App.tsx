@@ -15,6 +15,8 @@ import { SurveyServiceProvider } from '@services/surveyServiceContext';
 import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
 import { useFirebaseService } from './src/hooks/useFirebaseService';
 import { FirebaseConnectionError } from '@components/FirebaseConnectionError';
+import { UpdateRequired } from '@components/UpdateRequired';
+import { useUpdateRequired } from './src/hooks/useUpdateRequired';
 
 type AnyNavigationState = NavigationState | PartialState<NavigationState>;
 
@@ -40,10 +42,13 @@ export default function App(): React.JSX.Element | null {
   const [fontsLoaded] = useFonts({ OleoScript_700Bold, OpenSans_400Regular, OpenSans_600SemiBold, ArchivoBlack_400Regular });
   const { service, ready, failed, error, retry } = useFirebaseService();
   const [activeSurveyId, setActiveSurveyId] = useState<string | undefined>(undefined);
+  const update = useUpdateRequired();
 
   if (!fontsLoaded || !ready) return null;
 
-  const content = failed ? (
+  const content = update.required ? (
+    <UpdateRequired storeUrl={update.storeUrl} />
+  ) : failed ? (
     <FirebaseConnectionError onRetry={retry} detail={__DEV__ ? error?.message : undefined} />
   ) : (
     <NavigationContainer

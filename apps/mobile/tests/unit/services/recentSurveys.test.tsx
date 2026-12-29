@@ -45,11 +45,11 @@ describe('removeRecent', () => {
 });
 
 describe('pruneExpired', () => {
-    it('drops surveys created more than 90 days ago', () => {
+    it('drops surveys created more than 119 days ago', () => {
         const now = new Date('2026-10-09T00:00:00.000Z');
         const list = pruneExpired([
-            entry({ surveyId: 'fresh', surveyCreatedAt: '2026-07-12T00:00:00.000Z' }),
-            entry({ surveyId: 'expired', surveyCreatedAt: '2026-07-10T00:00:00.000Z' }),
+            entry({ surveyId: 'fresh', surveyCreatedAt: '2026-06-13T00:00:00.000Z' }),
+            entry({ surveyId: 'expired', surveyCreatedAt: '2026-06-11T00:00:00.000Z' }),
         ], now);
         expect(list.map((e) => e.surveyId)).toEqual(['fresh']);
     });

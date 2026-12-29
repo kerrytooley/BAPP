@@ -89,3 +89,12 @@ describe('InputCodeScreen', () => {
         expect(screen.queryByText('Codes are 6 letters or numbers')).toBeNull();
     });
 });
+
+describe('InputCodeScreen notice', () => {
+    it('tells surveyors who sees their data and that it is deleted automatically', () => {
+        renderWithService(<InputCodeScreen />, createMockService());
+        expect(screen.getByText(/Your name and observations are shared with this survey's admin and surveyors/)).toBeOnTheScreen();
+        expect(screen.getByText(/deleted automatically/)).toBeOnTheScreen();
+        expect(screen.getByText('Privacy notice')).toBeOnTheScreen();
+    });
+});

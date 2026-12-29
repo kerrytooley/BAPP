@@ -3,7 +3,8 @@ jest.mock('@react-navigation/native', () =>
 );
 
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { Animated } from 'react-native';
+import { Animated, Linking } from 'react-native';
+import { PRIVACY_URL, TERMS_URL } from '@services/legal';
 import { WelcomeScreen } from '@screens/WelcomeScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadRecentSurveys, recordRecentSurvey, RECENT_SURVEYS_KEY } from '@services/recentSurveys';
@@ -183,5 +184,18 @@ describe('WelcomeScreen', () => {
             fireEvent.press(screen.getByLabelText('Close recent surveys'));
             await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
         });
+    });
+});
+
+describe('WelcomeScreen footer', () => {
+    it('links to the privacy notice and terms', () => {
+        const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        renderWithService(<WelcomeScreen />, createMockService());
+
+        fireEvent.press(screen.getByText('Privacy'));
+        fireEvent.press(screen.getByText('Terms'));
+
+        expect(open).toHaveBeenCalledWith(PRIVACY_URL);
+        expect(open).toHaveBeenCalledWith(TERMS_URL);
     });
 });

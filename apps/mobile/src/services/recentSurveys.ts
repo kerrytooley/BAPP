@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Survey } from "@bapp/domain";
+import { SURVEY_RETENTION_DAYS, type Survey } from "@bapp/domain";
 
 export type RecentRole = "admin" | "surveyor";
 
@@ -11,6 +11,8 @@ export interface RecentSurvey {
     surveyorId?: string;
     surveyCreatedAt: string;
     lastOpenedAt: string;
+    /** When the survey is deleted automatically (absent for entries written by 1.0). */
+    expiresAt?: string;
     /**
      * This device is a member of the survey. Entries written by 1.0 (which had
      * no membership) lack it until the device adopts the survey.
@@ -19,7 +21,8 @@ export interface RecentSurvey {
 }
 
 export const RECENT_SURVEYS_KEY = "bapp.recentSurveys.v1";
-export const RECENT_SURVEY_LIFETIME_DAYS = 90;
+/** For entries without a deletion date (written by 1.0): the retention period. */
+export const RECENT_SURVEY_LIFETIME_DAYS = SURVEY_RETENTION_DAYS;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sameEntry = (a: Pick<RecentSurvey, "surveyId" | "role">, b: Pick<RecentSurvey, "surveyId" | "role">) =>
@@ -43,7 +46,9 @@ export function removeRecent(list: RecentSurvey[], key: Pick<RecentSurvey, "surv
 
 export function pruneExpired(list: RecentSurvey[], now: Date): RecentSurvey[] {
     const cutoff = now.getTime() - RECENT_SURVEY_LIFETIME_DAYS * DAY_MS;
-    return list.filter((e) => new Date(e.surveyCreatedAt).getTime() >= cutoff);
+    return list.filter((e) => (e.expiresAt
+        ? new Date(e.expiresAt).getTime() > now.getTime()
+        : new Date(e.surveyCreatedAt).getTime() >= cutoff));
 }
 
 function isRecentSurvey(value: unknown): value is RecentSurvey {
@@ -95,6 +100,7 @@ export async function recordRecentSurvey(
             surveyorId,
             surveyCreatedAt: survey.createdAt.toISOString(),
             lastOpenedAt: now.toISOString(),
+            expiresAt: survey.expiresAt?.toISOString(),
             adopted,
         }));
     } catch (e) {

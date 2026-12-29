@@ -26,7 +26,7 @@ export const buildSurvey = (overrides: Partial<Survey> = {}): Survey => ({
     adminUids: ['device-1'],
     termsVersion: 'draft-1',
     termsAcceptedAt: now,
-    // Recent-survey entries expire 90 days after creation, so keep surveys "new".
+    // Recent-survey entries expire 119 days after creation, so keep surveys "new".
     createdAt: new Date(),
     updatedAt: now,
     ...overrides,

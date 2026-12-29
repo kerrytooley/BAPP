@@ -9,11 +9,27 @@ import { describeError, repoLog } from './logger';
  *
  * - `legacyCodes` (default true): keep 1.0's way of finding surveys working
  *   (codes on the survey document). Turned off at the switch-over.
+ * - `minVersionIos` / `minVersionAndroid` (default none): older app versions
+ *   are asked to update. `storeUrlIos` / `storeUrlAndroid`: where to.
  */
 export class FirebaseAppFlags {
   private legacy = true;
+  private values: Record<string, unknown> = {};
+  private readonly listeners = new Set<() => void>();
 
   legacyCodes = (): boolean => this.legacy;
+
+  /** A string setting, or null when unset. */
+  text(key: 'minVersionIos' | 'minVersionAndroid' | 'storeUrlIos' | 'storeUrlAndroid'): string | null {
+    const value = this.values[key];
+    return typeof value === 'string' && value ? value : null;
+  }
+
+  /** Called after each change of settings. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
   async refresh(): Promise<void> {
     const ref = doc(getDb(), 'config', 'flags');
@@ -29,6 +45,9 @@ export class FirebaseAppFlags {
   }
 
   private apply(data: Record<string, unknown> | undefined): void {
-    if (typeof data?.legacyCodes === 'boolean') this.legacy = data.legacyCodes;
+    if (!data) return;
+    if (typeof data.legacyCodes === 'boolean') this.legacy = data.legacyCodes;
+    this.values = { ...data };
+    for (const listener of this.listeners) listener();
   }
 }

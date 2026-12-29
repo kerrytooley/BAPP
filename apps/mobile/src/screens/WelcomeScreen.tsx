@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from "@services/legal";
 import Logo from "@assets/illustrations/logo.svg"
 import { textStyles } from '@theme/fonts';
 import { colours } from '@theme/colours';
@@ -87,6 +88,13 @@ export function WelcomeScreen(): React.JSX.Element {
                 ]}
             />
             <Text style={styles.bappLogo}>BAPP</Text>
+            <View style={[styles.footer, { bottom: insets.bottom + 8 }]}>
+                <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy</Text>
+                <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(TERMS_URL)}>Terms</Text>
+                {SUPPORT_EMAIL && (
+                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>Support</Text>
+                )}
+            </View>
             <RecentSurveysPanel
                 visible={menuOpen}
                 surveys={surveys}
@@ -118,5 +126,15 @@ const styles = StyleSheet.create({
         bottom: 40,
         color: colours.light,
         textAlign: "center"
-    }
+    },
+    footer: {
+        position: "absolute",
+        flexDirection: "row",
+        gap: 24,
+    },
+    footerLink: {
+        ...textStyles.inputText,
+        color: colours.light,
+        textDecorationLine: "underline",
+    },
 })
