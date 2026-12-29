@@ -98,3 +98,15 @@ describe('storage', () => {
         errorSpy.mockRestore();
     });
 });
+
+describe('adoption flag', () => {
+    it('marks surveys recorded by this version as adopted (the device joined them)', async () => {
+        await recordRecentSurvey(buildSurvey(), 'admin');
+        expect((await loadRecentSurveys())[0].adopted).toBe(true);
+    });
+
+    it('keeps an entry unadopted when recorded so', async () => {
+        await recordRecentSurvey(buildSurvey(), 'admin', undefined, new Date(), { adopted: false });
+        expect((await loadRecentSurveys())[0].adopted).toBe(false);
+    });
+});

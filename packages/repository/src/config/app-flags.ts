@@ -1,0 +1,34 @@
+import { doc, getDocFromCache, getDocFromServer } from '@react-native-firebase/firestore';
+import { getDb } from './firebase-app';
+import { describeError, repoLog } from './logger';
+
+/**
+ * App settings from `config/flags`, written only with the Admin SDK (the rules
+ * let signed-in devices read it). Read from the cache at once, then refreshed
+ * from the server; until a value arrives, the defaults apply.
+ *
+ * - `legacyCodes` (default true): keep 1.0's way of finding surveys working
+ *   (codes on the survey document). Turned off at the switch-over.
+ */
+export class FirebaseAppFlags {
+  private legacy = true;
+
+  legacyCodes = (): boolean => this.legacy;
+
+  async refresh(): Promise<void> {
+    const ref = doc(getDb(), 'config', 'flags');
+    const cached = await getDocFromCache(ref).catch(() => null);
+    if (cached?.exists()) this.apply(cached.data());
+    try {
+      const snap = await getDocFromServer(ref);
+      if (snap.exists()) this.apply(snap.data());
+    } catch (error) {
+      // Offline, or the live rules don't expose config yet: keep what we have.
+      repoLog(`flags refresh skipped: ${describeError(error)}`);
+    }
+  }
+
+  private apply(data: Record<string, unknown> | undefined): void {
+    if (typeof data?.legacyCodes === 'boolean') this.legacy = data.legacyCodes;
+  }
+}

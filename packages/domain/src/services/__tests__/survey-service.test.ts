@@ -35,6 +35,7 @@ function createBackend() {
       lookup: (code: string) => gateway.lookup(code),
       join: async (surveyId: string, code: string, role: 'admin' | 'surveyor') => { gateway.signInAs(uid); return gateway.join(surveyId, code, role); },
       replaceCodes: async (...args: Parameters<InMemoryMembershipGateway['replaceCodes']>) => gateway.replaceCodes(...args),
+      legacyCode: (surveyId: string, role: 'admin' | 'surveyor') => gateway.legacyCode(surveyId, role),
     };
     const service = new SurveyService(
       surveyRepo, locationRepo, surveyorRepo, observationRepo, mediaRepo,
@@ -241,6 +242,55 @@ describe('SurveyService', () => {
     it("can't join before the device has ever signed in", async () => {
       const backend = createBackend();
       await expect(backend.device(null).service.joinSurvey('abc123')).rejects.toBeInstanceOf(NotSignedInError);
+    });
+  });
+
+  describe('adopting surveys used under 1.0', () => {
+    // 1.0 had no membership: a device that used a survey under 1.0 joins it with
+    // the code still on the survey document, while that's readable (adoption window).
+    it('makes an admin from 1.0 an admin, able to see the codes and re-enter offline', async () => {
+      const backend = createBackend();
+      const { service, codeDirectory } = backend.device('old-admin');
+      await expect(service.adoptSurvey('bift', 'admin')).resolves.toBe(true);
+      const survey = await service.getSurvey('bift');
+      expect(survey.adminUids).toEqual(['old-admin']);
+      expect(survey.memberUids).toEqual(['old-admin']);
+      expect(await service.getCodes('bift')).toEqual({ adminCode: 'abcdef', surveyorCode: '123456' });
+      expect(await codeDirectory.get('abcdef')).toEqual({ surveyId: 'bift', role: 'admin' });
+    });
+
+    it('makes a surveyor from 1.0 a member only', async () => {
+      const backend = createBackend();
+      const { service } = backend.device('old-surveyor');
+      await expect(service.adoptSurvey('bift', 'surveyor')).resolves.toBe(true);
+      const survey = await service.getSurvey('bift');
+      expect(survey.memberUids).toEqual(['old-surveyor']);
+      expect(survey.adminUids).toEqual([]);
+    });
+
+    it("doesn't join again when the device is already in", async () => {
+      const backend = createBackend();
+      const { service, membership } = backend.device('admin-device');
+      const created = await service.createSurvey();
+      const join = vi.spyOn(membership, 'join');
+      await expect(service.adoptSurvey(created.id, 'admin')).resolves.toBe(true);
+      expect(join).not.toHaveBeenCalled();
+    });
+
+    it('reports false, without throwing, when the code is no longer readable or the device is offline', async () => {
+      const backend = createBackend();
+      const { service, membership } = backend.device('late');
+      vi.spyOn(membership, 'legacyCode').mockResolvedValueOnce(null);
+      await expect(service.adoptSurvey('bift', 'surveyor')).resolves.toBe(false);
+      vi.spyOn(membership, 'legacyCode').mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+      await expect(service.adoptSurvey('bift', 'surveyor')).resolves.toBe(false);
+      expect((await service.getSurvey('bift')).memberUids).toEqual([]);
+    });
+
+    it('reports false before the device has signed in', async () => {
+      const backend = createBackend();
+      const { service } = backend.device(null);
+      await expect(service.adoptSurvey('bift', 'surveyor')).resolves.toBe(false);
     });
   });
 

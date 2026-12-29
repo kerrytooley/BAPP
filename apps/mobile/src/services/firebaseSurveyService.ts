@@ -1,6 +1,8 @@
 import { FieldValidator, SurveyService } from '@bapp/domain';
 import { identifyUser, logEvent, reportError } from '@services/crashReporting';
 import { initAppCheck } from '@services/appCheck';
+import { SecureCodeDirectory } from '@services/codeDirectory';
+import { adoptRecentSurveys } from '@services/membershipMigration';
 
 /**
  * Firebase (react-native-firebase) backend wiring. Kept in its own module so the
@@ -37,13 +39,6 @@ export function emulatorConfig(defaults: EmulatorConfig): EmulatorConfig | undef
     };
 }
 
-/**
- * Whether 1.0's way of finding surveys (codes on the survey document) is still
- * supported: written on create and used as a lookup fallback. On until the
- * switch-over.
- */
-const legacyCodesEnabled = (): boolean => true;
-
 /** Build the Firebase backend, initialising the native SDK (+ emulators if requested). */
 export async function createFirebaseSurveyService(): Promise<SurveyService> {
     const {
@@ -57,6 +52,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         FirebaseObservationRepository,
         FirebaseMediaRepository,
         FirebaseMembershipGateway,
+        FirebaseAppFlags,
     } = await import('@bapp/repository/firebase');
     const { onAuthStateChanged } = await import('@react-native-firebase/auth');
 
@@ -72,7 +68,10 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     await initFirebase({ emulator });
     onAuthStateChanged(getFirebaseAuth(), (user) => identifyUser(user?.uid ?? null));
 
-    const surveyRepo = new FirebaseSurveyRepository({ legacyCodeFields: legacyCodesEnabled });
+    // config/flags.legacyCodes: whether 1.0's way of finding surveys (codes on
+    // the survey document) is still supported. On until the switch-over.
+    const flags = new FirebaseAppFlags();
+    const surveyRepo = new FirebaseSurveyRepository({ legacyCodeFields: flags.legacyCodes });
     const locationRepo = new FirebaseLocationRepository();
     const surveyorRepo = new FirebaseSurveyorRepository();
     const observationRepo = new FirebaseObservationRepository();
@@ -94,13 +93,30 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
         reportError(error, '[firebase] failed to resume pending media uploads');
     });
 
-    return new SurveyService(
+    const service = new SurveyService(
         surveyRepo,
         locationRepo,
         surveyorRepo,
         observationRepo,
         mediaRepo,
         new FieldValidator(),
-        new FirebaseMembershipGateway({ legacyLookup: legacyCodesEnabled }),
+        new FirebaseMembershipGateway({ legacyLookup: flags.legacyCodes }),
+        new SecureCodeDirectory(),
     );
+
+    // Once signed in: fetch the flags, then (during the adoption window) join
+    // the surveys this device used under 1.0. Fire-and-forget; retried next launch.
+    const stopWaiting = onAuthStateChanged(getFirebaseAuth(), (user) => {
+        if (!user) return;
+        stopWaiting();
+        void flags.refresh()
+            .then(async () => {
+                if (!flags.legacyCodes()) return;
+                const { adopted, pending } = await adoptRecentSurveys(service);
+                if (adopted || pending) logEvent(`[membership] adopted ${adopted} survey(s), ${pending} pending`);
+            })
+            .catch((error) => reportError(error, '[membership] adopting recent surveys failed'));
+    });
+
+    return service;
 }

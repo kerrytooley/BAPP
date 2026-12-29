@@ -156,6 +156,18 @@ export class FirebaseMembershipGateway implements MembershipGateway {
     return snap?.exists() ? toDateOrNull(snap.data()?.expiresAt) : null;
   }
 
+  /** Server-only, like lookup. Refused (null) once the membership rules are live. */
+  async legacyCode(surveyId: string, role: SurveyRole): Promise<string | null> {
+    try {
+      const snap = await getDocFromServer(doc(getDb(), 'surveys', surveyId));
+      const code = snap.exists() ? snap.data()?.[role === 'admin' ? 'adminCode' : 'surveyorCode'] : null;
+      return typeof code === 'string' ? code : null;
+    } catch (error) {
+      if (errorCode(error) === 'permission-denied') return null;
+      throw error;
+    }
+  }
+
   /**
    * One batch: new codes (private/codes and joinCodes), the old joinCodes
    * deleted, and the removed devices taken off the member lists. Their joins

@@ -20,6 +20,7 @@ import { FirebaseLocationRepository } from '../../src/locations/firebase-locatio
 import { FirebaseSurveyorRepository } from '../../src/surveyors/firebase-surveyor-repository';
 import { FirebaseObservationRepository } from '../../src/observations/firebase-observation-repository';
 import { FirebaseMembershipGateway } from '../../src/membership/firebase-membership-gateway';
+import { FirebaseAppFlags } from '../../src/config/app-flags';
 import { createDevice, destroyAllDevices, goOffline, goOnline, synced, use, type Device } from './devices';
 import { RULES, startRules } from './rules';
 
@@ -467,5 +468,56 @@ describe.runIf(!membershipRules)('1.0 and 1.1 side by side (adoption rules)', ()
       return service.getSurveyContext(survey.id);
     });
     expect(context.locations.map((l) => l.name)).toContain('From 1.0');
+  });
+});
+
+describe(`adopting surveys used under 1.0 (${RULES} rules)`, () => {
+  it(membershipRules
+    ? 'is refused once the membership rules are live: the device has to enter its code again'
+    : 'lets a 1.1 device join, without a code, the surveys it used under 1.0', async () => {
+    const codes = { adminCode: 'old777', surveyorCode: 'old888' };
+    await seedLegacySurvey('legacy-4', codes, { backfilled: true });
+    const admin = app('old-admin');
+    const surveyor = app('old-surveyor');
+    const adopted = await admin.as(({ service }) => service.adoptSurvey('legacy-4', 'admin'));
+    const adoptedSurveyor = await surveyor.as(({ service }) => service.adoptSurvey('legacy-4', 'surveyor'));
+    expect(adopted).toBe(!membershipRules);
+    expect(adoptedSurveyor).toBe(!membershipRules);
+    if (!membershipRules) {
+      expect(await serverDoc('surveys/legacy-4')).toMatchObject({ memberUids: ['old-admin', 'old-surveyor'], adminUids: ['old-admin'] });
+    }
+  });
+
+  it.runIf(!membershipRules)('keeps working for a device after the switch-over, once adopted', async () => {
+    const codes = { adminCode: 'old999', surveyorCode: 'old000' };
+    await seedLegacySurvey('legacy-5', codes, { backfilled: false });
+    const device = app('old-surveyor');
+    expect(await device.as(({ service }) => service.adoptSurvey('legacy-5', 'surveyor'))).toBe(true);
+    expect(await serverDoc('surveys/legacy-5')).toMatchObject({ memberUids: ['old-surveyor'] });
+    expect(await serverDoc('surveys/legacy-5/joins/old-surveyor')).toMatchObject({ code: 'old000' });
+  });
+});
+
+describe(`app settings (${RULES} rules)`, () => {
+  it('defaults to keeping 1.0 lookups, and follows config/flags', async () => {
+    const device = app('admin-1');
+    const flags = new FirebaseAppFlags();
+    await device.as(() => flags.refresh());
+    expect(flags.legacyCodes()).toBe(true);
+    await seed({ 'config/flags': { legacyCodes: false } });
+    await device.as(() => flags.refresh());
+    expect(flags.legacyCodes()).toBe(false);
+  });
+
+  it('keeps the last value offline', async () => {
+    await seed({ 'config/flags': { legacyCodes: false } });
+    const device = app('admin-1');
+    const flags = new FirebaseAppFlags();
+    await device.as(async ({ device: d }) => {
+      await flags.refresh();
+      await goOffline(d);
+      await flags.refresh();
+    });
+    expect(flags.legacyCodes()).toBe(false);
   });
 });

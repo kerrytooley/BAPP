@@ -140,4 +140,11 @@ describe('adoption rules: 1.1 clients', () => {
     await assertFails(db('alice').doc('joinCodes/abcdef').set({ surveyId: 's', role: 'owner', expiresAt: ts(DAY) }));
     await assertFails(db('alice').doc('joinCodes/abcdef').set({ surveyId: 's', role: 'admin', extra: 1 }));
   });
+  it('lets a signed-in device read app settings, and nobody write them', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('config/flags').set({ legacyCodes: true }));
+    await assertSucceeds(db('alice').doc('config/flags').get());
+    await assertFails(db(null).doc('config/flags').get());
+    await assertFails(db('alice').doc('config/flags').set({ legacyCodes: false }));
+    await assertFails(db('alice').collection('config').get());
+  });
 });

@@ -87,6 +87,28 @@ export class SurveyService {
     return this.enterWithCode(surveyorCode, 'surveyor');
   }
 
+  /**
+   * Make this device a member of a survey it used under 1.0, which had no
+   * membership, by joining with the code 1.0 kept on the survey. Run while the
+   * adoption rules are live, so existing users keep their surveys after the
+   * switch-over. Resolves whether the device is now in; never throws.
+   */
+  async adoptSurvey(surveyId: string, role: SurveyRole): Promise<boolean> {
+    try {
+      const uid = this.membership.currentUid();
+      if (!uid) return false;
+      const known = await this.surveyRepository.findById(surveyId).catch(() => null);
+      if (known && known.memberUids.includes(uid) && (role !== 'admin' || known.adminUids.includes(uid))) return true;
+      const code = await this.membership.legacyCode(surveyId, role);
+      if (!code) return false;
+      await this.membership.join(surveyId, code, role);
+      await this.codeDirectory.put(code, { surveyId, role });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** This device's identity, or null before its first sign-in. */
   currentUid(): string | null {
     return this.membership.currentUid();

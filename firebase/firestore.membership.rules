@@ -161,6 +161,12 @@ service cloud.firestore {
       }
     }
 
+    // App settings (e.g. flags.legacyCodes), written only with the Admin SDK.
+    match /config/{docId} {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
     // code -> { surveyId, role, expiresAt }. Point lookups only, never listed.
     match /joinCodes/{code} {
       function target() { return /databases/$(database)/documents/surveys/$(request.resource.data.surveyId); }

@@ -47,6 +47,11 @@ export interface MembershipGateway {
    * The old codes stop working. Needs a connection.
    */
   replaceCodes(surveyId: string, previous: SurveyCodes, next: SurveyCodes, remove: MemberRemoval): Promise<void>;
+  /**
+   * The code for `role` as 1.0 stored it, on the survey document. Readable only
+   * while the adoption rules are live; null once it isn't (or was never there).
+   */
+  legacyCode(surveyId: string, role: SurveyRole): Promise<string | null>;
 }
 
 /**

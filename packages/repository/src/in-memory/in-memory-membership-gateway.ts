@@ -38,6 +38,12 @@ export class InMemoryMembershipGateway implements MembershipGateway, Identity {
     this.surveys.addMember(surveyId, this.uid, role);
   }
 
+  async legacyCode(surveyId: string, role: SurveyRole): Promise<string | null> {
+    if (this.offline) throw Object.assign(new Error('offline'), { code: 'unavailable' });
+    const codes = this.surveys.storedCodes(surveyId);
+    return codes ? (role === 'admin' ? codes.adminCode : codes.surveyorCode) : null;
+  }
+
   async replaceCodes(surveyId: string, previous: SurveyCodes, next: SurveyCodes, remove: MemberRemoval): Promise<void> {
     const current = await this.surveys.getCodes(surveyId);
     if (!current || current.adminCode !== previous.adminCode) {

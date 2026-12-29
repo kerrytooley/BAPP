@@ -35,8 +35,10 @@ export function WelcomeScreen(): React.JSX.Element {
         setFailed(null);
         setOpening(entry);
         try {
+            // A survey used under 1.0: join it first, while that's still possible.
+            const adopted = entry.adopted || await service.adoptSurvey(entry.surveyId, entry.role);
             const context = await service.getSurveyContext(entry.surveyId);
-            void recordRecentSurvey(context.survey, entry.role, entry.surveyorId);
+            void recordRecentSurvey(context.survey, entry.role, entry.surveyorId, undefined, { adopted });
             closeMenu();
             if (entry.role === "admin") {
                 navigation.navigate("Admin", { screen: "SurveyStatusScreen", params: { surveyId: entry.surveyId } });

@@ -167,6 +167,12 @@ export class InMemorySurveyRepository implements SurveyRepository {
 
   // --- Membership (used by InMemoryMembershipGateway) ---
 
+  /** A survey's codes regardless of who's asking (the gateway's view of the backend). */
+  storedCodes(surveyId: string): SurveyCodes | null {
+    const codes = this.codes.get(surveyId);
+    return codes ? { ...codes } : null;
+  }
+
   /** The survey and role a code belongs to, or null. */
   resolveCode(code: string): CodeTarget | null {
     for (const [surveyId, codes] of this.codes) {

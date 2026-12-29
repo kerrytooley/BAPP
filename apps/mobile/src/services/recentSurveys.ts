@@ -11,6 +11,11 @@ export interface RecentSurvey {
     surveyorId?: string;
     surveyCreatedAt: string;
     lastOpenedAt: string;
+    /**
+     * This device is a member of the survey. Entries written by 1.0 (which had
+     * no membership) lack it until the device adopts the survey.
+     */
+    adopted?: boolean;
 }
 
 export const RECENT_SURVEYS_KEY = "bapp.recentSurveys.v1";
@@ -24,7 +29,11 @@ const byLastOpened = (a: RecentSurvey, b: RecentSurvey) => b.lastOpenedAt.locale
 
 export function upsertRecent(list: RecentSurvey[], entry: RecentSurvey): RecentSurvey[] {
     const existing = list.find((e) => sameEntry(e, entry));
-    const merged = { ...entry, surveyorId: entry.surveyorId ?? existing?.surveyorId };
+    const merged = {
+        ...entry,
+        surveyorId: entry.surveyorId ?? existing?.surveyorId,
+        adopted: entry.adopted ?? existing?.adopted,
+    };
     return [merged, ...list.filter((e) => !sameEntry(e, entry))].sort(byLastOpened);
 }
 
@@ -74,6 +83,7 @@ export async function recordRecentSurvey(
     role: RecentRole,
     surveyorId?: string,
     now: Date = new Date(),
+    { adopted = true }: { adopted?: boolean } = {},
 ): Promise<void> {
     try {
         const list = await read();
@@ -85,10 +95,20 @@ export async function recordRecentSurvey(
             surveyorId,
             surveyCreatedAt: survey.createdAt.toISOString(),
             lastOpenedAt: now.toISOString(),
+            adopted,
         }));
     } catch (e) {
         console.error("Failed to record recent survey", e);
     }
+}
+
+/** Entries this device hasn't adopted yet (written by 1.0). */
+export async function unadoptedRecentSurveys(): Promise<RecentSurvey[]> {
+    return (await loadRecentSurveys()).filter((e) => !e.adopted);
+}
+
+export async function markAdopted(surveyId: string, role: RecentRole): Promise<void> {
+    await write((await read()).map((e) => (sameEntry(e, { surveyId, role }) ? { ...e, adopted: true } : e)));
 }
 
 export async function forgetRecentSurvey(surveyId: string, role: RecentRole): Promise<void> {

@@ -5,7 +5,8 @@ jest.mock('@react-navigation/native', () =>
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { Animated } from 'react-native';
 import { WelcomeScreen } from '@screens/WelcomeScreen';
-import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadRecentSurveys, recordRecentSurvey, RECENT_SURVEYS_KEY } from '@services/recentSurveys';
 import { buildContext, buildLocation, buildSurvey, buildSurveyor } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
 import { mockNavigate, resetNavigationMock } from '../../helpers/reactNavigationMock';
@@ -64,6 +65,34 @@ describe('WelcomeScreen', () => {
                 expect(mockNavigate).toHaveBeenCalledWith('Admin', { screen: 'SurveyStatusScreen', params: { surveyId: 'survey-1' } }),
             );
             await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
+        });
+
+        it('first makes this device a member of a survey it used under 1.0', async () => {
+            await AsyncStorage.setItem(RECENT_SURVEYS_KEY, JSON.stringify([{
+                surveyId: 'survey-1', role: 'admin', name: 'Dusk count', postcode: 'SW1A 1AA',
+                surveyCreatedAt: new Date().toISOString(), lastOpenedAt: new Date().toISOString(),
+            }]));
+            const order: string[] = [];
+            const service = createMockService({
+                adoptSurvey: jest.fn(async (_id: string, _role: 'admin' | 'surveyor') => { order.push('adopt'); return true; }),
+                getSurveyContext: jest.fn(async (_id: string) => { order.push('read'); return buildContext({ survey }); }),
+            });
+            renderWithService(<WelcomeScreen />, service);
+            await openMenu();
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+            expect(order).toEqual(['adopt', 'read']);
+            expect(service.adoptSurvey).toHaveBeenCalledWith('survey-1', 'admin');
+        });
+
+        it("doesn't adopt again a survey this version already joined", async () => {
+            await recordRecentSurvey(survey, 'admin');
+            const service = createMockService({ getSurveyContext: jest.fn().mockResolvedValue(buildContext({ survey })) });
+            renderWithService(<WelcomeScreen />, service);
+            await openMenu();
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+            expect(service.adoptSurvey).not.toHaveBeenCalled();
         });
 
         it('asks a returning surveyor to confirm the survey first', async () => {
