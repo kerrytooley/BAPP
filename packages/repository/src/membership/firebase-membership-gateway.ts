@@ -28,11 +28,29 @@ export interface FirebaseMembershipGatewayOptions {
   /**
    * Fall back to finding a code on the survey documents, for 1.0 surveys that
    * have no joinCodes entry yet. On until the backfill and switch-over
-   * (Remote Config `legacy_code_lookup`).
+   * (`config/flags` `legacyCodes`).
    */
   legacyLookup?: () => boolean;
   /** How long a join waits for the server to accept it before carrying on. */
   joinAckTimeoutMs?: number;
+  /**
+   * How long a code lookup waits for the server. With no signal, Firestore can
+   * take half a minute to decide it's offline; this answers "couldn't check"
+   * sooner (an `unavailable` error), so the user knows to try again later.
+   */
+  lookupTimeoutMs?: number;
+}
+
+/** Reject with `unavailable` if `promise` hasn't settled by `deadline` (epoch ms). */
+function beforeDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error('The server did not answer in time'), { code: 'unavailable' })),
+      Math.max(deadline - Date.now(), 0),
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -44,10 +62,12 @@ export interface FirebaseMembershipGatewayOptions {
 export class FirebaseMembershipGateway implements MembershipGateway {
   private readonly legacyLookup: () => boolean;
   private readonly joinAckTimeoutMs: number;
+  private readonly lookupTimeoutMs: number;
 
-  constructor({ legacyLookup = () => true, joinAckTimeoutMs = 10_000 }: FirebaseMembershipGatewayOptions = {}) {
+  constructor({ legacyLookup = () => true, joinAckTimeoutMs = 10_000, lookupTimeoutMs = 8_000 }: FirebaseMembershipGatewayOptions = {}) {
     this.legacyLookup = legacyLookup;
     this.joinAckTimeoutMs = joinAckTimeoutMs;
+    this.lookupTimeoutMs = lookupTimeoutMs;
   }
 
   currentUid(): string | null {
@@ -79,7 +99,8 @@ export class FirebaseMembershipGateway implements MembershipGateway {
 
   /** Server-only: a cached "no such code" could be stale, and codes must be checked against what's live. */
   async lookup(code: string): Promise<CodeTarget | null> {
-    const snap = await getDocFromServer(doc(getDb(), 'joinCodes', code)).catch((error: unknown) => {
+    const deadline = Date.now() + this.lookupTimeoutMs;
+    const snap = await beforeDeadline(getDocFromServer(doc(getDb(), 'joinCodes', code)), deadline).catch((error: unknown) => {
       repoLog(`code lookup failed: ${describeError(error)}`);
       throw error;
     });
@@ -95,7 +116,7 @@ export class FirebaseMembershipGateway implements MembershipGateway {
       return null;
     }
     for (const [field, role] of [['adminCode', 'admin'], ['surveyorCode', 'surveyor']] as const) {
-      const found = await this.legacyQuery(field, code);
+      const found = await this.legacyQuery(field, code, deadline);
       if (found) {
         repoLog(`code lookup: found ${found} (legacy)`);
         return { surveyId: found, role };
@@ -106,9 +127,12 @@ export class FirebaseMembershipGateway implements MembershipGateway {
   }
 
   /** 1.0 surveys keep their codes on the survey document. Denied once the membership rules are live: treated as no match. */
-  private async legacyQuery(field: 'adminCode' | 'surveyorCode', code: string): Promise<string | null> {
+  private async legacyQuery(field: 'adminCode' | 'surveyorCode', code: string, deadline: number): Promise<string | null> {
     try {
-      const snap = await getDocsFromServer(query(collection(getDb(), 'surveys'), where(field, '==', code), limit(1)));
+      const snap = await beforeDeadline(
+        getDocsFromServer(query(collection(getDb(), 'surveys'), where(field, '==', code), limit(1))),
+        deadline,
+      );
       return snap.empty ? null : snap.docs[0].id;
     } catch (error) {
       if (errorCode(error) === 'permission-denied') return null;

@@ -3,6 +3,7 @@
     "name": "BAPP",
     "slug": "bapp",
     "version": "1.1.0",
+    "scheme": "bapp",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -16,7 +17,10 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:join.bapp-app.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -25,7 +29,24 @@
       },
       "package": "com.bapp.mobile",
       "versionCode": 1,
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "join.bapp-app.com",
+              "pathPrefix": "/j"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",

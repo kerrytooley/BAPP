@@ -198,4 +198,11 @@ describe('WelcomeScreen footer', () => {
         expect(open).toHaveBeenCalledWith(PRIVACY_URL);
         expect(open).toHaveBeenCalledWith(TERMS_URL);
     });
+
+    it('opens an email to support', () => {
+        const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        renderWithService(<WelcomeScreen />, createMockService());
+        fireEvent.press(screen.getByText('Support'));
+        expect(open).toHaveBeenCalledWith('mailto:support@bapp-app.com');
+    });
 });

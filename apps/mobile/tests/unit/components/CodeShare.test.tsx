@@ -20,6 +20,28 @@ describe('CodeShare', () => {
         expect(shareSpy.mock.calls[0][0].message).toContain('BAT123');
     });
 
+    it("shares a surveyor code as a link that joins the survey, and never a placeholder", async () => {
+        const shareSpy = jest
+            .spyOn(Share, 'share')
+            .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+        render(<CodeShare value="k3x9pq" codeType="surveyor" />);
+        fireEvent.press(screen.getByLabelText('Share survey code'));
+        await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
+        const { message } = shareSpy.mock.calls[0][0] as { message: string };
+        expect(message).toContain('https://join.bapp-app.com/j#k3x9pq');
+        expect(message).not.toContain('example.com');
+    });
+
+    it('never shares an admin code as a link', async () => {
+        const shareSpy = jest
+            .spyOn(Share, 'share')
+            .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+        render(<CodeShare value="adm123" codeType="admin" />);
+        fireEvent.press(screen.getByLabelText('Share survey code'));
+        await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
+        expect((shareSpy.mock.calls[0][0] as { message: string }).message).not.toContain('join.bapp-app.com');
+    });
+
     it('shares the admin code with a short intro for an admin code type', async () => {
         const shareSpy = jest
             .spyOn(Share, 'share')
@@ -37,7 +59,7 @@ describe('CodeShare', () => {
         render(<CodeShare value="BAT123" />);
         fireEvent.press(screen.getByLabelText('Share survey code'));
         await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
-        expect(shareSpy.mock.calls[0][0].message).toContain('Join my survey!');
+        expect(shareSpy.mock.calls[0][0].message).toContain('Join my bat survey');
     });
 
     it('logs an error when sharing fails', async () => {

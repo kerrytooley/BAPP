@@ -5,8 +5,8 @@ import { Title } from "@components/Common/Titles";
 import { SurveyorStackParamList } from "@navigators/SurveyorNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { screen } from "@theme/screen";
-import React, { useState } from "react"
-import { useNavigation } from "@react-navigation/native";
+import React, { useEffect, useRef, useState } from "react"
+import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { useSurveyService } from "../../services/surveyServiceContext";
 import PadlockIllustration from "@assets/illustrations/padlock.svg"
@@ -21,7 +21,9 @@ export const JOIN_FAILED_MESSAGE = "Couldn't load the survey. Check your connect
 
 export function InputCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
-    const [code, setCode] = useState('');
+    // Opened from a survey link: the code is filled in and joined straight away.
+    const { linkCode, linkAt } = useRoute<RouteProp<SurveyorStackParamList, 'InputCodeScreen'>>().params ?? {};
+    const [code, setCode] = useState(linkCode ?? '');
     const [joinError, setJoinError] = useState<string | null>(null);
     const service = useSurveyService();
     const codeError = validateSurveyCode(code);
@@ -31,6 +33,30 @@ export function InputCodeScreen(): React.JSX.Element {
         setCode(value);
         setJoinError(null);
     };
+
+    const join = async (value: string) => {
+        try {
+            logEvent('Joining survey with a surveyor code');
+            const surveyContext = await service.joinSurvey(value);
+            void recordRecentSurvey(surveyContext.survey, "surveyor");
+
+            logEvent(`Joined survey ${surveyContext.survey.id} using a surveyor code`);
+            navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
+        } catch (e) {
+            reportError(e, 'Error joining survey with a surveyor code');
+            setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
+        }
+    };
+
+    // Each tap on a link (linkAt) joins once, even if the screen re-renders.
+    const joinedLink = useRef<number | undefined>(undefined);
+    useEffect(() => {
+        if (!linkCode || linkAt === undefined || joinedLink.current === linkAt) return;
+        joinedLink.current = linkAt;
+        setCode(linkCode);
+        setJoinError(null);
+        void join(linkCode);
+    }, [linkCode, linkAt]);
 
     return (
         <View style={screen.justifyScreen} >
@@ -55,20 +81,7 @@ export function InputCodeScreen(): React.JSX.Element {
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
-                        onPress={async () => {
-                            try {
-                                logEvent('Joining survey with a surveyor code');
-                                const surveyContext = await service.joinSurvey(code);
-                                void recordRecentSurvey(surveyContext.survey, "surveyor");
-
-                                logEvent(`Joined survey ${surveyContext.survey.id} using a surveyor code`);
-                                navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
-                            } catch (e) {
-                                reportError(e, 'Error joining survey with a surveyor code');
-                                setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
-                            }
-                        }
-                        }
+                        onPress={() => join(code)}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >

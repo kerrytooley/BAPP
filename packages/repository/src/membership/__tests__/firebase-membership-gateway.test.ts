@@ -70,6 +70,33 @@ describe('FirebaseMembershipGateway.lookup', () => {
     await expect(new FirebaseMembershipGateway().lookup('abc123')).rejects.toBe(offline);
   });
 
+  it("gives up after a few seconds when the server doesn't answer (no signal), as couldn't check", async () => {
+    vi.useFakeTimers();
+    try {
+      getDocFromServer.mockReturnValue(new Promise(() => {}));
+      const result = new FirebaseMembershipGateway({ lookupTimeoutMs: 8_000 }).lookup('abc123');
+      const settled = expect(result).rejects.toMatchObject({ code: 'unavailable' });
+      await vi.advanceTimersByTimeAsync(8_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('times out the 1.0 fallback too', async () => {
+    vi.useFakeTimers();
+    try {
+      getDocFromServer.mockResolvedValue(missing);
+      getDocsFromServer.mockReturnValue(new Promise(() => {}));
+      const result = new FirebaseMembershipGateway({ lookupTimeoutMs: 8_000 }).lookup('abc123');
+      const settled = expect(result).rejects.toMatchObject({ code: 'unavailable' });
+      await vi.advanceTimersByTimeAsync(8_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never logs the code itself', async () => {
     getDocFromServer.mockResolvedValueOnce(found({ surveyId: 's1', role: 'admin' })).mockResolvedValue(missing);
     getDocsFromServer.mockResolvedValue(noMatch);

@@ -59,7 +59,7 @@ Then('this phone has become an admin of the survey', async () => {
 
 When('the admin deletes the survey', async () => {
     const link = byTestId('delete-survey');
-    await scrollIntoView(link, 'down');
+    await scrollIntoView(link, 'up');
     await tap(link);
     await expect(byText('Delete this survey?')).toBeDisplayed();
     await tap(byId('Delete'));

@@ -4,13 +4,14 @@ jest.mock('@react-navigation/native', () =>
 
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { SurveyNotFoundError } from '@bapp/domain';
-import { InputCodeScreen } from '@screens/Surveyor/InputCodeScreen';
+import { InputCodeScreen, JOIN_FAILED_MESSAGE } from '@screens/Surveyor/InputCodeScreen';
 import { loadRecentSurveys } from '@services/recentSurveys';
 import { buildContext, buildSurvey } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
 import {
     mockNavigate,
     resetNavigationMock,
+    setRouteParams,
 } from '../../helpers/reactNavigationMock';
 
 beforeEach(resetNavigationMock);
@@ -95,5 +96,36 @@ describe('InputCodeScreen for a surveyor', () => {
         renderWithService(<InputCodeScreen />, createMockService());
         expect(screen.queryByText(/shared with this survey's admin/)).toBeNull();
         expect(screen.queryByTestId('terms-checkbox')).toBeNull();
+    });
+});
+
+describe('InputCodeScreen opened from a survey link', () => {
+    afterEach(() => setRouteParams({}));
+
+    it('fills in the code and joins straight away', async () => {
+        setRouteParams({ linkCode: 'k3x9pq', linkAt: 1 });
+        const service = createMockService({
+            joinSurvey: jest.fn().mockResolvedValue(buildContext({ survey: buildSurvey({ id: 'linked' }) })),
+        });
+        renderWithService(<InputCodeScreen />, service);
+
+        expect(screen.getByDisplayValue('k3x9pq')).toBeOnTheScreen();
+        await waitFor(() => expect(service.joinSurvey).toHaveBeenCalledWith('k3x9pq'));
+        expect(service.joinSurvey).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith('CodeConfirmationScreen', { surveyId: 'linked' });
+    });
+
+    it("shows the usual message when there's no signal, keeping the code to try again", async () => {
+        setRouteParams({ linkCode: 'k3x9pq', linkAt: 2 });
+        const service = createMockService({
+            joinSurvey: jest.fn()
+                .mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'firestore/unavailable' }))
+                .mockResolvedValue(buildContext({ survey: buildSurvey({ id: 'linked' }) })),
+        });
+        renderWithService(<InputCodeScreen />, service);
+
+        expect(await screen.findByText(JOIN_FAILED_MESSAGE)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('CodeConfirmationScreen', { surveyId: 'linked' }));
     });
 });

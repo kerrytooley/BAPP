@@ -4,8 +4,8 @@ import { CURRENT_TERMS_VERSION } from "@bapp/domain";
 /** Published from kerrytooley/BAPP-Privacy-Policy (the authoritative copy). */
 export const PRIVACY_URL = "https://kerrytooley.github.io/BAPP-Privacy-Policy/";
 export const TERMS_URL = "https://kerrytooley.github.io/BAPP-Privacy-Policy/terms.html";
-/** Not agreed yet (Kerry to-do); the Support link is hidden until it is set. */
-export const SUPPORT_EMAIL: string | null = null;
+/** Shown on the welcome screen and in the privacy notice. */
+export const SUPPORT_EMAIL: string | null = "support@bapp-app.com";
 
 const termsKey = (version: string) => `bapp.termsAccepted.${version}`;
 
