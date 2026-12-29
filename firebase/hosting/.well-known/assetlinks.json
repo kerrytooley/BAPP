@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bapp.mobile",
+      "sha256_cert_fingerprints": [
+        "D6:D9:6A:49:EB:41:4C:AA:29:F0:03:3C:E3:63:0F:D3:E0:E9:9B:50:60:9D:BC:DA:6C:55:8F:EE:98:F0:8F:25",
+        "12:28:74:B2:97:F5:C5:BB:03:9B:FF:08:E2:DD:A5:28:92:E6:84:2D:CE:DB:E6:BF:03:13:96:1E:A3:8E:49:D5",
+        "AE:59:EA:3C:B8:DA:B1:1D:54:4E:D1:8A:08:DD:85:11:81:77:A9:3D:6D:B4:6D:A2:DA:F6:3C:3D:72:9F:72:70"
+      ]
+    }
+  }
+]

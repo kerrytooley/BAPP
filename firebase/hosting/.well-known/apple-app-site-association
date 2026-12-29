@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["C65QP398F7.com.bapp.mobile"],
+        "components": [
+          { "/": "/j", "comment": "Survey join link; the code is in the fragment" },
+          { "/": "/j/", "comment": "Survey join link with trailing slash" }
+        ]
+      }
+    ]
+  }
+}
