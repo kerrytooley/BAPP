@@ -41,12 +41,13 @@ describe('CodeConfirmationScreen', () => {
         expect(screen.getByText(formatDate(date))).toBeOnTheScreen();
     });
 
-    it('shows a loading state, not "not found", before the survey has loaded', () => {
+    it('shows placeholders, not "not found", and holds Continue until the survey has loaded', () => {
         const service = createMockService({
             subscribeSurveyContext: jest.fn((_id: string, _cb: (ctx: SurveyContext) => void) => jest.fn()),
         });
         renderWithActiveSurvey(<CodeConfirmationScreen />, service);
-        expect(screen.getByText('Loading survey…')).toBeOnTheScreen();
+        expect(screen.getByRole('progressbar', { name: 'Loading survey' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
         expect(screen.queryByText('Survey name not found')).toBeNull();
         expect(screen.queryByText('Survey date not found')).toBeNull();
     });

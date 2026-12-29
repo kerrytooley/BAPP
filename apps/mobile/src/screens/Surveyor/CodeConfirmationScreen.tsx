@@ -11,6 +11,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { formatDate } from "@utils/dateTimeUtils";
 import ClipboardIllustration from "@assets/illustrations/clipboard.svg"
 import { textStyles } from "@theme/fonts";
+import { Skeleton } from "@components/Display/Skeleton";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -33,11 +34,9 @@ export function CodeConfirmationScreen(
 
     // No context yet means the survey is still loading, not that its details are missing.
     // Postcode and date are optional when an admin creates a survey, so leave them out when absent.
-    const surveyTitle = !survey
-        ? "Loading survey…"
-        : survey.name
-            ? [survey.name, survey.postcode].filter(Boolean).join(" - ")
-            : "Survey name not found";
+    const surveyTitle = survey?.name
+        ? [survey.name, survey.postcode].filter(Boolean).join(" - ")
+        : "Survey name not found";
 
     const surveyDate = survey?.date ? formatDate(survey.date) : null;
 
@@ -48,13 +47,17 @@ export function CodeConfirmationScreen(
                 <ClipboardIllustration width={180} height={180} style={styles.illustration} />
                 <Title testID="confirmation-heading" title={returning ? "Is this your survey?" : "You are joining:"} />
                 <View style={{ paddingVertical: 24 }}>
-                    <Text testID="confirmation-survey-title" style={styles.text}>{surveyTitle}</Text>
-                    {surveyDate && <Text testID="confirmation-survey-date" style={styles.text}>{surveyDate}</Text>}
+                    {survey
+                        ? <>
+                            <Text testID="confirmation-survey-title" style={styles.text}>{surveyTitle}</Text>
+                            {surveyDate && <Text testID="confirmation-survey-date" style={styles.text}>{surveyDate}</Text>}
+                        </>
+                        : <Skeleton testID="confirmation-survey-skeleton" accessibilityLabel="Loading survey" lines={2} lineHeight={24} centred />}
                 </View>
             </View>
 
             <View style={{ alignItems: "center", gap: 16 }}>
-                <Button label="Continue" variant="light" onPress={handleContinue} />
+                <Button label="Continue" variant="light" disabled={!survey} onPress={handleContinue} />
                 <InlineButton label="Doesn't look right?" onPress={handleWrongSurvey} />
             </View>
         </View>

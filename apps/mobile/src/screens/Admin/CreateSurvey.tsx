@@ -14,6 +14,8 @@ import { DatePickerInput } from "@components/DateTime/DatePickerInput";
 import { TimePickerInput } from "@components/DateTime/TimePickerInput";
 import { validatePostcode, validateRequiredText, validateSurveyTiming } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -30,7 +32,6 @@ export function CreateSurvey(): React.JSX.Element {
     const [startTime, setStartTime] = useState<Date | undefined>(undefined);
     const [endTime, setEndTime] = useState<Date | undefined>(undefined);
     const [sunsetTime, setSunsetTime] = useState<Date | undefined>(undefined);
-    const [isSubmitting, setIsSubmitting] = useState(false);
     // Errors stay hidden until the first Continue/Save, then update live.
     const [submitted, setSubmitted] = useState(false);
     const [originalTiming, setOriginalTiming] = useState<{ date?: number; start?: number }>({});
@@ -93,15 +94,7 @@ export function CreateSurvey(): React.JSX.Element {
         scrollToField(current.start ? (startTime ? "start" : "date") : current.sunset ? "sunset" : "end");
     };
 
-    const saveSurvey = async () => {
-        if (isSubmitting) return;
-        const current = validate();
-        if (Object.values(current).some(Boolean)) {
-            setSubmitted(true);
-            scrollToFirstError(current);
-            return;
-        }
-        setIsSubmitting(true);
+    const persist = useAsyncAction(async () => {
         try {
             const surveyId = createdSurveyId.current ?? (await service.createSurvey()).id;
             createdSurveyId.current = surveyId;
@@ -117,9 +110,22 @@ export function CreateSurvey(): React.JSX.Element {
             void recordRecentSurvey(updated, "admin");
             if (editing) returnToStatus();
             else navigation.navigate('SaveAdminCodeScreen', { surveyId });
-        } catch (e) { console.error('createSurvey failed:', e) } finally {
-            setIsSubmitting(false);
+        } catch (e) {
+            haptics.error();
+            console.error('createSurvey failed:', e);
         }
+    }, { loadingMessage: editing ? "Saving survey…" : "Creating survey…" });
+
+    const saveSurvey = () => {
+        if (persist.pending) return;
+        const current = validate();
+        if (Object.values(current).some(Boolean)) {
+            haptics.error();
+            setSubmitted(true);
+            scrollToFirstError(current);
+            return;
+        }
+        void persist.run();
     };
 
     return (
@@ -149,13 +155,14 @@ export function CreateSurvey(): React.JSX.Element {
                 ? <ButtonGroup
                     variant="mixed"
                     labels={["Save", "Cancel"]}
-                    disabled={[isSubmitting, false]}
+                    loading={[persist.pending, false]}
+                    disabled={[false, persist.pending]}
                     onPress={[saveSurvey, returnToStatus]}
                 />
                 : <Button
                     variant="light"
                     label="Continue"
-                    disabled={isSubmitting}
+                    loading={persist.pending}
                     onPress={saveSurvey}
                 />
             }

@@ -13,6 +13,8 @@ import PadlockIllustration from "@assets/illustrations/padlock.svg"
 import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { logEvent, reportError } from "@services/crashReporting";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -26,6 +28,21 @@ export function InputCodeScreen(): React.JSX.Element {
     const service = useSurveyService();
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
+
+    const join = useAsyncAction(async () => {
+        try {
+            logEvent(`Joining survey with surveyor code "${code}"`);
+            const surveyContext = await service.joinSurvey(code);
+            void recordRecentSurvey(surveyContext.survey, "surveyor");
+
+            logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${code}"`);
+            navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
+        } catch (e) {
+            haptics.error();
+            reportError(e, `Error joining survey for surveyor code "${code}"`);
+            setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
+        }
+    }, { loadingMessage: "Joining survey…" });
 
     const handleChangeCode = (value: string) => {
         setCode(value);
@@ -55,20 +72,8 @@ export function InputCodeScreen(): React.JSX.Element {
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
-                        onPress={async () => {
-                            try {
-                                logEvent(`Joining survey with surveyor code "${code}"`);
-                                const surveyContext = await service.joinSurvey(code);
-                                void recordRecentSurvey(surveyContext.survey, "surveyor");
-
-                                logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${code}"`);
-                                navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
-                            } catch (e) {
-                                reportError(e, `Error joining survey for surveyor code "${code}"`);
-                                setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
-                            }
-                        }
-                        }
+                        loading={join.pending}
+                        onPress={join.run}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >
