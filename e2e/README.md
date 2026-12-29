@@ -204,7 +204,10 @@ Then point the runner at the produced artifact:
 - `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
-If unset, the configs default to `e2e/apps/BAPP.app` / `e2e/apps/BAPP.apk`.
+If unset, the iOS config uses the app built by `build:e2e:ios`
+(`apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`) when it
+exists, else `e2e/apps/BAPP.app`; likewise Android uses
+`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, else `e2e/apps/BAPP.apk`.
 
 ## Running
 
