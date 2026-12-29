@@ -496,6 +496,41 @@ describe('SurveyService', () => {
     });
   });
 
+  describe('photo metadata', () => {
+    // A JPEG whose comment segment stands in for personal metadata (see image-metadata.test).
+    const comment = [...'taken at 10 Downing St'].map((c) => c.charCodeAt(0));
+    const photo = Uint8Array.from([
+      0xff, 0xd8,
+      0xff, 0xfe, 0, comment.length + 2, ...comment,
+      0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x12, 0x34, 0xff, 0xd9,
+    ]);
+    const uploaded = (spy: ReturnType<typeof vi.spyOn>) =>
+      Buffer.from(spy.mock.calls[0][1] as Uint8Array).toString('latin1');
+
+    it('strips it from location photos before they are uploaded', async () => {
+      const { service, mediaRepo } = createService();
+      const survey = await service.createSurvey();
+      const loc = await service.addLocation(survey.id, { name: 'North' });
+      const upload = vi.spyOn(mediaRepo, 'upload');
+
+      await service.setLocationImage(survey.id, loc.id, 'front.jpg', photo, 'frontView');
+
+      expect(uploaded(upload)).not.toContain('Downing');
+      upload.mockRestore();
+    });
+
+    it('strips it from the boundary image before it is uploaded, given an ArrayBuffer too', async () => {
+      const { service, mediaRepo } = createService();
+      const survey = await service.createSurvey();
+      const upload = vi.spyOn(mediaRepo, 'upload');
+
+      await service.setBoundaryImage(survey.id, 'boundary.jpg', photo.slice().buffer);
+
+      expect(uploaded(upload)).not.toContain('Downing');
+      upload.mockRestore();
+    });
+  });
+
   describe('setBoundaryImage', () => {
     const bytes = new Uint8Array([1, 2, 3, 4]);
 

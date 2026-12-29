@@ -350,6 +350,14 @@ export const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${PROJECT_
 export type StorageObject = { name: string; size: number; contentType?: string };
 
 /** Objects in the Storage emulator under `prefix`, a folder ending in `/` (or empty for all). */
+/** The bytes of a stored object. */
+export async function storageObjectBytes(name: string): Promise<Uint8Array> {
+    const url = `${STORAGE}/v0/b/${STORAGE_BUCKET}/o/${encodeURIComponent(name)}?alt=media`;
+    const res = await fetch(url, { headers: ADMIN_HEADERS });
+    if (!res.ok) throw new Error(`[e2e] Storage emulator download failed: ${res.status} ${await res.text()}`);
+    return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function storageObjects(prefix = ''): Promise<StorageObject[]> {
     const url = `${STORAGE}/v0/b/${STORAGE_BUCKET}/o?prefix=${encodeURIComponent(prefix)}`;
     const res = await fetch(url, { headers: ADMIN_HEADERS });

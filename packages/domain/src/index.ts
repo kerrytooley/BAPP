@@ -21,6 +21,9 @@ export * from './survey-not-found-error';
 export * from './field-rules';
 export * from './field-validator';
 
+// Photos
+export * from './image-metadata';
+
 // Repository interfaces
 export * from './repositories/survey-repository';
 export * from './repositories/location-repository';

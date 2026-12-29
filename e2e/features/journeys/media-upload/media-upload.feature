@@ -27,3 +27,4 @@ Feature: Uploading survey media
     And enters the equipment details "AudioMoth 1" and "Night camera 2"
     Then the survey setup is complete
     And the location photos are uploaded to Firebase Storage
+    And the location photos carry no location, camera or other personal metadata

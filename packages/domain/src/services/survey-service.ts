@@ -24,6 +24,12 @@ import {
   type MemberRemoval,
   type SurveyRole,
 } from '../membership';
+import { stripImageMetadata } from '../image-metadata';
+
+/** Photos are uploaded without their location, device and other metadata. */
+function withoutPhotoMetadata(data: ArrayBuffer | Uint8Array): Uint8Array {
+  return stripImageMetadata(data instanceof Uint8Array ? data : new Uint8Array(data));
+}
 
 /** How long to wait for a first-launch sign-in before giving up. */
 const SIGN_IN_WAIT_MS = 5_000;
@@ -287,7 +293,7 @@ export class SurveyService {
     // The adapter owns storage layout, name sanitization, and any format
     // conversion; we pass a logical path (survey + role + original name).
     const path = `surveys/${surveyId}/boundary/${fileName}`;
-    const result = await this.mediaRepository.upload(path, data, { onProgress });
+    const result = await this.mediaRepository.upload(path, withoutPhotoMetadata(data), { onProgress });
 
     // TODO(media-fallback / Copilot C): this swaps the survey's sole `boundary`
     // field to the new asset before it is `ready`. For a still-`processing`
@@ -350,7 +356,7 @@ export class SurveyService {
     // The adapter owns storage layout, name sanitization, and any format
     // conversion; we pass a logical path (survey + role + original name).
     const path = `surveys/${surveyId}/locations/${locationId}/${fileStub}/${fileName}`;
-    const result = await this.mediaRepository.upload(path, data, { onProgress });
+    const result = await this.mediaRepository.upload(path, withoutPhotoMetadata(data), { onProgress });
 
     // TODO(media-fallback / Copilot C): same blank-on-replace issue as
     // `setBoundaryImage` — swapping the image field before the replacement is
