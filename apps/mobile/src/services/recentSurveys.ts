@@ -76,11 +76,35 @@ async function write(list: RecentSurvey[]): Promise<void> {
     }
 }
 
-export async function loadRecentSurveys(now: Date = new Date()): Promise<RecentSurvey[]> {
-    const stored = await read();
-    const kept = pruneExpired(stored, now).sort(byLastOpened);
-    if (kept.length !== stored.length) await write(kept);
-    return kept;
+// Every change reads the list, changes it and writes it back. Run them one at a
+// time: otherwise one started before another finishes (opening or adopting a
+// survey records it in the background) writes back its older copy, and e.g. a
+// survey just removed reappears.
+let queue: Promise<unknown> = Promise.resolve();
+
+function exclusive<T>(change: () => Promise<T>): Promise<T> {
+    const run = queue.then(change, change);
+    queue = run.catch(() => undefined);
+    return run;
+}
+
+/** Apply `change` to the stored list and save the result. */
+function update(change: (list: RecentSurvey[]) => RecentSurvey[]): Promise<RecentSurvey[]> {
+    return exclusive(async () => {
+        const stored = await read();
+        const next = change(stored);
+        await write(next);
+        return next;
+    });
+}
+
+export function loadRecentSurveys(now: Date = new Date()): Promise<RecentSurvey[]> {
+    return exclusive(async () => {
+        const stored = await read();
+        const kept = pruneExpired(stored, now).sort(byLastOpened);
+        if (kept.length !== stored.length) await write(kept);
+        return kept;
+    });
 }
 
 export async function recordRecentSurvey(
@@ -91,8 +115,7 @@ export async function recordRecentSurvey(
     { adopted = true }: { adopted?: boolean } = {},
 ): Promise<void> {
     try {
-        const list = await read();
-        await write(upsertRecent(list, {
+        await update((list) => upsertRecent(list, {
             surveyId: survey.id,
             role,
             name: survey.name,
@@ -114,9 +137,9 @@ export async function unadoptedRecentSurveys(): Promise<RecentSurvey[]> {
 }
 
 export async function markAdopted(surveyId: string, role: RecentRole): Promise<void> {
-    await write((await read()).map((e) => (sameEntry(e, { surveyId, role }) ? { ...e, adopted: true } : e)));
+    await update((list) => list.map((e) => (sameEntry(e, { surveyId, role }) ? { ...e, adopted: true } : e)));
 }
 
 export async function forgetRecentSurvey(surveyId: string, role: RecentRole): Promise<void> {
-    await write(removeRecent(await read(), { surveyId, role }));
+    await update((list) => removeRecent(list, { surveyId, role }));
 }

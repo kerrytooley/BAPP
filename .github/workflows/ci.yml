@@ -101,7 +101,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - run: pnpm install
       - run: pnpm --filter @bapp/rules-tests test
       - run: pnpm --filter @bapp/rules-tests mutants

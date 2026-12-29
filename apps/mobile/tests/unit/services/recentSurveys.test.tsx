@@ -110,3 +110,22 @@ describe('adoption flag', () => {
         expect((await loadRecentSurveys())[0].adopted).toBe(false);
     });
 });
+
+describe('concurrent updates to the recent list', () => {
+    beforeEach(() => AsyncStorage.clear());
+
+    // Opening or adopting a survey records it in the background; a removal made
+    // meanwhile must not be undone by that write's older copy of the list.
+    it("doesn't bring back a survey removed while another update was in flight", async () => {
+        const kept = buildSurvey({ id: 'kept', name: 'Kept' });
+        const removed = buildSurvey({ id: 'removed', name: 'Removed' });
+        await recordRecentSurvey(removed, 'admin');
+
+        await Promise.all([
+            recordRecentSurvey(kept, 'admin'),
+            forgetRecentSurvey('removed', 'admin'),
+        ]);
+
+        expect((await loadRecentSurveys()).map((e) => e.surveyId)).toEqual(['kept']);
+    });
+});
