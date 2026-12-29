@@ -2,8 +2,12 @@
 // the test suite notices (at least one test fails). A mutant that survives means
 // a guard is untested or unnecessary. Run inside the emulators:
 //   pnpm --filter @bapp/rules-tests mutants
+//
+// Each mutant gets a small test file that runs the membership suite against its
+// rules in its own emulator project, so one Vitest run tests them all side by
+// side. A mutant is caught at its first failing test; the rest are skipped.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { startVitest } from 'vitest/node';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -55,8 +59,13 @@ const MUTANTS = [
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
+
+// The unmutated rules run alongside as a control: if they fail, a failure
+// tells us nothing about the mutants.
+const CONTROL = 'control';
+const runs = [{ label: CONTROL, text: base }];
 let survivors = 0;
-for (const [i, entry] of MUTANTS.entries()) {
+for (const entry of MUTANTS) {
   const [label] = entry;
   const edits = Array.isArray(entry[1]) ? entry[1] : [[entry[1], entry[2]]];
   const redundant = Array.isArray(entry[1]) ? undefined : entry[3];
@@ -68,18 +77,66 @@ for (const [i, entry] of MUTANTS.entries()) {
     continue;
   }
   for (const [find, replace] of edits) text = text.replace(find, replace);
-  const file = path.join(outDir, `mutant-${i}.rules`);
-  writeFileSync(file, text);
-  const run = spawnSync('npx', ['vitest', 'run', '--no-file-parallelism', 'test/membership.test.mjs'], {
-    cwd: path.resolve(here, '..'),
-    env: { ...process.env, FIRESTORE_RULES: path.relative(firebaseDir, file) },
-    encoding: 'utf8',
-  });
-  const killed = run.status !== 0;
-  if (killed) console.log(`killed    ${label}`);
-  else if (redundant) console.log(`redundant ${label} (${redundant})`);
-  else { survivors++; console.log(`SURVIVED  ${label}`); }
+  runs.push({ label, redundant, text });
+}
+
+// The mutants only change the Firestore rules. Storage can't take part side by
+// side: the Storage emulator has one ruleset for every project, and its
+// firestore.get() calls read the default project. The normal suite covers it.
+const STORAGE_SUITE = 'storage (cross-service firestore.get)';
+
+const suite = path.relative(outDir, path.resolve(here, '../test/membership.test.mjs'));
+for (const [i, run] of runs.entries()) {
+  const rules = path.join(outDir, `mutant-${i}.rules`);
+  writeFileSync(rules, run.text);
+  run.file = path.join(outDir, `mutant-${i}.test.mjs`);
+  writeFileSync(run.file, `// ${run.label}
+import { beforeEach } from 'vitest';
+process.env.FIRESTORE_RULES = ${JSON.stringify(path.relative(firebaseDir, rules))};
+process.env.RULES_PROJECT_ID = 'demo-bapp-rules-m${i}';
+process.env.RULES_NO_STORAGE = '1';
+const STORAGE_SUITE = ${JSON.stringify(STORAGE_SUITE)};
+let caught = false;
+beforeEach((ctx) => {
+  if (caught || ctx.task.suite?.name === STORAGE_SUITE) ctx.skip();
+  ctx.onTestFailed(() => { caught = true; });
+});
+await import(${JSON.stringify(`./${suite}`)});
+`);
+}
+
+const vitest = await startVitest('test', [], {
+  root: path.resolve(here, '..'),
+  include: ['.mutants/*.test.mjs'],
+  watch: false,
+  reporters: [{}],
+  ...(process.env.MUTANT_WORKERS && { maxWorkers: Number(process.env.MUTANT_WORKERS), minWorkers: 1 }),
+});
+const files = new Map(vitest.state.getFiles().map((f) => [f.filepath, f]));
+await vitest.close();
+
+// A test that failed means the suite caught the mutant. Anything else that
+// went wrong (the file didn't load, a hook threw) says nothing about the rules.
+const tests = (task) => (task.tasks ?? []).flatMap((t) => (t.type === 'test' ? [t] : tests(t)));
+let broken = 0;
+for (const run of runs) {
+  const file = files.get(run.file);
+  const failed = file ? tests(file).filter((t) => t.result?.state === 'fail') : [];
+  const errors = [...(file?.result?.errors ?? []), ...(file ? tests(file).length === 0 ? ['no tests ran'] : [] : ['not run'])];
+  if (run.label === CONTROL) {
+    if (failed.length || errors.length) {
+      broken++;
+      console.log(`CONTROL FAILED: the unmutated rules should pass (${failed.map((t) => t.name).join('; ') || errors.map(String).join('; ')})`);
+    }
+    continue;
+  }
+  if (errors.length && !failed.length) {
+    broken++;
+    console.log(`ERROR     ${run.label}: ${errors.map((e) => e.message ?? String(e)).join('; ')}`);
+  } else if (failed.length) console.log(`killed    ${run.label}  [${failed[0].name}]`);
+  else if (run.redundant) console.log(`redundant ${run.label} (${run.redundant})`);
+  else { survivors++; console.log(`SURVIVED  ${run.label}`); }
 }
 rmSync(outDir, { recursive: true, force: true });
-console.log(`\n${survivors} unexpected survivor(s) out of ${MUTANTS.length} mutants`);
-process.exit(survivors ? 1 : 0);
+console.log(`\n${survivors} unexpected survivor(s) out of ${MUTANTS.length} mutants${broken ? `, ${broken} run(s) broken` : ''}`);
+process.exit(survivors || broken ? 1 : 0);
