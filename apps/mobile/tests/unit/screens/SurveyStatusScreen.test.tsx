@@ -116,6 +116,17 @@ describe('SurveyStatusScreen', () => {
         });
     });
 
+    it('lets the admin join the survey as a surveyor', async () => {
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+
+        fireEvent.press(await screen.findByText('Join survey as surveyor'));
+
+        expect(mockNavigate).toHaveBeenCalledWith('Surveyor', {
+            screen: 'SelectSurveyorScreen',
+            params: { surveyId: 'survey-1' },
+        });
+    });
+
     it('expands survey setup and edits each item', async () => {
         renderWithActiveSurvey(<SurveyStatusScreen />, service);
         await screen.findByText('Setup details');

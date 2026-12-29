@@ -211,6 +211,17 @@ export function SurveyStatusScreen(): React.JSX.Element {
                         </Expandable>
                     );
                 })}
+                {context && (surveyors ?? []).length > 0 &&
+                    <Button
+                        size="medium"
+                        action="right arrow"
+                        label="Join survey as surveyor"
+                        onPress={() => navigation.navigate("Surveyor", {
+                            screen: "SelectSurveyorScreen",
+                            params: { surveyId },
+                        })}
+                    />
+                }
                 <Text style={styles.expiryNote}>Surveys expire 90 days after they're created. Export your report before then.</Text>
             </ScrollView>
             <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} loading={exporting} onPress={handleExport} />
