@@ -3,3 +3,4 @@ packages:
   - 'packages/*'
   - 'e2e'
   - 'firebase/rules-tests'
+  - 'firebase/admin'
