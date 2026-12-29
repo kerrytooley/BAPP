@@ -233,6 +233,7 @@ Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
 tag expression, combined with the platform's `not @ios-only` /
 `not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
 iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`),
+`E2E_FAIL_FAST=1` (stop at the first failing scenario),
 `IOS_HEADLESS=1` (runs the simulator without its UI app; needed with Xcode 27
 on macOS older than 26.6, where DeviceHub can't launch). The first iOS run
 after an Xcode upgrade builds WebDriverAgent and can time out; run it again.
@@ -251,6 +252,55 @@ decode the images.
 The runner starts its own Appium server on port 4723, so stop any Appium you
 started by hand first. The Release build embeds the JS bundle, so rebuild the
 app after changing app code.
+
+### Fast loop for one failing scenario
+
+A full smoke run takes about 13 minutes. While troubleshooting, run only the
+scenario you're working on:
+
+1. **Keep the emulators running** in another terminal, so each run skips their
+   start-up (the runner reuses them):
+   `cd firebase && npx firebase emulators:start --only auth,firestore,storage --project bapp-ca44b`
+2. **Tag the scenario** `@focus` in its `.feature` file (don't commit the tag).
+3. **Run the focused scenarios**. This stops at the first failure, and uses the
+   app built by `build:e2e:ios` when `IOS_APP_PATH` isn't set:
+
+   ```
+   IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   E2E_RULES=membership IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   ```
+
+   `test:android:focus` does the same on Android. To narrow it further, add
+   `--spec features/…/x.feature` so the other feature files aren't loaded.
+4. **Rebuild only after app changes.** Changes to steps, flows or support code
+   take effect on the next run without a rebuild.
+
+`E2E_FAIL_FAST=1` on its own stops any run at its first failing scenario.
+
+**Reading the app's logs after a run (iOS).** The simulator keeps only errors
+by default. Keep the app's debug lines (the `[firebase]` repository log) once
+per simulator, then read them back after any run:
+
+```
+xcrun simctl spawn booted log config --subsystem com.facebook.react.log --mode "level:debug,persist:debug"
+xcrun simctl spawn booted log show --last 20m --style compact --debug --info \
+  --predicate 'subsystem == "com.facebook.react.log"' > /tmp/app.log
+```
+
+Each app launch is a new process (`BAPP[pid:…]`), so a scenario's lines can be
+picked out by pid and time. For the native Firestore SDK's own log (streams,
+credential changes, each listen and write), build with
+`EXPO_PUBLIC_FIRESTORE_DEBUG=true pnpm build:e2e:ios`, run the `log config`
+line above for `--subsystem com.google.firebase` too, and add
+`OR subsystem == "com.google.firebase"` to the predicate. A `log stream`
+started before the run misses lines, because Appium relaunches the app between
+scenarios.
+
+Most of a scenario's time goes on its setup steps, for example `Given an admin
+has set up the survey …`, which drives the whole admin flow on screen. Seeding
+those surveys straight into the emulator is planned. It will be done only for
+data whose creation through the app is already covered by another feature
+(e.g. `create-survey.feature`).
 
 ### The Firebase emulators
 

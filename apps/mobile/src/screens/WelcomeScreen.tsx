@@ -87,13 +87,15 @@ export function WelcomeScreen(): React.JSX.Element {
                     () => navigation.navigate('Surveyor')
                 ]}
             />
-            <Text style={styles.bappLogo}>BAPP</Text>
-            <View style={[styles.footer, { bottom: insets.bottom + 8 }]}>
-                <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy</Text>
-                <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(TERMS_URL)}>Terms</Text>
-                {SUPPORT_EMAIL && (
-                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>Support</Text>
-                )}
+            <View style={[styles.bottom, { bottom: insets.bottom + 8 }]} testID="welcome-bottom">
+                <Text style={styles.bappLogo}>BAPP</Text>
+                <View style={styles.footer}>
+                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy</Text>
+                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(TERMS_URL)}>Terms</Text>
+                    {SUPPORT_EMAIL && (
+                        <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>Support</Text>
+                    )}
+                </View>
             </View>
             <RecentSurveysPanel
                 visible={menuOpen}
@@ -120,15 +122,19 @@ const styles = StyleSheet.create({
         right: 16,
         zIndex: 1,
     },
+    // The wordmark and the footer links share one column pinned above the
+    // home indicator, so they can't overlap whatever the safe-area inset.
+    bottom: {
+        position: "absolute",
+        alignItems: "center",
+        gap: 16,
+    },
     bappLogo: {
         ...textStyles.bappLogo,
-        position: 'absolute',
-        bottom: 40,
         color: colours.light,
         textAlign: "center"
     },
     footer: {
-        position: "absolute",
         flexDirection: "row",
         gap: 24,
     },

@@ -1,6 +1,9 @@
 import { doc, getDocFromCache, getDocFromServer } from '@react-native-firebase/firestore';
 import { getDb } from './firebase-app';
-import { describeError, repoLog } from './logger';
+import { describeError, errorCode, repoLog } from './logger';
+
+/** Waits before reading the flags again after a refusal (see refresh). */
+const REFUSED_RETRY_MS = [500, 1000, 2000];
 
 /**
  * App settings from `config/flags`, written only with the Admin SDK (the rules
@@ -35,12 +38,24 @@ export class FirebaseAppFlags {
     const ref = doc(getDb(), 'config', 'flags');
     const cached = await getDocFromCache(ref).catch(() => null);
     if (cached?.exists()) this.apply(cached.data());
-    try {
-      const snap = await getDocFromServer(ref);
-      if (snap.exists()) this.apply(snap.data());
-    } catch (error) {
-      // Offline, or the live rules don't expose config yet: keep what we have.
-      repoLog(`flags refresh skipped: ${describeError(error)}`);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const snap = await getDocFromServer(ref);
+        if (snap.exists()) this.apply(snap.data());
+        return;
+      } catch (error) {
+        // Auth reports a new user a moment before Firestore sends requests as
+        // that user, so straight after a first sign-in the read can be refused
+        // as signed out: try again shortly.
+        const delay = REFUSED_RETRY_MS[attempt];
+        if (errorCode(error) === 'permission-denied' && delay !== undefined) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+        // Offline, or the live rules don't expose config yet: keep what we have.
+        repoLog(`flags refresh skipped: ${describeError(error)}`);
+        return;
+      }
     }
   }
 

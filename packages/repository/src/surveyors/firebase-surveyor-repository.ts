@@ -73,7 +73,9 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
   }
 
   async findBySurveyId(surveyId: string): Promise<Surveyor[]> {
-    const snap = await getDocsCacheFirst(collection(getDb(), 'surveys', surveyId, SUBCOLLECTION));
+    const snap = await getDocsCacheFirst(
+      collection(getDb(), 'surveys', surveyId, SUBCOLLECTION), `surveys/${surveyId}/${SUBCOLLECTION}`, { surveyId },
+    );
     return snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
   }
 

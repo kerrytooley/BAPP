@@ -21,6 +21,7 @@ import { FirebaseSurveyorRepository } from '../../src/surveyors/firebase-surveyo
 import { FirebaseObservationRepository } from '../../src/observations/firebase-observation-repository';
 import { FirebaseMembershipGateway } from '../../src/membership/firebase-membership-gateway';
 import { FirebaseAppFlags } from '../../src/config/app-flags';
+import { setRepositoryLogger } from '../../src/config/logger';
 import { createDevice, destroyAllDevices, goOffline, goOnline, synced, use, type Device } from './devices';
 import { RULES, startRules } from './rules';
 
@@ -352,6 +353,120 @@ describe(`losing access to a survey (${RULES} rules)`, () => {
     await eventually(async () => contexts.length > 0);
     return { lost, unsubscribe };
   }
+
+  // Found by e2e under the membership rules: the listeners can reach the server
+  // before the create batch does, and the rules refuse to read a survey that
+  // doesn't exist yet. That refusal isn't lost access.
+  it('does not report a survey lost while its own create is still on its way', async () => {
+    const admin = app('admin-1');
+    const lost = vi.fn();
+    const contexts: unknown[] = [];
+    const unsubscribe = await admin.as(async ({ service }) => {
+      const survey = await service.createSurvey();
+      return service.subscribeSurveyContext(survey.id, (c) => contexts.push(c), lost);
+    });
+    await admin.as(({ device }) => synced(device));
+    await new Promise((r) => setTimeout(r, 1500));
+
+    expect(lost).not.toHaveBeenCalled();
+    expect(contexts.length).toBeGreaterThan(0);
+    unsubscribe();
+  });
+
+  // What AddSurveyorScreen does straight after create: watch the survey and add
+  // its lead surveyor before the create has reached the server.
+  it('shows the lead surveyor added while its own create is still on its way', async () => {
+    const admin = app('admin-1');
+    const lost = vi.fn();
+    const contexts: { surveyors: { isLead: boolean }[] }[] = [];
+    const unsubscribe = await admin.as(async ({ service }) => {
+      const survey = await service.createSurvey();
+      const stop = service.subscribeSurveyContext(survey.id, (c) => contexts.push(c), lost);
+      await service.ensureLeadSurveyor(survey.id);
+      return stop;
+    });
+    await admin.as(({ device }) => synced(device));
+
+    await eventually(async () => contexts.at(-1)?.surveyors.some((s) => s.isLead) ?? false);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(contexts.at(-1)?.surveyors.filter((s) => s.isLead)).toHaveLength(1);
+    expect(lost).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  // Until the create reaches the server, nobody else can have joined or added
+  // anything, so the device's own cache is the whole survey. Asking the server
+  // anyway is refused under the membership rules and reported as a failure.
+  it('reads a survey it has just created from its own cache, without asking the server', async () => {
+    const errors: string[] = [];
+    setRepositoryLogger({ log: () => {}, error: (_e, context) => errors.push(context) });
+    try {
+      const admin = app('admin-1');
+      const lead = await admin.as(async ({ service }) => {
+        const survey = await service.createSurvey();
+        return service.ensureLeadSurveyor(survey.id);
+      });
+      await admin.as(({ device }) => synced(device));
+
+      expect(lead?.isLead).toBe(true);
+      expect(errors.filter((c) => c.startsWith('server read failed'))).toEqual([]);
+    } finally {
+      setRepositoryLogger(null);
+    }
+  });
+
+  it('does not report a survey created offline as lost when the device reconnects', async () => {
+    const admin = app('admin-1');
+    const lost = vi.fn();
+    const contexts: { surveyors: unknown[] }[] = [];
+    const surveyId = await admin.as(async ({ service, device }) => {
+      await goOffline(device);
+      const survey = await service.createSurvey();
+      await service.addSurveyor(survey.id, { name: 'Alice', isLead: true });
+      return survey.id;
+    });
+    const unsubscribe = await admin.as(({ service }) =>
+      service.subscribeSurveyContext(surveyId, (c) => contexts.push(c), lost));
+
+    await admin.as(async ({ device }) => { await goOnline(device); await synced(device); });
+    await new Promise((r) => setTimeout(r, 1500));
+
+    expect(lost).not.toHaveBeenCalled();
+    expect(contexts.at(-1)?.surveyors).toHaveLength(1);
+    expect(await serverDoc(`surveys/${surveyId}`)).toMatchObject({ memberUids: ['admin-1'] });
+    unsubscribe();
+  });
+
+  // Until its create reaches the server the survey is served from this device's
+  // cache (listening would be refused, and online the SDK would hold the first
+  // snapshot back for the server); once it lands, the server's view takes over.
+  it('shows a survey created offline at once, and other devices\' changes once it reaches the server', async () => {
+    const admin = app('admin-1');
+    const lost = vi.fn();
+    const contexts: { locations: { name: string }[]; surveyors: { isLead: boolean }[] }[] = [];
+    const { surveyId, unsubscribe } = await admin.as(async ({ service, device }) => {
+      await goOffline(device);
+      const survey = await service.createSurvey();
+      const stop = service.subscribeSurveyContext(survey.id, (c) => contexts.push(c), lost);
+      await service.ensureLeadSurveyor(survey.id);
+      return { surveyId: survey.id, unsubscribe: stop };
+    });
+    await eventually(async () => contexts.at(-1)?.surveyors.some((s) => s.isLead) ?? false);
+
+    await admin.as(async ({ device }) => { await goOnline(device); await synced(device); });
+    const codes = await admin.as(({ service }) => service.getCodes(surveyId));
+    const surveyor = app('surveyor-1');
+    await surveyor.as(async ({ service, device }) => {
+      await service.joinSurvey(codes!.surveyorCode);
+      await service.addLocation(surveyId, { name: 'East' });
+      await synced(device);
+    });
+
+    await eventually(async () => contexts.at(-1)?.locations.some((l) => l.name === 'East') ?? false);
+    expect(contexts.at(-1)?.surveyors.filter((s) => s.isLead)).toHaveLength(1);
+    expect(lost).not.toHaveBeenCalled();
+    unsubscribe();
+  });
 
   it('tells a watching device when the admin deletes the survey', async () => {
     const admin = app('admin-1');

@@ -110,13 +110,20 @@ export async function stopEmulators(): Promise<void> {
 
 /** Delete every Firestore document in the emulator project. */
 export async function clearFirestore(): Promise<void> {
-    const res = await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
-        method: 'DELETE',
-    }).catch((error: unknown) => {
-        throw new Error(`[e2e] The Firestore emulator isn't reachable at ${FIRESTORE}: ${String(error)}`);
-    });
-    if (!res.ok) {
-        throw new Error(`[e2e] Failed to clear the Firestore emulator: ${res.status} ${await res.text()}`);
+    // The emulator sometimes cancels a clear (499) while it is still tearing
+    // down the last scenario's listeners; it succeeds on a retry.
+    for (let attempt = 1; ; attempt++) {
+        const res = await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
+            method: 'DELETE',
+        }).catch((error: unknown) => {
+            throw new Error(`[e2e] The Firestore emulator isn't reachable at ${FIRESTORE}: ${String(error)}`);
+        });
+        if (res.ok) return;
+        const body = await res.text();
+        if (res.status !== 499 || attempt >= 5) {
+            throw new Error(`[e2e] Failed to clear the Firestore emulator: ${res.status} ${body}`);
+        }
+        await new Promise((r) => setTimeout(r, 1000 * attempt));
     }
 }
 

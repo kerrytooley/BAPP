@@ -60,7 +60,7 @@ describe("join link configuration", () => {
 
     it("serves the association file as JSON and a fallback page for /j", () => {
         const { headers, rewrites, public: dir } = firebase.hosting;
-        const aasa = headers.find((h: { source: string }) => h.source === "/.well-known/apple-app-site-association");
+        const aasa = headers.find((h: { source: string }) => h.source === "/.well-known/**");
         expect(aasa.headers).toContainEqual({ key: "Content-Type", value: "application/json" });
         expect(rewrites).toContainEqual({ source: "/j", destination: "/j/index.html" });
         expect(fs.existsSync(path.join(repo, "firebase", dir, "j/index.html"))).toBe(true);

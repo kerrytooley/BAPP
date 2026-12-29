@@ -72,6 +72,7 @@ export function nowTimestamp(): Date {
  */
 export function queueWrite(write: Promise<unknown>, context: string, surveyId?: string): void {
   repoLog(`write queued: ${context}`);
+  if (surveyId) notifyLocalWrite(surveyId);
   void write.catch((error) => {
     repoError(error, `queued write failed to sync (${context}): ${describeError(error)}`);
     if (surveyId) reportRejectedWrite(surveyId, error);
@@ -156,6 +157,56 @@ export async function getDocCacheFirst(
   }
 }
 
+// Surveys created on this device whose create batch the server hasn't confirmed
+// yet. Kept in memory only: after a restart, reads fall back to the server as before.
+const unconfirmedCreates = new Set<string>();
+
+export function markUnconfirmedCreate(surveyId: string): void {
+  unconfirmedCreates.add(surveyId);
+}
+
+export function clearUnconfirmedCreate(surveyId: string): void {
+  unconfirmedCreates.delete(surveyId);
+  createSettled.fire(surveyId);
+}
+
+export function isUnconfirmedCreate(surveyId: string): boolean {
+  return unconfirmedCreates.has(surveyId);
+}
+
+/** Callbacks keyed by survey id. */
+function keyedSignal() {
+  const callbacks = new Map<string, Set<() => void>>();
+  return {
+    on(surveyId: string, callback: () => void): () => void {
+      const set = callbacks.get(surveyId) ?? new Set<() => void>();
+      callbacks.set(surveyId, set);
+      set.add(callback);
+      return () => { set.delete(callback); if (!set.size) callbacks.delete(surveyId); };
+    },
+    fire(surveyId: string): void {
+      for (const callback of [...(callbacks.get(surveyId) ?? [])]) callback();
+    },
+  };
+}
+
+const createSettled = keyedSignal();
+const localWrite = keyedSignal();
+
+/** Called once this device's create of the survey is confirmed or has failed. */
+export function onCreateSettled(surveyId: string, callback: () => void): () => void {
+  return createSettled.on(surveyId, callback);
+}
+
+/** Called each time this device queues a write to the survey or its children. */
+export function onLocalWrite(surveyId: string, callback: () => void): () => void {
+  return localWrite.on(surveyId, callback);
+}
+
+export function notifyLocalWrite(surveyId: string): void {
+  localWrite.fire(surveyId);
+}
+
 /**
  * Cache-first query read: return cached matches if any; otherwise try the server
  * for freshness (online). If the server read fails, fall back to the (empty)
@@ -166,10 +217,14 @@ export async function getDocCacheFirst(
 export async function getDocsCacheFirst(
   query: FirebaseFirestoreTypes.Query,
   label = 'query',
-  { fallbackToCache = true }: { fallbackToCache?: boolean } = {},
+  { fallbackToCache = true, surveyId }: { fallbackToCache?: boolean; surveyId?: string } = {},
 ): Promise<FirebaseFirestoreTypes.QuerySnapshot> {
   const cached = await getDocsFromCache(query).catch(() => null);
   if (cached && !cached.empty) return cached;
+  // A survey this device created that the server hasn't confirmed: nobody else
+  // can have added to it, so an empty cache is the true answer. (The server
+  // would refuse anyway: the rules can't read a survey that isn't there yet.)
+  if (cached && surveyId && isUnconfirmedCreate(surveyId)) return cached;
   try {
     const snap = await getDocsFromServer(query);
     repoLog(`server query ${label}: ${snap.size} doc(s)`);

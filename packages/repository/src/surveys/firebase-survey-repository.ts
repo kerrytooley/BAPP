@@ -15,10 +15,13 @@ import {
 import {
   collection,
   doc,
+  getDocFromCache,
   getDocFromServer,
+  getDocsFromCache,
   getDocsFromServer,
   updateDoc,
   onSnapshot,
+  waitForPendingWrites,
   writeBatch,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
@@ -31,6 +34,11 @@ import {
   queueWrite,
   getDocCacheFirst,
   getDocsCacheFirst,
+  markUnconfirmedCreate,
+  clearUnconfirmedCreate,
+  isUnconfirmedCreate,
+  onCreateSettled,
+  onLocalWrite,
   readOwnWrite,
 } from '../config/firestore-mapping';
 import { describeError, errorCode, repoError, repoLog } from '../config/logger';
@@ -130,12 +138,14 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     batch.set(doc(db, 'joinCodes', codes.adminCode), { surveyId: ref.id, role: 'admin', expiresAt });
     batch.set(doc(db, 'joinCodes', codes.surveyorCode), { surveyId: ref.id, role: 'surveyor', expiresAt });
     repoLog(`write queued: survey.create ${ref.id}${attempt ? ` (retry ${attempt})` : ''}`);
-    batch.commit().catch(async (error: unknown) => {
+    markUnconfirmedCreate(ref.id);
+    batch.commit().then(() => clearUnconfirmedCreate(ref.id), async (error: unknown) => {
       if (attempt < MAX_CODE_RETRIES && errorCode(error) === 'permission-denied' && (await codesTaken(ref.id, codes))) {
         repoLog(`survey.create ${ref.id}: codes taken, retrying with new codes`);
         this.sendCreate(ref, fields, freshCodes(), expiresAt, attempt + 1);
         return;
       }
+      clearUnconfirmedCreate(ref.id);
       repoError(error, `queued write failed to sync (survey.create ${ref.id}): ${describeError(error)}`);
     });
   }
@@ -226,9 +236,9 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     const db = getDb();
     const [surveySnap, locationsSnap, surveyorsSnap, observationsSnap] = await Promise.all([
       getDocCacheFirst(doc(db, COLLECTION, surveyId)),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations'), `surveys/${surveyId}/locations`),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors'), `surveys/${surveyId}/surveyors`),
-      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations'), `surveys/${surveyId}/observations`),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'locations'), `surveys/${surveyId}/locations`, { surveyId }),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'surveyors'), `surveys/${surveyId}/surveyors`, { surveyId }),
+      getDocsCacheFirst(collection(db, COLLECTION, surveyId, 'observations'), `surveys/${surveyId}/observations`, { surveyId }),
     ]);
     if (!surveySnap.exists()) throw new Error(`Survey ${surveyId} not found`);
     repoLog(
@@ -287,18 +297,46 @@ export class FirebaseSurveyRepository implements SurveyRepository {
       repoLog(`survey ${surveyId} no longer reachable: ${why}`);
       onLost?.();
     };
+    // A survey this device created (perhaps offline) can be refused before its
+    // create batch reaches the server: the rules can't read a survey that isn't
+    // there yet, and the listeners may get there first. So a refusal before the
+    // server has ever confirmed the survey means "not yet", not "lost": wait for
+    // this device's queued writes, then listen again. Refused after that, it is lost.
+    let confirmed = false;
+    let stopped = false;
+    let retries = 0;
+    let listeners: Unsubscribe[] = [];
+    const detach = () => {
+      for (const unsubscribe of listeners) unsubscribe();
+      listeners = [];
+    };
+    const relisten = (why: string) => {
+      detach();
+      retries++;
+      repoLog(`survey ${surveyId} refused before the server confirmed it (${why}); listening again once queued writes land`);
+      waitForPendingWrites(db).then(
+        () => { if (!stopped && !lost) attach(); },
+        (error: unknown) => repoError(error, `waiting for queued writes failed: ${describeError(error)}`),
+      );
+    };
     const listenError = (part: string) => (error: unknown) => {
-      if (isLostAccess(error)) lose(`${part} ${errorCode(error)}`);
-      else repoError(error, `survey listener failed (${part}): ${describeError(error)}`);
+      if (!isLostAccess(error)) {
+        repoError(error, `survey listener failed (${part}): ${describeError(error)}`);
+      } else if (!confirmed && retries < MAX_UNCONFIRMED_RETRIES) {
+        if (listeners.length) relisten(`${part} ${errorCode(error)}`);
+      } else {
+        lose(`${part} ${errorCode(error)}`);
+      }
     };
 
-    const unsubscribes = [
+    const attach = () => { listeners = [
       onSnapshot(doc(db, COLLECTION, surveyId), options, (snap) => {
         const next = snap.exists() ? fromSurveyDoc(snap) : null;
         const member = !!next && !!uid && next.memberUids.includes(uid);
         if (!snap.metadata.fromCache) {
           if (!next) lose('deleted');
           else if (wasMember && !member) lose('removed');
+          if (next && !snap.metadata.hasPendingWrites) confirmed = true;
         }
         wasMember = wasMember || member;
         survey = next;
@@ -316,14 +354,84 @@ export class FirebaseSurveyRepository implements SurveyRepository {
         observations = snap.docs.map(fromObservationDoc);
         emit('observations');
       }, listenError('observations')),
-      onRejectedWrite(surveyId, () => lose('write refused')),
-    ];
+    ]; };
+    // A survey this device has just created (perhaps offline) and the server
+    // hasn't confirmed: listening would be refused (the rules can't read a survey
+    // that isn't there yet), and while online the SDK holds a query's first
+    // snapshot back for the server, so the context would never load. Nobody else
+    // can have added to it, so serve it from this device's cache, re-read on each
+    // local write, and listen to the server once the create is confirmed.
+    let stopLocal: (() => void) | null = null;
+    const serveFromCache = () => {
+      let reading = false;
+      let again = false;
+      const timers = new Set<ReturnType<typeof setTimeout>>();
+      const read = async () => {
+        if (reading) { again = true; return; }
+        reading = true;
+        try {
+          const [s, l, sv, o] = await Promise.all([
+            getDocFromCache(doc(db, COLLECTION, surveyId)).catch(() => null),
+            getDocsFromCache(collection(db, COLLECTION, surveyId, 'locations')).catch(() => null),
+            getDocsFromCache(collection(db, COLLECTION, surveyId, 'surveyors')).catch(() => null),
+            getDocsFromCache(collection(db, COLLECTION, surveyId, 'observations')).catch(() => null),
+          ]);
+          if (stopped || !stopLocal) return;
+          if (s?.exists()) survey = fromSurveyDoc(s);
+          if (l) locations = l.docs.map(fromLocationDoc);
+          if (sv) surveyors = sv.docs.map(fromSurveyorDoc).sort(compareSurveyors);
+          if (o) observations = o.docs.map(fromObservationDoc);
+          for (const part of ['locations', 'surveyors', 'observations']) loaded.add(part);
+          emit('survey');
+        } finally {
+          reading = false;
+          if (again) { again = false; void read(); }
+        }
+      };
+      // The native SDK can run a cache read before a write queued just ahead of
+      // it (see readOwnWrite), so read again shortly after each write too.
+      const readSoon = () => {
+        void read();
+        for (const ms of LOCAL_REREAD_MS) {
+          const timer = setTimeout(() => { timers.delete(timer); void read(); }, ms);
+          timers.add(timer);
+        }
+      };
+      const stopWrites = onLocalWrite(surveyId, readSoon);
+      const stopSettled = onCreateSettled(surveyId, () => {
+        stop();
+        repoLog(`survey ${surveyId} confirmed by the server; listening to it`);
+        if (!stopped && !lost) attach();
+      });
+      const stop = () => {
+        stopWrites();
+        stopSettled();
+        for (const timer of timers) clearTimeout(timer);
+        timers.clear();
+        stopLocal = null;
+      };
+      stopLocal = stop;
+      readSoon();
+    };
+
+    if (isUnconfirmedCreate(surveyId)) serveFromCache();
+    else attach();
+    const stopRejected = onRejectedWrite(surveyId, () => lose('write refused'));
 
     return () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
+      stopped = true;
+      stopLocal?.();
+      detach();
+      stopRejected();
     };
   }
 }
+
+/** Times a survey not yet confirmed by the server is listened to again before it counts as lost. */
+const MAX_UNCONFIRMED_RETRIES = 3;
+
+/** Extra cache re-reads (ms after a local write) while serving an unconfirmed survey from the cache. */
+const LOCAL_REREAD_MS = [100, 500];
 
 function freshCodes(): SurveyCodes {
   const adminCode = generateSurveyCode();

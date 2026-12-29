@@ -81,7 +81,9 @@ export class FirebaseObservationRepository implements ObservationRepository {
   }
 
   async findBySurveyId(surveyId: string): Promise<Observation[]> {
-    const snap = await getDocsCacheFirst(collection(getDb(), 'surveys', surveyId, SUBCOLLECTION));
+    const snap = await getDocsCacheFirst(
+      collection(getDb(), 'surveys', surveyId, SUBCOLLECTION), `surveys/${surveyId}/${SUBCOLLECTION}`, { surveyId },
+    );
     return snap.docs.map(fromObservationDoc);
   }
 

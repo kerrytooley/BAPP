@@ -2,8 +2,8 @@ jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { Animated, Linking } from 'react-native';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { Animated, Linking, StyleSheet } from 'react-native';
 import { PRIVACY_URL, TERMS_URL } from '@services/legal';
 import { WelcomeScreen } from '@screens/WelcomeScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -188,6 +188,17 @@ describe('WelcomeScreen', () => {
 });
 
 describe('WelcomeScreen footer', () => {
+    // The wordmark used to be pinned separately at a fixed offset and sat on top
+    // of the links on phones with a home indicator.
+    it('stacks the BAPP wordmark above the links in one bottom column', () => {
+        renderWithService(<WelcomeScreen />, createMockService());
+        const bottom = screen.getByTestId('welcome-bottom');
+
+        expect(within(bottom).getByText('BAPP')).toBeTruthy();
+        expect(within(bottom).getByText('Privacy')).toBeTruthy();
+        expect(StyleSheet.flatten(screen.getByText('BAPP').props.style).position).toBeUndefined();
+    });
+
     it('links to the privacy notice and terms', () => {
         const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
         renderWithService(<WelcomeScreen />, createMockService());

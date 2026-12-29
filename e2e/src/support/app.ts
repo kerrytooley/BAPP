@@ -13,6 +13,10 @@ const APP_ID = 'com.bapp.mobile';
  * so the app never signs in again and every Firestore request fails. Clearing
  * the simulator's keychains makes the app sign in anonymously again on launch.
  */
+export async function stopApp(): Promise<void> {
+    await driver.terminateApp(APP_ID);
+}
+
 export async function launchOnFreshDevice(): Promise<void> {
     await driver.terminateApp(APP_ID);
     if (driver.isIOS) {

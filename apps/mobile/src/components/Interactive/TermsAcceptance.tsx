@@ -29,7 +29,6 @@ export function TermsAcceptance({ accepted, onChange }: Props): React.JSX.Elemen
                 <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(TERMS_URL)}>terms</Text>
                 {" "}and have read the{" "}
                 <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>privacy notice</Text>.
-                {" "}As the survey's admin, you decide who joins it; BAPP stores it for you and deletes it automatically.
             </Text>
         </View>
     );

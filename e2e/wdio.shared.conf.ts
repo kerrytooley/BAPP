@@ -39,7 +39,8 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     maxInstances: 1,
 
     logLevel: (process.env.WDIO_LOG_LEVEL as Options.Testrunner['logLevel']) ?? 'warn',
-    bail: 0,
+    // E2E_FAIL_FAST=1: stop at the first failing scenario (used by test:*:focus).
+    bail: process.env.E2E_FAIL_FAST === '1' ? 1 : 0,
     waitforTimeout: 20000,
     connectionRetryTimeout: 120000,
     connectionRetryCount: 3,
@@ -100,7 +101,7 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
         require: ['./src/steps/**/*.steps.ts'],
         backtrace: true,
         requireModule: [],
-        failFast: false,
+        failFast: process.env.E2E_FAIL_FAST === '1',
         tags: process.env.CUCUMBER_TAGS ?? '',
         timeout: 120000,
         ignoreUndefinedDefinitions: false,

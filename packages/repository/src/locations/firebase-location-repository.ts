@@ -81,7 +81,9 @@ export class FirebaseLocationRepository implements LocationRepository {
   }
 
   async findBySurveyId(surveyId: string): Promise<Location[]> {
-    const snap = await getDocsCacheFirst(collection(getDb(), 'surveys', surveyId, SUBCOLLECTION));
+    const snap = await getDocsCacheFirst(
+      collection(getDb(), 'surveys', surveyId, SUBCOLLECTION), `surveys/${surveyId}/${SUBCOLLECTION}`, { surveyId },
+    );
     return snap.docs.map(fromLocationDoc);
   }
 

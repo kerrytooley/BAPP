@@ -66,7 +66,7 @@ export async function createFirebaseSurveyService(): Promise<SurveyService> {
     // Before initFirebase, so the first Auth/Firestore/Storage requests carry a
     // token. The Emulator Suite doesn't verify App Check, so skip it there.
     if (!emulator) await initAppCheck();
-    await initFirebase({ emulator });
+    await initFirebase({ emulator, nativeDebugLogs: !!emulator && process.env.EXPO_PUBLIC_FIRESTORE_DEBUG === "true" });
     onAuthStateChanged(getFirebaseAuth(), (user) => identifyUser(user?.uid ?? null));
 
     // config/flags.legacyCodes: whether 1.0's way of finding surveys (codes on
