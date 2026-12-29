@@ -342,6 +342,94 @@ describe(`replacing codes (${RULES} rules)`, () => {
   });
 });
 
+describe(`losing access to a survey (${RULES} rules)`, () => {
+  /** A surveyor device watching the survey, with its context updates and lost-access calls. */
+  async function watching(device: App, surveyId: string) {
+    const lost = vi.fn();
+    const contexts: unknown[] = [];
+    const unsubscribe = await device.as(async ({ service }) =>
+      service.subscribeSurveyContext(surveyId, (c) => contexts.push(c), lost));
+    await eventually(async () => contexts.length > 0);
+    return { lost, unsubscribe };
+  }
+
+  it('tells a watching device when the admin deletes the survey', async () => {
+    const admin = app('admin-1');
+    const { survey, codes } = await createOnline(admin);
+    const surveyor = app('surveyor-1');
+    await surveyor.as(({ service }) => service.joinSurvey(codes.surveyorCode));
+    const { lost, unsubscribe } = await watching(surveyor, survey.id);
+
+    await admin.as(({ service }) => service.deleteSurvey(survey.id));
+
+    await eventually(async () => lost.mock.calls.length > 0);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lost).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('tells a removed device, and only that one, when the codes are replaced', async () => {
+    const admin = app('admin-1');
+    const { survey, codes } = await createOnline(admin);
+    const keep = app('surveyor-keep');
+    const remove = app('surveyor-remove');
+    await keep.as(({ service }) => service.joinSurvey(codes.surveyorCode));
+    await remove.as(({ service }) => service.joinSurvey(codes.surveyorCode));
+    const kept = await watching(keep, survey.id);
+    const removed = await watching(remove, survey.id);
+
+    await admin.as(async ({ service, device }) => {
+      await service.replaceCodes(survey.id, { removeUids: ['surveyor-remove'] });
+      await synced(device);
+    });
+
+    await eventually(async () => removed.lost.mock.calls.length > 0);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(removed.lost).toHaveBeenCalledTimes(1);
+    expect(kept.lost).not.toHaveBeenCalled();
+    kept.unsubscribe();
+    removed.unsubscribe();
+  });
+
+  it("doesn't raise it for ordinary changes", async () => {
+    const admin = app('admin-1');
+    const { survey } = await createOnline(admin);
+    const { lost, unsubscribe } = await watching(admin, survey.id);
+    await admin.as(({ service }) => service.updateSurvey(survey.id, { name: 'Renamed' }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lost).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it.runIf(membershipRules)('tells a device whose offline work is refused once it reconnects', async () => {
+    const admin = app('admin-1');
+    const { survey, codes } = await createOnline(admin);
+    const surveyor = app('surveyor-1');
+    await surveyor.as(({ service }) => service.joinSurvey(codes.surveyorCode));
+    const { lost, unsubscribe } = await watching(surveyor, survey.id);
+    unsubscribe();
+
+    await goOffline(surveyor.device);
+    await admin.as(async ({ service, device }) => {
+      await service.signOutOtherDevices(survey.id);
+      await synced(device);
+    });
+    // Queued offline, refused at sync: nothing is listening, so only the write tells us.
+    const again = vi.fn();
+    await surveyor.as(async ({ service }) => {
+      await service.addLocation(survey.id, { name: 'North' });
+    });
+    const stop = await surveyor.as(async ({ surveys }) =>
+      surveys.subscribeSurveyContext(survey.id, () => {}, again));
+    await goOnline(surveyor.device);
+
+    await eventually(async () => again.mock.calls.length > 0);
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(lost).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
 describe(`deleting a survey (${RULES} rules)`, () => {
   it('deletes the survey, its children, codes and membership records', async () => {
     const admin = app('admin-1');

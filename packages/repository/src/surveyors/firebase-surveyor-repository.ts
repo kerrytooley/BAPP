@@ -62,7 +62,7 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
         createdAt: now,
         updatedAt: now,
       }),
-      `surveyor.create ${ref.id}`,
+      `surveyor.create ${ref.id}`, input.surveyId,
     );
     return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
@@ -85,14 +85,14 @@ export class FirebaseSurveyorRepository implements SurveyorRepository {
     const expiry = await childExpiryField(surveyId);
     queueWrite(
       updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
-      `surveyor.update ${id}`,
+      `surveyor.update ${id}`, surveyId,
     );
     return fromSurveyorDoc(await readOwnWrite(ref, now));
   }
 
   async delete(surveyId: string, id: string): Promise<void> {
     // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
-    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `surveyor.delete ${id}`);
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `surveyor.delete ${id}`, surveyId);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (surveyors: Surveyor[]) => void): Unsubscribe {

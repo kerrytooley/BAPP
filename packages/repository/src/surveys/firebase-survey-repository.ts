@@ -35,6 +35,7 @@ import {
 } from '../config/firestore-mapping';
 import { describeError, errorCode, repoError, repoLog } from '../config/logger';
 import { surveyIdFor } from '../config/survey-id';
+import { isLostAccess, onRejectedWrite } from '../config/write-failures';
 import { fromLocationDoc } from '../locations/firebase-location-repository';
 import { fromSurveyorDoc } from '../surveyors/firebase-surveyor-repository';
 import { fromObservationDoc } from '../observations/firebase-observation-repository';
@@ -165,7 +166,7 @@ export class FirebaseSurveyRepository implements SurveyRepository {
     const now = nowTimestamp();
     queueWrite(
       updateDoc(ref, { ...stripUndefined(input), updatedAt: now }),
-      `survey.update ${id}`,
+      `survey.update ${id}`, id,
     );
     return fromSurveyDoc(await readOwnWrite(ref, now));
   }
@@ -253,7 +254,11 @@ export class FirebaseSurveyRepository implements SurveyRepository {
    * merged context on any change, but only once all four listeners have delivered
    * and the survey doc exists — mirroring `getSurveyContext`'s "no survey ⇒ no context" contract.
    */
-  subscribeSurveyContext(surveyId: string, callback: (context: SurveyContext) => void): Unsubscribe {
+  subscribeSurveyContext(
+    surveyId: string,
+    callback: (context: SurveyContext) => void,
+    onLost?: () => void,
+  ): Unsubscribe {
     const db = getDb();
     const options = { includeMetadataChanges: true };
     let survey: Survey | null = null;
@@ -270,23 +275,48 @@ export class FirebaseSurveyRepository implements SurveyRepository {
       callback({ survey, locations, surveyors, observations });
     };
 
+    // Lost access, reported once: the server says the survey is gone, a listener
+    // is refused, this device's uid leaves memberUids (the only sign under the
+    // adoption rules), or one of its queued writes is refused.
+    const uid = getFirebaseAuth().currentUser?.uid ?? null;
+    let lost = false;
+    let wasMember = false;
+    const lose = (why: string) => {
+      if (lost) return;
+      lost = true;
+      repoLog(`survey ${surveyId} no longer reachable: ${why}`);
+      onLost?.();
+    };
+    const listenError = (part: string) => (error: unknown) => {
+      if (isLostAccess(error)) lose(`${part} ${errorCode(error)}`);
+      else repoError(error, `survey listener failed (${part}): ${describeError(error)}`);
+    };
+
     const unsubscribes = [
       onSnapshot(doc(db, COLLECTION, surveyId), options, (snap) => {
-        survey = snap.exists() ? fromSurveyDoc(snap) : null;
+        const next = snap.exists() ? fromSurveyDoc(snap) : null;
+        const member = !!next && !!uid && next.memberUids.includes(uid);
+        if (!snap.metadata.fromCache) {
+          if (!next) lose('deleted');
+          else if (wasMember && !member) lose('removed');
+        }
+        wasMember = wasMember || member;
+        survey = next;
         emit('survey');
-      }),
+      }, listenError('survey')),
       onSnapshot(collection(db, COLLECTION, surveyId, 'locations'), options, (snap) => {
         locations = snap.docs.map(fromLocationDoc);
         emit('locations');
-      }),
+      }, listenError('locations')),
       onSnapshot(collection(db, COLLECTION, surveyId, 'surveyors'), options, (snap) => {
         surveyors = snap.docs.map(fromSurveyorDoc).sort(compareSurveyors);
         emit('surveyors');
-      }),
+      }, listenError('surveyors')),
       onSnapshot(collection(db, COLLECTION, surveyId, 'observations'), options, (snap) => {
         observations = snap.docs.map(fromObservationDoc);
         emit('observations');
-      }),
+      }, listenError('observations')),
+      onRejectedWrite(surveyId, () => lose('write refused')),
     ];
 
     return () => {

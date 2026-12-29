@@ -70,7 +70,7 @@ export class FirebaseObservationRepository implements ObservationRepository {
         createdAt: now,
         updatedAt: now,
       }),
-      `observation.create ${ref.id}`,
+      `observation.create ${ref.id}`, input.surveyId,
     );
     return fromObservationDoc(await readOwnWrite(ref, now));
   }
@@ -97,14 +97,14 @@ export class FirebaseObservationRepository implements ObservationRepository {
     const expiry = await childExpiryField(surveyId);
     queueWrite(
       updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
-      `observation.update ${id}`,
+      `observation.update ${id}`, surveyId,
     );
     return fromObservationDoc(await readOwnWrite(ref, now));
   }
 
   async delete(surveyId: string, id: string): Promise<void> {
     // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
-    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `observation.delete ${id}`);
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `observation.delete ${id}`, surveyId);
   }
 
   subscribeByLocationId(surveyId: string, locationId: string, callback: (observations: Observation[]) => void): Unsubscribe {

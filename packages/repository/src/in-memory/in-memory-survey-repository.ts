@@ -137,7 +137,11 @@ export class InMemorySurveyRepository implements SurveyRepository {
     return { survey: clone(survey), locations, surveyors, observations };
   }
 
-  subscribeSurveyContext(surveyId: string, callback: (context: SurveyContext) => void): Unsubscribe {
+  subscribeSurveyContext(
+    surveyId: string,
+    callback: (context: SurveyContext) => void,
+    onLost?: () => void,
+  ): Unsubscribe {
     // Composed live read: the survey doc plus each child collection, merged and
     // re-emitted on any change — the in-memory mirror of the Firebase repo's
     // four-listener fan-out. Requires the child repos (same guard as
@@ -155,8 +159,20 @@ export class InMemorySurveyRepository implements SurveyRepository {
       callback({ survey: clone(survey), locations, surveyors, observations });
     };
 
+    // Mirrors the membership rules: the device loses the survey when it is
+    // deleted or its uid leaves memberUids.
+    const uid = this.identity.currentUid();
+    let lost = false;
+    let wasMember = false;
+    const checkAccess = (s: Survey | null) => {
+      const member = s !== null && uid !== null && s.memberUids.includes(uid);
+      const gone = s === null ? survey !== null : wasMember && !member;
+      wasMember = wasMember || member;
+      if (gone && !lost && onLost) { lost = true; onLost(); }
+    };
+
     const unsubscribes = [
-      this.subscribeById(surveyId, (s) => { survey = s; emit(); }),
+      this.subscribeById(surveyId, (s) => { checkAccess(s); survey = s; emit(); }),
       this.locationRepository.subscribeBySurveyId(surveyId, (l) => { locations = l; emit(); }),
       this.surveyorRepository.subscribeBySurveyId(surveyId, (s) => { surveyors = s; emit(); }),
       this.observationRepository.subscribeBySurveyId(surveyId, (o) => { observations = o; emit(); }),

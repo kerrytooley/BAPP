@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import type { NavigationState, PartialState } from '@react-navigation/native';
 import { useFonts, OleoScript_700Bold } from '@expo-google-fonts/oleo-script';
 import { OpenSans_400Regular, OpenSans_600SemiBold } from '@expo-google-fonts/open-sans';
@@ -38,6 +38,13 @@ export function findActiveSurveyId(state: AnyNavigationState | undefined): strin
   return params?.surveyId;
 }
 
+const navigationRef = createNavigationContainerRef();
+
+/** Back to the start, once a survey this device lost has been removed. */
+function leaveToWelcome(): void {
+  if (navigationRef.isReady()) navigationRef.reset({ index: 0, routes: [{ name: 'Welcome' as never }] });
+}
+
 export default function App(): React.JSX.Element | null {
   const [fontsLoaded] = useFonts({ OleoScript_700Bold, OpenSans_400Regular, OpenSans_600SemiBold, ArchivoBlack_400Regular });
   const { service, ready, failed, error, retry } = useFirebaseService();
@@ -52,9 +59,10 @@ export default function App(): React.JSX.Element | null {
     <FirebaseConnectionError onRetry={retry} detail={__DEV__ ? error?.message : undefined} />
   ) : (
     <NavigationContainer
+      ref={navigationRef}
       onStateChange={(state) => setActiveSurveyId(findActiveSurveyId(state))}
     >
-      <ActiveSurveyProvider surveyId={activeSurveyId}>
+      <ActiveSurveyProvider surveyId={activeSurveyId} onLeave={leaveToWelcome}>
         {/* Taps that no control handles dismiss the keyboard (number pads and multiline notes have no return to close).
             Only claims the touch while the keyboard is open, otherwise it swallows ScrollView drags. */}
         <View

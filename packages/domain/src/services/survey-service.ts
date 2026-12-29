@@ -54,6 +54,9 @@ export class SurveyService {
     private readonly clock: () => Date = () => new Date(),
   ) { }
 
+  /** Surveys this device deleted, so their disappearance isn't reported as lost access. */
+  private readonly deletedHere = new Set<string>();
+
   // --- Entry points ---
 
   /**
@@ -160,6 +163,7 @@ export class SurveyService {
   async deleteSurvey(surveyId: string): Promise<void> {
     const context = await this.surveyRepository.getSurveyContext(surveyId);
     if (!this.isAdmin(context.survey)) throw new ValidationError('Only an admin can delete a survey');
+    this.deletedHere.add(surveyId);
     await this.mediaRepository.deleteAll(`surveys/${surveyId}/`);
     // Media uploaded before survey-scoped paths existed lives elsewhere.
     for (const ref of mediaRefs(context)) {
@@ -181,9 +185,23 @@ export class SurveyService {
    * callback whenever the survey or any of its children change. Thin passthrough
    * to the repository, which owns the subscription mechanics.
    */
-  subscribeSurveyContext(surveyId: string, callback: (context: SurveyContext) => void): Unsubscribe {
-    return this.surveyRepository.subscribeSurveyContext(surveyId, (context) =>
-      callback(separateRemovedSurveyors(context)));
+  subscribeSurveyContext(
+    surveyId: string,
+    callback: (context: SurveyContext) => void,
+    onLost?: () => void,
+  ): Unsubscribe {
+    return this.surveyRepository.subscribeSurveyContext(
+      surveyId,
+      (context) => callback(separateRemovedSurveyors(context)),
+      // The device that deleted the survey already knows.
+      onLost && (() => { if (!this.deletedHere.has(surveyId)) onLost(); }),
+    );
+  }
+
+  /** Drop what this device keeps for a survey it can no longer reach. */
+  async forgetSurvey(surveyId: string): Promise<void> {
+    await this.codeDirectory.forgetSurvey(surveyId);
+    await this.mediaRepository.clearCache(surveyId).catch(() => {});
   }
 
   /**

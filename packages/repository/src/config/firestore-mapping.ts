@@ -19,6 +19,7 @@ import {
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
 import { describeError, repoError, repoLog } from './logger';
+import { reportRejectedWrite } from './write-failures';
 
 /** Convert a Firestore Timestamp (or Date/null) read back from a document to a Date | null. */
 export function toDateOrNull(value: unknown): Date | null {
@@ -69,10 +70,11 @@ export function nowTimestamp(): Date {
  * the server ultimately refused the write, e.g. rules), logged for diagnosis. We
  * never make the domain operation wait on it.
  */
-export function queueWrite(write: Promise<unknown>, context: string): void {
+export function queueWrite(write: Promise<unknown>, context: string, surveyId?: string): void {
   repoLog(`write queued: ${context}`);
   void write.catch((error) => {
     repoError(error, `queued write failed to sync (${context}): ${describeError(error)}`);
+    if (surveyId) reportRejectedWrite(surveyId, error);
   });
 }
 

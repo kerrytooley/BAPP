@@ -1,4 +1,4 @@
-import type { SurveyService } from "@bapp/domain";
+import type { SurveyContext, SurveyService } from "@bapp/domain";
 import { assembleSurveyExport, JsZipPackager } from "@bapp/export";
 import { ExpoMediaResolver } from "./expoMediaResolver";
 import { shareSurveyExport } from "./shareExport";
@@ -24,7 +24,17 @@ export async function exportSurvey(
     service: ExportSurveyService,
     surveyId: string,
 ): Promise<ExportSurveyResult> {
-    const context = await service.getSurveyContext(surveyId);
+    return exportSurveyContext(service, await service.getSurveyContext(surveyId));
+}
+
+/**
+ * Export a context already held on the device (e.g. a survey this device can no
+ * longer reach). Images that can't be resolved are left out.
+ */
+export async function exportSurveyContext(
+    service: Pick<ExportSurveyService, "getMediaUrl">,
+    context: SurveyContext,
+): Promise<ExportSurveyResult> {
     const { zip } = await assembleSurveyExport(context, {
         mediaResolver: new ExpoMediaResolver((ref) => service.getMediaUrl(ref)),
         packager: new JsZipPackager(),

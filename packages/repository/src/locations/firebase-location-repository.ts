@@ -70,7 +70,7 @@ export class FirebaseLocationRepository implements LocationRepository {
         createdAt: now,
         updatedAt: now,
       }),
-      `location.create ${ref.id}`,
+      `location.create ${ref.id}`, input.surveyId,
     );
     return fromLocationDoc(await readOwnWrite(ref, now));
   }
@@ -93,14 +93,14 @@ export class FirebaseLocationRepository implements LocationRepository {
     const expiry = await childExpiryField(surveyId);
     queueWrite(
       updateDoc(ref, { ...stripUndefined(input), ...expiry, updatedAt: now }),
-      `location.update ${id}`,
+      `location.update ${id}`, surveyId,
     );
     return fromLocationDoc(await readOwnWrite(ref, now));
   }
 
   async delete(surveyId: string, id: string): Promise<void> {
     // Queued, not awaited (offline-safe); deleting a missing doc is a no-op.
-    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `location.delete ${id}`);
+    queueWrite(deleteDoc(doc(getDb(), 'surveys', surveyId, SUBCOLLECTION, id)), `location.delete ${id}`, surveyId);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (locations: Location[]) => void): Unsubscribe {

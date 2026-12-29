@@ -18,5 +18,14 @@ export interface SurveyRepository {
   delete(id: string): Promise<void>;
   subscribeById(id: string, callback: (survey: Survey | null) => void): Unsubscribe;
   getSurveyContext(surveyId: string): Promise<SurveyContext>;
-  subscribeSurveyContext(surveyId: string, callback: (context: SurveyContext) => void): Unsubscribe;
+  /**
+   * Live survey context. `onLost` is called at most once if this device can no
+   * longer reach the survey: it was deleted, its access was removed, or the
+   * server rejected one of its queued writes.
+   */
+  subscribeSurveyContext(
+    surveyId: string,
+    callback: (context: SurveyContext) => void,
+    onLost?: () => void,
+  ): Unsubscribe;
 }

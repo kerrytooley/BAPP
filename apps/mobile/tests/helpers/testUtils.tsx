@@ -32,6 +32,7 @@ export type MockSurveyService = jest.Mocked<
         | 'adoptSurvey'
         | 'deleteSurvey'
         | 'isAdmin'
+        | 'forgetSurvey'
     >
 >;
 
@@ -108,6 +109,7 @@ export const createMockService = (
     adoptSurvey: jest.fn().mockResolvedValue(true),
     deleteSurvey: jest.fn().mockResolvedValue(undefined),
     isAdmin: jest.fn().mockReturnValue(true),
+    forgetSurvey: jest.fn().mockResolvedValue(undefined),
     getCodes: jest.fn().mockResolvedValue({ adminCode: 'ADMIN1', surveyorCode: 'BAT123' }),
     ...overrides,
 });

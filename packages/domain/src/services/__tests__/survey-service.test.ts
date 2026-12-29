@@ -153,6 +153,53 @@ describe('SurveyService', () => {
     });
   });
 
+  describe('losing access to a survey', () => {
+    const joined = async () => {
+      const backend = createBackend();
+      const admin = backend.device('admin-device').service;
+      const surveyor = backend.device('surveyor-device').service;
+      const survey = await admin.createSurvey();
+      const { surveyorCode } = await admin.getCodes(survey.id);
+      await surveyor.joinSurvey(surveyorCode);
+      return { admin, surveyor, survey };
+    };
+
+    it("tells a surveyor's device when the admin deletes the survey", async () => {
+      const { admin, surveyor, survey } = await joined();
+      const lost = vi.fn();
+      const unsubscribe = surveyor.subscribeSurveyContext(survey.id, () => {}, lost);
+      await admin.deleteSurvey(survey.id);
+      expect(lost).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it('tells a device when its access is removed by new codes', async () => {
+      const { admin, surveyor, survey } = await joined();
+      const lost = vi.fn();
+      const unsubscribe = surveyor.subscribeSurveyContext(survey.id, () => {}, lost);
+      await admin.signOutOtherDevices(survey.id);
+      expect(lost).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it("doesn't tell the device that deleted the survey", async () => {
+      const { admin, survey } = await joined();
+      const lost = vi.fn();
+      const unsubscribe = admin.subscribeSurveyContext(survey.id, () => {}, lost);
+      await admin.deleteSurvey(survey.id);
+      expect(lost).not.toHaveBeenCalled();
+      unsubscribe();
+    });
+
+    it('forgetting a survey drops its remembered codes from this device', async () => {
+      const { admin, surveyor, survey } = await joined();
+      const { surveyorCode } = await admin.getCodes(survey.id);
+      await surveyor.forgetSurvey(survey.id);
+      await admin.deleteSurvey(survey.id);
+      await expect(surveyor.joinSurvey(surveyorCode)).rejects.toBeInstanceOf(SurveyNotFoundError);
+    });
+  });
+
   describe('joining with a code', () => {
     it('a surveyor code makes another device a member, not an admin', async () => {
       const backend = createBackend();
