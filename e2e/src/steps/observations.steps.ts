@@ -1,13 +1,14 @@
 import { Given, When, Then, DataTable } from '@wdio/cucumber-framework';
 import { browser, expect } from '@wdio/globals';
 
-import { surveyScreen, observationScreen, confirmModal } from '../screens/surveyor.screen';
+import { surveyScreen, observationScreen, confirmModal, selectSpeciesScreen } from '../screens/surveyor.screen';
 import {
     ObservationDetails,
     addObservation,
     drawOverheadFlightPath,
     fillObservation,
     joinAsLeadAndCompleteSetup,
+    openSpeciesList,
     reuseOverheadFlightPath,
     saveObservation,
     startObservation,
@@ -139,6 +140,43 @@ Then('the observation cannot be saved', async () => {
 Then('the observation can be saved', async () => {
     await scrollIntoView(observationScreen.save());
     await expect(observationScreen.save()).toBeEnabled();
+});
+
+// Recently used bat types
+
+When('the surveyor opens the bat type list', openSpeciesList);
+
+When(/^picks "(.*)" and saves the observation$/, async (species: string) => {
+    await scrollIntoView(selectSpeciesScreen.species(species));
+    await tap(selectSpeciesScreen.species(species));
+    await expect(observationScreen.title(species)).toBeDisplayed();
+    await saveObservation();
+});
+
+When(/^picks the recently used "(.*)"$/, async (species: string) => {
+    await tap(selectSpeciesScreen.recent(species));
+});
+
+Then('no bat types are shown as recently used', async () => {
+    await expect(selectSpeciesScreen.recentSection()).not.toBeExisting();
+});
+
+Then(/^the recently used bat types are "(.*)"$/, async (list: string) => {
+    const expected = list.split(',').map((name) => name.trim());
+    await expect(selectSpeciesScreen.recentSection()).toBeDisplayed();
+    // Recent bats fill the grid left to right, then top to bottom, most recent first.
+    const positions = await Promise.all(expected.map(async (name) => {
+        const element = selectSpeciesScreen.recent(name);
+        await expect(element).toBeDisplayed();
+        const { x, y } = await element.getLocation();
+        return { name, x, y };
+    }));
+    const onScreen = [...positions].sort((a, b) => a.y - b.y || a.x - b.x).map((p) => p.name);
+    expect(onScreen).toEqual(expected);
+});
+
+Then(/^a new "(.*)" observation is opened$/, async (species: string) => {
+    await expect(observationScreen.title(species)).toBeDisplayed();
 });
 
 // Flight paths

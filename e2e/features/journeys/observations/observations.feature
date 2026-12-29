@@ -60,3 +60,13 @@ Feature: Recording bat observations
     And the observation cannot be saved
     When enters the frequency "45"
     Then the observation can be saved
+
+  Scenario: Bat types already recorded here are offered first
+    When the surveyor opens the bat type list
+    Then no bat types are shown as recently used
+    When picks "Noctule" and saves the observation
+    And the surveyor adds a "Serotine" observation
+    And the surveyor opens the bat type list
+    Then the recently used bat types are "Serotine, Noctule"
+    When picks the recently used "Noctule"
+    Then a new "Noctule" observation is opened

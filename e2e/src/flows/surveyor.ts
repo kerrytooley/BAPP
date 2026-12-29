@@ -212,10 +212,15 @@ export async function fillObservation(details: ObservationDetails): Promise<void
     }
 }
 
-/** From the survey screen, picks a species, which opens a new observation for it. */
-export async function startObservation(species: string): Promise<void> {
+/** From the survey screen, opens the list of bat types to pick from. */
+export async function openSpeciesList(): Promise<void> {
     await tap(surveyScreen.addObservation());
     await expect(selectSpeciesScreen.heading()).toBeDisplayed();
+}
+
+/** From the survey screen, picks a species, which opens a new observation for it. */
+export async function startObservation(species: string): Promise<void> {
+    await openSpeciesList();
     await scrollIntoView(selectSpeciesScreen.species(species));
     await tap(selectSpeciesScreen.species(species));
     await expect(observationScreen.title(species)).toBeDisplayed();

@@ -86,6 +86,9 @@ export const surveyScreen = {
 export const selectSpeciesScreen = {
     heading: () => byText('Add New Bat Type'),
     species: (name: string) => byId(name),
+    // The heading is shown uppercased, so match the section rather than its text.
+    recentSection: () => byTestId('recently-used'),
+    recent: (name: string) => byTestId(`Recently used ${name}`),
 };
 
 export const observationScreen = {

@@ -33,7 +33,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | Suite (`features/journeys/…`) | Scenarios |
 | --- | --- |
 | `media-upload` | The admin uploads a red line boundary from the photo library and pins the lead on it; the surveyor adds the front view and equipment photos from the library. Each upload is checked in the Storage emulator. |
-| `observations` | From the survey screen the surveyor adds an observation (counts, emergence, frequency, direction, notes), edits it, adds another seen bat, undoes it, swipes to delete, and gets the frequency range error. Each change is checked in Firestore. |
+| `observations` | From the survey screen the surveyor adds an observation (counts, emergence, frequency, direction, notes), edits it, adds another seen bat, undoes it, swipes to delete, and gets the frequency range error. Each change is checked in Firestore. Also checks that bat types already recorded at the location are listed first under "Recently used", most recently seen first, and that this section is hidden until the first one. |
 | `flight-paths` | On a survey with a red line boundary, the surveyor draws an overhead flight path on an observation, and reuses it on a second observation. Firestore stores one shared path. |
 | `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
 | `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |

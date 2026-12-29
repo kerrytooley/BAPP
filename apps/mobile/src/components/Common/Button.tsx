@@ -14,6 +14,8 @@ export interface ButtonProps {
   /** Called when tapped while disabled, e.g. to explain why it's unavailable. */
   onDisabledPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Defaults to the label; set it when the same label appears more than once on a screen. */
+  testID?: string;
 }
 
 export interface ButtonGroupProps {
@@ -33,6 +35,7 @@ export const Button = ({
   disabled,
   onPress,
   onDisabledPress,
+  testID = label,
 }: ButtonProps) => {
   const modeStyle = disabled ? styles.disabled : styles[variant];
   const textModeStyle = disabled ? styles.disabledText : styles[`${variant}Text` as keyof typeof styles];
@@ -40,7 +43,7 @@ export const Button = ({
   const textSizeStyle = textSizeStyles[size];
 
   return (
-    <TouchableOpacity testID={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled && !onDisabledPress} activeOpacity={disabled ? 1 : 0.6} onPress={disabled ? onDisabledPress : onPress}>
+    <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled && !onDisabledPress} activeOpacity={disabled ? 1 : 0.6} onPress={disabled ? onDisabledPress : onPress}>
       {/* Keyed remount: Android doesn't always repaint style changes inside TouchableOpacity. */}
       <View key={disabled ? "disabled" : "enabled"} style={[styles.button, modeStyle, sizeStyle, style]} >
         <Text style={[textStyles.buttonLabel, textModeStyle, textSizeStyle]}>{label}</Text>
