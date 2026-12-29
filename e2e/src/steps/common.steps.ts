@@ -1,8 +1,9 @@
-import { Before, Given, When } from '@wdio/cucumber-framework';
-import { expect } from '@wdio/globals';
+import { Before, Given, Then, When } from '@wdio/cucumber-framework';
+import { driver, expect } from '@wdio/globals';
 
 import { welcomeScreen } from '../screens/welcome.screen';
 import { launchOnFreshDevice } from '../support/app';
+import { byLabelPrefix } from '../support/selectors';
 import { clearFirestore, countAuthUsers, waitForNewSignIn, waitForSurveyToSync } from '../support/emulators';
 import { addLatency, loseSignal, resetNetwork, restoreSignal } from '../support/network';
 import { resetState, state } from '../support/world';
@@ -12,6 +13,8 @@ import { resetState, state } from '../support/world';
  * a scenario can then drop the signal knowing the phone already has a user. (A
  * phone whose very first launch is offline can't sign in until a later launch.)
  */
+const ANDROID_IDLE_TIMEOUT_MS = 10000;
+
 async function startOnNewPhone(): Promise<void> {
     const users = await countAuthUsers();
     await launchOnFreshDevice();
@@ -25,6 +28,7 @@ async function startOnNewPhone(): Promise<void> {
 // from an earlier run.
 Before(async () => {
     resetState();
+    if (driver.isAndroid) await driver.updateSettings({ waitForIdleTimeout: ANDROID_IDLE_TIMEOUT_MS });
     await resetNetwork();
     await clearFirestore();
     await startOnNewPhone();
@@ -47,4 +51,22 @@ Given('the phone loses signal', loseSignal);
 
 When('the phone gets signal again', restoreSignal);
 
-Given(/^the connection to Firebase has (\d+)ms of latency$/, (ms: string) => addLatency(Number(ms)));
+// UiAutomator2 waits for the app to go idle before each command, and the
+// loading overlay's animation keeps it busy until the slow request finishes,
+// by which time the overlay has gone. Steps here wait for elements anyway.
+Given(/^the connection to Firebase has (\d+)ms of latency$/, async (ms: string) => {
+    await addLatency(Number(ms));
+    if (driver.isAndroid) await driver.updateSettings({ waitForIdleTimeout: 0 });
+});
+
+// The overlay waits 150ms before showing, so a quick action never flashes it;
+// on a slow connection it shows for the request (about 1.5s). Only check it
+// exists: by the time a follow-up visibility query reaches Android it can have
+// gone, failing with a stale element.
+Then(/^the app shows "(.*)" while it loads$/, async (message: string) => {
+    await byLabelPrefix(message).waitForExist({
+        timeout: 15000,
+        interval: 100,
+        timeoutMsg: `"${message}" was never shown`,
+    });
+});
