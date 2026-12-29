@@ -21,12 +21,12 @@ export const buildSurvey = (overrides: Partial<Survey> = {}): Survey => ({
     startWeather: { temperature: '1', humidity: '1', wind: '1', cloudCover: '1', rain: '1' },
     endWeather: { temperature: '1', humidity: '1', wind: '1', cloudCover: '1', rain: '1' },
     data: {},
-    expiresAt: new Date(Date.now() + 119 * 24 * 60 * 60 * 1000),
+    expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000),
     memberUids: ['device-1'],
     adminUids: ['device-1'],
     termsVersion: 'draft-1',
     termsAcceptedAt: now,
-    // Recent-survey entries expire 119 days after creation, so keep surveys "new".
+    // Recent-survey entries expire 180 days after creation, so keep surveys "new".
     createdAt: new Date(),
     updatedAt: now,
     ...overrides,

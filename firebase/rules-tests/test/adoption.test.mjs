@@ -18,7 +18,7 @@ function create11Batch(d, uid) {
   const sid = sidFor(uid, nonce);
   const adminCode = randomCode();
   const surveyorCode = randomCode();
-  const expiresAt = ts(119 * DAY);
+  const expiresAt = ts(180 * DAY);
   const b = d.batch();
   b.set(d.doc(`surveys/${sid}`), {
     adminUids: [uid], memberUids: [uid], createdBy: uid, sidNonce: nonce, expiresAt,

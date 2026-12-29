@@ -17,7 +17,7 @@ set, the emulators. Always do a dry run first and read the report.
 | When | Migration | What it does |
 |---|---|---|
 | Before 1.1 ships | *(deploy `firebase/firestore.rules`, the adoption rules)* | 1.1's create batch is rejected by the live v1 rules |
-| Adoption window | `expires-at` | Deletion date on every survey (119 days from creation; surveys already older get 30 days' grace) and on its children |
+| Adoption window | `expires-at` | Deletion date on every survey (180 days from creation; surveys already older get 30 days' grace) and on its children |
 | Adoption window | `membership` | Empty membership fields, admin-only `private/codes`, `joinCodes` lookups. Needs `expires-at`. Reports codes shared by two surveys (`conflicts`) |
 | Switch-over (1.0 retired) | `media-paths --bucket …` | Moves location media from `locations/…` to `surveys/{id}/locations/…` and repoints references |
 | Switch-over | `reconcile` | Removes members with no proof of a current code (planted while membership was writable by anyone); takes admin from members whose proof is only the surveyor code; deletes stray `joinCodes`. Members whose proof is for replaced codes are kept and counted (`staleProofs`) |

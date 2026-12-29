@@ -24,6 +24,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | --- | --- |
 | `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
+| `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
 | `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
 | `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup, and reopened by the admin from another phone. |
@@ -200,7 +201,7 @@ A first Android build downloads the NDK and takes 15–30 minutes.
 
 Then point the runner at the produced artifact:
 
-- `IOS_APP_PATH` → the built `BAPP.app` (under DerivedData / `ios/build`).
+- `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
 If unset, the configs default to `e2e/apps/BAPP.app` / `e2e/apps/BAPP.apk`.

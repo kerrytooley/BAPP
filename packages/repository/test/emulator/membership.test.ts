@@ -121,7 +121,7 @@ describe(`creating a survey (${RULES} rules)`, () => {
     expect(await serverDoc(`joinCodes/${codes.surveyorCode}`)).toMatchObject({ surveyId: survey.id, role: 'surveyor' });
   });
 
-  it('sets a deletion date 119 days out, on the survey, its codes and its children', async () => {
+  it('sets a deletion date 180 days out, on the survey, its codes and its children', async () => {
     const admin = app('admin-1');
     const before = Date.now();
     const { survey, codes } = await createOnline(admin);
@@ -131,8 +131,8 @@ describe(`creating a survey (${RULES} rules)`, () => {
       return l;
     });
 
-    expect(survey.expiresAt!.getTime()).toBeGreaterThanOrEqual(before + 119 * DAY - 1000);
-    expect(survey.expiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + 119 * DAY);
+    expect(survey.expiresAt!.getTime()).toBeGreaterThanOrEqual(before + 180 * DAY - 1000);
+    expect(survey.expiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + 180 * DAY);
     const expiry = (await serverDoc(`surveys/${survey.id}`))!.expiresAt as Timestamp;
     expect((await serverDoc(`surveys/${survey.id}/private/codes`))!.expiresAt).toEqual(expiry);
     expect((await serverDoc(`joinCodes/${codes.adminCode}`))!.expiresAt).toEqual(expiry);
@@ -168,7 +168,7 @@ describe(`creating a survey (${RULES} rules)`, () => {
       await goOffline(device);
       const s = await surveys.create({
         codes: { adminCode: taken.codes.adminCode, surveyorCode: generateSurveyCode() },
-        expiresAt: new Date(Date.now() + 119 * DAY),
+        expiresAt: new Date(Date.now() + 180 * DAY),
         termsVersion: 'draft-1',
         termsAcceptedAt: new Date(),
       });

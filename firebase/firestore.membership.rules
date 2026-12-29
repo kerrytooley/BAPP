@@ -7,7 +7,7 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function maxRetention() { return duration.value(120, 'd'); }
+    function maxRetention() { return duration.value(181, 'd'); }
     function isCode(c) { return c is string && c.matches('^[a-z0-9]{6}$'); }
 
     match /surveys/{sid} {

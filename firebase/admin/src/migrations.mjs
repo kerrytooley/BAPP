@@ -7,7 +7,7 @@
 //   switch-over:      media-paths -> reconcile -> strip-legacy-codes -> legacy-flag off
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
-export const RETENTION_DAYS = 119;
+export const RETENTION_DAYS = 180;
 /** Surveys already past retention when expiresAt is first set get this long before deletion. */
 export const GRACE_DAYS = 30;
 const DAY = 86_400_000;

@@ -83,10 +83,10 @@ export class InMemoryCodeDirectory implements CodeDirectory {
 
 /**
  * Retention: a survey is deleted automatically this long after it's created.
- * The rules cap it at 120 days after the server's clock; 119 leaves a day for a
+ * The rules cap it at 181 days after the server's clock; 180 leaves a day for a
  * fast device clock (FIREBASE_ARCHITECTURE.md, "Data retention").
  */
-export const SURVEY_RETENTION_DAYS = 119;
+export const SURVEY_RETENTION_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function retentionDeadline(createdAt: Date): Date {

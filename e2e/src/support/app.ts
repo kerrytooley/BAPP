@@ -23,3 +23,14 @@ export async function launchOnFreshDevice(): Promise<void> {
     }
     await driver.activateApp(APP_ID);
 }
+
+/**
+ * Opens a link on the device as if the user tapped it in a chat app. Uses the
+ * app's own `bapp://` scheme: https join links only open the app once the
+ * association files are live on join.bapp-app.com, which the simulator can't
+ * reach.
+ */
+export async function openLink(url: string, { coldStart = false } = {}): Promise<void> {
+    if (coldStart) await driver.terminateApp(APP_ID);
+    await driver.execute('mobile: deepLink', driver.isIOS ? { url, bundleId: APP_ID } : { url, package: APP_ID });
+}

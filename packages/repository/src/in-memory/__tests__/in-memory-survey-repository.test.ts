@@ -15,7 +15,7 @@ function create(
   codeSeq += 1;
   return repo.create({
     codes: codes ?? { adminCode: `adm${String(codeSeq).padStart(3, '0')}`, surveyorCode: `sur${String(codeSeq).padStart(3, '0')}` },
-    expiresAt: new Date(Date.now() + 119 * 86_400_000),
+    expiresAt: new Date(Date.now() + 180 * 86_400_000),
     termsVersion: 'draft-1',
     termsAcceptedAt: new Date(),
     ...input,

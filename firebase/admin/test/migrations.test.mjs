@@ -51,7 +51,7 @@ describe('expires-at', () => {
     expect((await get('surveys/s1')).expiresAt).toBeUndefined();
   });
 
-  it('sets 119 days from creation on the survey and its children', async () => {
+  it('sets 180 days from creation on the survey and its children', async () => {
     const created = Date.now() - 10 * DAY;
     await seed10('s1', { createdAt: created });
     await backfillExpiresAt({ db, apply: true });

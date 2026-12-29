@@ -278,7 +278,9 @@ still awaiting deletion.
    `arrayUnion` adding its own UID to `memberUids` (and to `adminUids` for an
    admin code). The rules check that the code maps to this survey with that role,
    that the update adds exactly the caller's UID and changes nothing else, and
-   that membership stays at or below 100.
+   that membership stays at or below 100. The lookup gives up after 8 seconds
+   (`lookupTimeoutMs`), so with no signal the app says so promptly instead of
+   waiting on Firestore's own retries.
 3. **Edit.** Admins edit any survey field except identity and membership;
    surveyors may change only the weather fields. Members write survey content;
    only admins create or delete locations.
@@ -294,6 +296,13 @@ still awaiting deletion.
 
 - **Codes are only needed to join.** After joining, access comes from membership,
   so returning offline works from the cache.
+- **Join links.** The share message for the surveyor code carries
+  `https://join.bapp-app.com/j#<code>`. Tapping it opens BAPP (Universal Links /
+  App Links, verified by `firebase/hosting/.well-known/`) and joins as if the
+  code had been typed; without the app, the hosted fallback page shows the code
+  and store links. The code is in the fragment, which browsers never send, so it
+  stays out of hosting logs and link previews. `bapp://j#<code>` is the same
+  link through the app's scheme. Admin codes are never shared as links.
 - **Several admins.** Anyone who joins with the admin code becomes an admin, and
   all admins are equal. Admins who join with the code accept the processor terms
   on first admin join, as the creator does.
@@ -409,7 +418,7 @@ Firestore Security Rules are a Firebase-specific configuration language deployed
 **Survey create**
 - `adminUids == memberUids == [caller]`, `createdBy == caller`, and the id equals
   the hash of the caller's UID and `sidNonce`.
-- `expiresAt` is in the future and at most 120 days after the request time.
+- `expiresAt` is in the future and at most 181 days after the request time.
 - `private/codes` exists after the batch, and each `joinCodes` entry matches it
   both ways (same code, same role, this survey) — so each survey has exactly two
   live codes, and no one can point a code at a survey they don't administer.
@@ -461,7 +470,7 @@ deletes media by age. The retention periods are stated in the privacy notice.
 ### Firestore: TTL on every document
 
 - **One deadline per survey.** The creating device sets the survey's `expiresAt`
-  to about 119 days after creation. The rules cap it at 120 days after the
+  to about 180 days after creation. The rules cap it at 181 days after the
   server's request time, and the 1-day margin stops a fast device clock getting an
   offline-created survey rejected at sync.
 - **Children inherit it.** Every child doc (`locations`, `surveyors`,
@@ -612,7 +621,8 @@ How the Firebase side is tested (the full suite list is in the root `README.md`)
 8. **TTL policies** — on `expiresAt` for every collection group (see [Data retention](#data-retention-gdpr))
 9. **Storage lifecycle rule** — deletes media by age
 10. **`config/flags` document** — minimum supported app version, store links and the legacy-codes flag (written with `firebase/admin`)
-11. **Backups** — Firestore point-in-time recovery, with a retention window that matches the privacy notice
+11. **Join-link hosting** — Firebase Hosting on `join.bapp-app.com` serving `firebase/hosting` (association files with the Apple Team ID and Play signing SHA-256 filled in)
+12. **Backups** — Firestore point-in-time recovery, with a retention window that matches the privacy notice
 
 ### Firebase CLI + config files (recommended for now)
 

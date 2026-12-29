@@ -361,7 +361,7 @@ it started afterwards. You need the Firebase CLI, a JDK and Toxiproxy installed
 ```bash
 # Appium drivers are registered by `pnpm install`; don't run `appium driver install`.
 pnpm --filter @bapp/mobile build:e2e:ios   # Release build wired to the emulators
-IOS_APP_PATH=$(ls -d ~/Library/Developer/Xcode/DerivedData/BAPP-*/Build/Products/Release-iphonesimulator/BAPP.app) \
+IOS_APP_PATH=$PWD/apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app \
 IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
   pnpm --filter @bapp/e2e test:ios
 

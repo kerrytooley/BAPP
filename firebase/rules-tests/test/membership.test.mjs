@@ -145,14 +145,14 @@ describe('flow 1: create a survey (one offline batch)', () => {
     });
     expect(exists).toEqual([false, false]);
   });
-  it('expiresAt: capped at now + 120 days, must be in the future, required', async () => {
-    await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(121 * DAY) }).b.commit());
+  it('expiresAt: capped at now + 181 days, must be in the future, required', async () => {
+    await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(182 * DAY) }).b.commit());
     await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(-1000) }).b.commit());
     await assertFails(createBatch(db('alice'), 'alice', { expiresAt: 'missing' }).b.commit());
-    // A device clock 2 minutes fast with a client using exactly 120 days is rejected,
-    // which is why the app uses 119 days.
-    await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(120 * DAY + 120000) }).b.commit());
-    await assertSucceeds(createBatch(db('alice'), 'alice', { expiresAt: ts(119 * DAY) }).b.commit());
+    // A device clock 2 minutes fast with a client using exactly 181 days is rejected,
+    // which is why the app uses 180 days.
+    await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(181 * DAY + 120000) }).b.commit());
+    await assertSucceeds(createBatch(db('alice'), 'alice', { expiresAt: ts(180 * DAY) }).b.commit());
   });
   it('joinCodes cannot point at a survey you do not administer', async () => {
     const s = await createSurvey('alice');
@@ -271,13 +271,13 @@ describe('flow 2: join with a code', () => {
   });
   it('cannot change other fields while joining', async () => {
     const s = await createSurvey('alice');
-    for (const extra of [{ name: 'pwned' }, { expiresAt: ts(119 * DAY) }, { startWeather: 'x' }]) {
+    for (const extra of [{ name: 'pwned' }, { expiresAt: ts(180 * DAY) }, { startWeather: 'x' }]) {
       await assertFails(joinBatch(db('eve'), 'eve', s.sid, s.surveyorCode, { expiresAt: s.expiresAt, extra }).commit());
     }
   });
   it('the joins doc cannot outlive the survey and only its owner can read it', async () => {
     const s = await createSurvey('alice');
-    await assertFails(joinBatch(db('eve'), 'eve', s.sid, s.surveyorCode, { expiresAt: ts(119 * DAY) }).commit());
+    await assertFails(joinBatch(db('eve'), 'eve', s.sid, s.surveyorCode, { expiresAt: ts(180 * DAY) }).commit());
     await join('bob', s);
     await assertFails(db('alice').doc(`surveys/${s.sid}/joins/bob`).get());
     await assertSucceeds(db('bob').doc(`surveys/${s.sid}/joins/bob`).get());
@@ -324,7 +324,7 @@ describe('flow 3: edits', () => {
     await assertFails(r.update({ adminUids: FieldValue.arrayUnion('bob') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayUnion('friend') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayRemove('alice') }));
-    await assertFails(r.update({ expiresAt: ts(119 * DAY) }));
+    await assertFails(r.update({ expiresAt: ts(180 * DAY) }));
     await assertFails(r.update({ expiresAt: ts(1 * DAY) }));
     await assertFails(r.delete());
     await assertSucceeds(r.update({ status: 'completed', updatedAt: Timestamp.now() }));
@@ -352,9 +352,9 @@ describe('flow 3: edits', () => {
     await join('bob', s);
     const b = db('bob');
     await assertSucceeds(b.doc(`surveys/${s.sid}/observations/o1`).set({ n: 1, expiresAt: s.expiresAt }));
-    await assertFails(b.doc(`surveys/${s.sid}/observations/o2`).set({ n: 1, expiresAt: ts(119.9 * DAY) }));
+    await assertFails(b.doc(`surveys/${s.sid}/observations/o2`).set({ n: 1, expiresAt: ts(180.9 * DAY) }));
     await assertFails(b.doc(`surveys/${s.sid}/observations/o3`).set({ n: 1 }));
-    await assertFails(b.doc(`surveys/${s.sid}/observations/o1`).update({ expiresAt: ts(119.9 * DAY) }));
+    await assertFails(b.doc(`surveys/${s.sid}/observations/o1`).update({ expiresAt: ts(180.9 * DAY) }));
     await assertSucceeds(b.doc(`surveys/${s.sid}/observations/o1`).update({ n: 2 }));
     await assertSucceeds(b.doc(`surveys/${s.sid}/observations/o4`).set({ n: 1, expiresAt: ts(50 * DAY) }));
     await assertFails(b.doc(`surveys/${s.sid}/observations/o4`).update({ expiresAt: ts(90 * DAY) }));

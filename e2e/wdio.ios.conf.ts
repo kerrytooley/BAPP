@@ -4,7 +4,7 @@ import { shared, tagExpressionFor } from './wdio.shared.conf';
 // Path to the built .app (simulator build). Override with IOS_APP_PATH.
 // Build it first (Release, wired to the Firebase emulators):
 //   pnpm --filter @bapp/mobile build:e2e:ios
-// then point IOS_APP_PATH at the produced `BAPP.app` in DerivedData / ios/build.
+// then point IOS_APP_PATH at apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app.
 const app =
     process.env.IOS_APP_PATH ??
     path.resolve(__dirname, './apps/BAPP.app');
