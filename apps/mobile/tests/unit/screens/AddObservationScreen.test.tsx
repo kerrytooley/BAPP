@@ -55,7 +55,7 @@ jest.mock('@components/BottomSheets/AddFlightPathBottomSheet', () => {
     return { AddFlightPathBottomSheet };
 });
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { AddObservationScreen } from '@screens/Surveyor/AddObservationScreen';
 import {
     createContextSubscription,
@@ -176,7 +176,7 @@ describe('AddObservationScreen', () => {
         });
     });
 
-    it('ignores a second save press while the first update is in flight', async () => {
+    it('shows the save in progress and ignores a second press until it lands', async () => {
         let resolveUpdate: (value: unknown) => void = () => { };
         const updateObservation = jest.fn(
             () => new Promise((resolve) => {
@@ -190,6 +190,8 @@ describe('AddObservationScreen', () => {
         fireEvent.press(screen.getByText('Save Observation'));
 
         await waitFor(() => expect(updateObservation).toHaveBeenCalledTimes(1));
+        expect(screen.getByRole('button', { name: 'Save Observation' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Delete Observation' })).toBeDisabled();
         resolveUpdate(observation);
         await waitFor(() =>
             expect(mockNavigate).toHaveBeenCalledWith('SurveyScreen', {
@@ -238,7 +240,7 @@ describe('AddObservationScreen', () => {
         expect(screen.getByText('3')).toBeOnTheScreen();
     });
 
-    it('ignores a second delete press while the first delete is in flight', async () => {
+    it('shows the delete in progress and ignores further presses until it lands', async () => {
         let resolveDelete: (value: unknown) => void = () => { };
         const removeObservation = jest.fn(
             () => new Promise((resolve) => {
@@ -250,8 +252,11 @@ describe('AddObservationScreen', () => {
 
         fireEvent.press(screen.getByText('Delete Observation'));
         fireEvent.press(screen.getByText('Delete'));
+
+        expect(screen.getByRole('button', { name: 'Delete Observation' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Save Observation' })).toBeDisabled();
         fireEvent.press(screen.getByText('Delete Observation'));
-        fireEvent.press(screen.getByText('Delete'));
+        expect(screen.queryByText('Delete')).not.toBeOnTheScreen();
 
         await waitFor(() => expect(removeObservation).toHaveBeenCalledTimes(1));
         resolveDelete(observation);
@@ -405,6 +410,18 @@ describe('AddObservationScreen', () => {
             fireEvent.press(screen.getByText('Add front-view flight path'));
             await waitFor(() => expect(screen.getByText('options:A')).toBeOnTheScreen());
         });
+    });
+
+    it('shows a placeholder until the flight path images have loaded', async () => {
+        let resolveBoundary: (value: unknown) => void = () => { };
+        const service = buildService({
+            getBoundaryImage: jest.fn(() => new Promise((resolve) => { resolveBoundary = resolve; })),
+        });
+        renderWithActiveSurvey(<AddObservationScreen />, service);
+
+        expect(screen.getByRole('progressbar', { name: 'Loading flight path images' })).toBeBusy();
+        await act(async () => resolveBoundary({ status: 'ready', url: 'file://boundary.png' }));
+        expect(screen.queryByRole('progressbar', { name: 'Loading flight path images' })).not.toBeOnTheScreen();
     });
 
     it('does not render flight path previews when images are not ready', async () => {

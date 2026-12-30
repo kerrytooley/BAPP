@@ -18,6 +18,8 @@ import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
 import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
 import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -41,6 +43,26 @@ export function AdminCodeScreen(): React.JSX.Element {
     const service = useSurveyService();
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
+    const resume = useAsyncAction(async () => {
+        if (!termsAccepted && !(await hasAcceptedTerms())) {
+            haptics.error();
+            setTermsNeeded(true);
+            setTermsError(true);
+            return;
+        }
+        try {
+            // Codes are credentials: never log them.
+            logEvent('Resuming survey with an admin code');
+            const { survey } = await service.resumeSurvey(code);
+            if (termsAccepted) void recordTermsAccepted();
+            void recordRecentSurvey(survey, "admin");
+            navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
+        } catch (e) {
+            reportError(e, 'Error resuming survey with an admin code');
+            haptics.error();
+            setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
+        }
+    }, { loadingMessage: "Opening survey…" });
 
     // Admins agree to the terms once per terms version, like on create.
     const [termsNeeded, setTermsNeeded] = useState(false);
@@ -82,23 +104,8 @@ export function AdminCodeScreen(): React.JSX.Element {
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
-                        onPress={async () => {
-                            if (!termsAccepted && !(await hasAcceptedTerms())) {
-                                setTermsNeeded(true);
-                                setTermsError(true);
-                                return;
-                            }
-                            try {
-                                logEvent('Resuming survey with an admin code');
-                                const { survey } = await service.resumeSurvey(code);
-                                if (termsAccepted) void recordTermsAccepted();
-                                void recordRecentSurvey(survey, "admin");
-                                navigation.navigate('SurveyStatusScreen', { surveyId: survey.id });
-                            } catch (e) {
-                                reportError(e, 'Error resuming survey with an admin code');
-                                setResumeError(e instanceof SurveyNotFoundError ? "notFound" : "connection");
-                            }
-                        }}
+                        loading={resume.pending}
+                        onPress={resume.run}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >

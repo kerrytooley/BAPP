@@ -21,9 +21,9 @@ jest.mock('@components/Interactive/DocumentUpload', () => {
 });
 
 import * as FileSystem from 'expo-file-system/legacy';
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { UploadRedLineBoundaryScreen } from '@screens/Admin/UploadRedLineBoundaryScreen';
-import { createMockService, renderWithService } from '../../helpers/testUtils';
+import { createMockService, deferred, renderWithService } from '../../helpers/testUtils';
 import {
     mockNavigate,
     mockPopTo,
@@ -83,6 +83,22 @@ describe('UploadRedLineBoundaryScreen in edit mode', () => {
 });
 
 describe('UploadRedLineBoundaryScreen', () => {
+    it('shows the boundary uploading and locks Skip until it has saved', async () => {
+        const upload = deferred();
+        const service = createMockService({ setBoundaryImage: jest.fn().mockReturnValue(upload.promise) });
+        renderWithService(<UploadRedLineBoundaryScreen />, service);
+
+        fireEvent.press(screen.getByText('pick-document'));
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Uploading boundary…' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
+
+        await act(async () => upload.resolve());
+        expect(mockNavigate).toHaveBeenCalledWith('AddSurveyorScreen', { surveyId: 'survey-1' });
+    });
+
     it('skips the upload and advances to add surveyors', async () => {
         renderWithService(<UploadRedLineBoundaryScreen />, createMockService());
         fireEvent.press(screen.getByText('Skip'));

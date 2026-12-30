@@ -3,15 +3,16 @@ import { Title } from "@components/Common/Titles";
 import { SurveyorStackParamList } from "@navigators/SurveyorNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { screen } from "@theme/screen";
-import React, { useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View, Text } from "react-native";
+import React, { useMemo } from "react";
+import { ScrollView, View } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { BatGrid } from "@components/Display/BatGrid";
 import { bats } from "../../data/bats";
 import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { CreateObservationInput, recentSpecies } from "@bapp/domain";
-import { colours } from "@theme/colours";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -24,13 +25,7 @@ export function SelectSpeciesPage(): React.JSX.Element {
         () => recentSpecies(context?.observations ?? [], surveyorId, locationId),
         [context, surveyorId, locationId],
     );
-    const [isLoading, setIsLoading] = useState(false);
-    const isSubmittingRef = useRef(false);
-
-    const handlePress = async (species: string) => {
-        isSubmittingRef.current = true;
-        setIsLoading(true);
-
+    const addBat = useAsyncAction(async (species: string) => {
         try {
             const now = new Date();
             const newObservation = await service.addObservation({
@@ -43,21 +38,17 @@ export function SelectSpeciesPage(): React.JSX.Element {
             } as CreateObservationInput);
 
             console.log("Observation created:", newObservation.id);
-            const observationId = newObservation?.id;
-            console.log("Navigating to add observation screen: ", observationId);
             navigation.navigate("AddObservationScreen", {
                 surveyId,
-                observationId,
+                observationId: newObservation.id,
                 surveyorId,
                 locationId
             });
-
         } catch (e) {
             console.error("Error creating observation", e);
-        } finally {
-            setIsLoading(false);
+            haptics.error();
         }
-    }
+    }, { loadingMessage: "Adding bat…" });
 
     return (
         <View style={screen.justifyScreen}>
@@ -67,30 +58,9 @@ export function SelectSpeciesPage(): React.JSX.Element {
                     <Title title="Add New Bat Type" subtitle="Tap species to continue" />
                 </View>
                 <View style={[screen.content, { marginTop: 16 }]} >
-                    <BatGrid isLoading={isLoading} bats={bats} recent={recent} onPress={(species) => handlePress(species)} />
+                    <BatGrid isLoading={addBat.pending} bats={bats} recent={recent} onPress={addBat.run} />
                 </View>
             </ScrollView >
-            {isLoading && (
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.modal}>
-                        <Text>Loading</Text>
-                    </View>
-                </View>
-            )}
         </View>
     )
 }
-
-const styles = StyleSheet.create({
-    modalBackdrop: {
-        flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    modal: {
-        borderRadius: 16,
-        backgroundColor: colours.cardbackground,
-        padding: 24,
-    },
-});

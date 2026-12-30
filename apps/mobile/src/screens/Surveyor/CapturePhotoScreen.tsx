@@ -15,6 +15,8 @@ import { Rotate } from "@components/Common/Icons"
 import { useSurveyService } from "@services/surveyServiceContext";
 import { continueResumedSetup } from "@services/setupResume";
 import { createImageBody, getAspectRatio } from "@utils/image";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 interface PageTitleProps {
     title: string,
@@ -127,7 +129,9 @@ export function CapturePhotoScreen(): React.JSX.Element {
         }
     }
 
-    const saveAndContinue = async () => {
+    const skip = useAsyncAction(goNext);
+
+    const save = useAsyncAction(async () => {
         console.log('saveImage called with uri:', imageUri);
         try {
             const imageBody = await createImageBody(imageUri as string);
@@ -136,8 +140,9 @@ export function CapturePhotoScreen(): React.JSX.Element {
             await goNext();
         } catch (error) {
             console.error('saveImage failed:', error);
+            haptics.error();
         }
-    }
+    }, { loadingMessage: "Uploading photo…" });
 
     // Fit the image into the space left between the header and the buttons, so a
     // wide screen (iPad landscape) can't push the buttons off the bottom.
@@ -169,10 +174,16 @@ export function CapturePhotoScreen(): React.JSX.Element {
             </View>
             {
                 !imageUri &&
-                <ButtonGroup variant="mixed" labels={["Take Photo", "Skip"]} onPress={[() => launchCamera(), goNext]} />
+                <ButtonGroup variant="mixed" labels={["Take Photo", "Skip"]}
+                    onPress={[() => launchCamera(), skip.run]}
+                    disabled={[skip.pending, false]}
+                    loading={[false, skip.pending]} />
             }
             {imageUri &&
-                <ButtonGroup variant="mixed" labels={["Save photo and continue", "Retake photo"]} onPress={[() => saveAndContinue(), () => launchCamera()]} />
+                <ButtonGroup variant="mixed" labels={["Save photo and continue", "Retake photo"]}
+                    onPress={[save.run, () => launchCamera()]}
+                    disabled={[false, save.pending]}
+                    loading={[save.pending, false]} />
             }
         </View>
     )

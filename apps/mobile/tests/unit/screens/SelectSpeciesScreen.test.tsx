@@ -2,11 +2,11 @@ jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
 
-import { screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { SelectSpeciesPage } from '@screens/Surveyor/SelectSpeciesScreen';
-import { createMockService, mockSubscribeContext, renderWithActiveSurvey } from '../../helpers/testUtils';
+import { createMockService, deferred, mockSubscribeContext, renderWithActiveSurvey } from '../../helpers/testUtils';
 import { buildContext, buildObservation } from '../../helpers/factories';
-import { resetNavigationMock, setRouteParams } from '../../helpers/reactNavigationMock';
+import { mockNavigate, resetNavigationMock, setRouteParams } from '../../helpers/reactNavigationMock';
 
 const addObservation = jest.fn().mockResolvedValue({});
 
@@ -41,6 +41,22 @@ describe('SelectSpeciesScreen', () => {
                 }),
             ),
         );
+    });
+
+    it('shows the bat being added and ignores further taps until it is saved', async () => {
+        const added = deferred<{ id: string }>();
+        addObservation.mockReturnValueOnce(added.promise);
+        renderWithActiveSurvey(<SelectSpeciesPage />, serviceWithObservations());
+
+        fireEvent.press(screen.getByLabelText('Alcathoe'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Adding bat…' })).toBeOnTheScreen();
+        expect(screen.getByLabelText('Unknown')).toBeDisabled();
+        fireEvent.press(screen.getByLabelText('Alcathoe'));
+        expect(addObservation).toHaveBeenCalledTimes(1);
+
+        await act(async () => added.resolve({ id: 'observation-1' }));
+        expect(mockNavigate).toHaveBeenCalledWith('AddObservationScreen', expect.objectContaining({ observationId: 'observation-1' }));
     });
 
     it('records an unknown species', async () => {

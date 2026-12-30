@@ -7,6 +7,7 @@ import { SurveyScreen } from '@screens/Surveyor/SurveyScreen';
 import {
     createContextSubscription,
     createMockService,
+    deferred,
     mockSubscribeContext,
     renderWithActiveSurvey,
 } from '../../helpers/testUtils';
@@ -418,5 +419,40 @@ describe('SurveyScreen', () => {
         );
 
         await waitFor(() => expect(screen.getByText('S (7)')).toBeOnTheScreen());
+    });
+
+    describe('loading feedback', () => {
+        it('shows progress while a survey note saves', async () => {
+            const save = deferred<void>();
+            const service = serviceWith();
+            (service as unknown as { updateLocation: jest.Mock }).updateLocation = jest.fn(() => save.promise);
+            renderWithActiveSurvey(<SurveyScreen />, service);
+
+            fireEvent.press(await screen.findByText('Add survey note'));
+            fireEvent.changeText(screen.getByPlaceholderText(/Streetlights/), 'Lights on');
+            fireEvent.press(screen.getByText('Save note'));
+
+            expect(await screen.findByLabelText('Saving note…')).toBeOnTheScreen();
+            await act(async () => save.resolve());
+            await waitFor(() => expect(screen.queryByLabelText('Saving note…')).not.toBeOnTheScreen());
+        });
+
+        it('shows progress while an observation is deleted', async () => {
+            const remove = deferred<void>();
+            const service = serviceWith();
+            const removeObservation = jest.fn(() => remove.promise);
+            (service as unknown as { removeObservation: jest.Mock }).removeObservation = removeObservation;
+            renderWithActiveSurvey(<SurveyScreen />, service);
+
+            fireEvent.press(await screen.findByLabelText('Delete Noctule observation', { includeHiddenElements: true }));
+            await screen.findByText('Delete observation?');
+            const deleteLabels = screen.getAllByText('Delete');
+            fireEvent.press(deleteLabels[deleteLabels.length - 1]);
+
+            expect(await screen.findByLabelText('Deleting observation…')).toBeOnTheScreen();
+            expect(removeObservation).toHaveBeenCalledWith('survey-1', 'obs-1');
+            await act(async () => remove.resolve());
+            await waitFor(() => expect(screen.queryByLabelText('Deleting observation…')).not.toBeOnTheScreen());
+        });
     });
 });

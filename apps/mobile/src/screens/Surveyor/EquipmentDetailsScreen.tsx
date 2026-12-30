@@ -11,6 +11,8 @@ import { StyleSheet, View } from "react-native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { continueResumedSetup } from "@services/setupResume";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 import { EquipmentInformation, isBlank } from "@bapp/domain";
 
 
@@ -26,7 +28,6 @@ export function EquipmentDetailsScreen(): React.JSX.Element {
     const [videoEquipmentLabel, setVideoEquipmentLabel] = useState<string>();
     const [otherEquipmentInfo, setOtherEquipmentInfo] = useState<string>();
 
-    const isSubmitting = useRef(false);
     const prefilled = useRef(false);
 
     // Returning to this step (resume/edit) shows what was saved before. Filled once
@@ -64,19 +65,19 @@ export function EquipmentDetailsScreen(): React.JSX.Element {
         navigation.navigate('SetupCompleteScreen', { surveyId, locationId, surveyorId });
     };
 
-    const handleContinue = async () => {
-        if (isSubmitting.current || !hasInput) return;
-        isSubmitting.current = true;
+    const skip = useAsyncAction(goNext);
+
+    const save = useAsyncAction(async () => {
+        if (!hasInput) return;
         try {
             await service.updateLocation(surveyId, locationId, { equipmentInformation: equipmentInformation });
             console.log('Location updated with equipment information: ', equipmentInformation);
             await goNext();
         } catch (e) {
             console.error('Failed to save equipment information', e);
-        } finally {
-            isSubmitting.current = false;
+            haptics.error();
         }
-    }
+    });
 
     return (
         <View style={screen.justifyScreen}>
@@ -92,8 +93,9 @@ export function EquipmentDetailsScreen(): React.JSX.Element {
             <ButtonGroup
                 variant="mixed"
                 labels={mode === "edit" ? ["Save", "Cancel"] : ["Continue", "Skip"]}
-                disabled={[!hasInput, false]}
-                onPress={[handleContinue, mode === "edit" ? () => navigation.goBack() : goNext]}
+                disabled={[!hasInput || skip.pending, save.pending]}
+                loading={[save.pending, skip.pending]}
+                onPress={[save.run, mode === "edit" ? () => navigation.goBack() : skip.run]}
             />
         </View>
     )

@@ -13,6 +13,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SurveyServiceProvider } from '@services/surveyServiceContext';
 import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
+import { LoadingOverlayProvider } from '@services/LoadingOverlayProvider';
 import { useFirebaseService } from './src/hooks/useFirebaseService';
 import { FirebaseConnectionError } from '@components/FirebaseConnectionError';
 import { UpdateRequired } from '@components/UpdateRequired';
@@ -97,10 +98,13 @@ export default function App(): React.JSX.Element | null {
     <GestureHandlerRootView style={{ flex: 1 }} >
       <SafeAreaProvider>
         <ActionSheetProvider>
-          <BottomSheetModalProvider>
-            <StatusBar style="light" />
-            {content}
-          </BottomSheetModalProvider>
+          {/* Outside the bottom-sheet host so the loader also covers open sheets. */}
+          <LoadingOverlayProvider>
+            <BottomSheetModalProvider>
+              <StatusBar style="light" />
+              {content}
+            </BottomSheetModalProvider>
+          </LoadingOverlayProvider>
         </ActionSheetProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -12,6 +12,7 @@ import { ConnectionRequiredError } from '@bapp/domain';
 import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
 import { SurveyStatusScreen } from '@screens/Admin/SurveyStatusScreen';
 import { exportSurvey } from '@services/export/exportSurvey';
+import type { SurveyContext } from '@bapp/domain';
 import { buildContext, buildSurvey, buildSurveyor } from '../../helpers/factories';
 import {
     createMockService,
@@ -49,6 +50,24 @@ beforeEach(() => {
 });
 
 describe('SurveyStatusScreen', () => {
+    it('shows setup and surveyor skeletons until the survey has loaded', async () => {
+        let emit: (ctx: SurveyContext) => void = () => { };
+        service.subscribeSurveyContext = jest.fn((_id: string, cb: (ctx: SurveyContext) => void) => {
+            emit = (ctx) => act(() => cb(ctx));
+            return jest.fn();
+        });
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+
+        expect(screen.getByLabelText('Loading survey setup')).toBeOnTheScreen();
+        expect(screen.getByLabelText('Loading surveyors')).toBeOnTheScreen();
+
+        emit(contextWith());
+
+        await waitFor(() => expect(screen.queryByLabelText('Loading surveyors')).not.toBeOnTheScreen());
+        expect(screen.queryByLabelText('Loading survey setup')).not.toBeOnTheScreen();
+        expect(screen.getByText('Lead Surveyor: Ada')).toBeOnTheScreen();
+    });
+
     it('shows the surveyor code and shares an invite message', async () => {
         const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
         renderWithActiveSurvey(<SurveyStatusScreen />, service);

@@ -21,6 +21,9 @@ import { AddFlightPathBottomSheet, FlightPathOption } from "@components/BottomSh
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
 import { colours } from "@theme/colours";
+import { SkeletonBlock } from "@components/Display/Skeleton";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -49,6 +52,7 @@ export function AddObservationScreen(): React.JSX.Element {
     const [flightPaths, setFlightPaths] = useState<FlightPath[]>([]);
     const [boundaryImageUri, setBoundaryImageUri] = useState<string>();
     const [frontViewImageUri, setFrontViewImageUri] = useState<string>();
+    const [imagesLoading, setImagesLoading] = useState(true);
     const [activeSurface, setActiveSurface] = useState<FlightPathSurface>();
 
 
@@ -97,6 +101,8 @@ export function AddObservationScreen(): React.JSX.Element {
                 }
             } catch (e) {
                 console.error("Error loading observation media", e);
+            } finally {
+                setImagesLoading(false);
             }
         };
         loadImages();
@@ -162,7 +168,6 @@ export function AddObservationScreen(): React.JSX.Element {
         return letter ? `Edit ${name} flight path ${letter}` : `Edit ${name} flight path`;
     };
 
-    const isSubmitting = useRef(false);
     const [frequencyTouched, setFrequencyTouched] = useState(false);
     const frequencyError = validateFrequencyKhz(frequency);
     // Only shown after a save attempt so it doesn't flash while the times are being picked.
@@ -173,14 +178,14 @@ export function AddObservationScreen(): React.JSX.Element {
     const scrollRef = useRef<ScrollViewInstance>(null);
     const optionalText = (value: string | undefined) => value?.trim() || null;
 
-    const updateObservation = async () => {
-        if (isSubmitting.current || frequencyError) return;
+    const save = useAsyncAction(async () => {
+        if (frequencyError) return;
         if (lastSeenError) {
             setTimesChecked(true);
+            haptics.error();
             scrollRef.current?.scrollTo({ y: 0, animated: true });
             return;
         }
-        isSubmitting.current = true;
         try {
             const observationInput = {
                 seenCount: seenCount,
@@ -198,24 +203,20 @@ export function AddObservationScreen(): React.JSX.Element {
             navigation.navigate('SurveyScreen', { surveyId, locationId, surveyorId })
         } catch (e) {
             console.error("Error updating observation: ", observationId, e);
-        } finally {
-            isSubmitting.current = false;
+            haptics.error();
         }
-    }
+    });
 
-    const deleteObservation = async () => {
-        if (isSubmitting.current) return;
-        isSubmitting.current = true;
+    const remove = useAsyncAction(async () => {
         try {
             const deletedObservation = await service.removeObservation(surveyId, observationId);
             console.log("Successfully deleted observation: ", observationId, deletedObservation);
             navigation.navigate('SurveyScreen', { surveyId, locationId, surveyorId })
         } catch (e) {
             console.log("Error deleting observation: ", observationId, e);
-        } finally {
-            isSubmitting.current = false;
+            haptics.error();
         }
-    }
+    });
 
     return (
         <View style={[screen.baseScreen, styles.screen]} >
@@ -292,6 +293,18 @@ export function AddObservationScreen(): React.JSX.Element {
                         onChangeText={setNotes}
                     />
                     <Card cardLabel="Flight Paths" contentStyle={wide && styles.flightPathsRow}>
+                        {imagesLoading &&
+                            <View
+                                testID="flight-path-images-skeleton"
+                                accessible
+                                accessibilityRole="progressbar"
+                                accessibilityLabel="Loading flight path images"
+                                accessibilityState={{ busy: true }}
+                                style={[styles.imagePreview, wide && styles.imagePreviewWide]}
+                            >
+                                <SkeletonBlock height="100%" radius={0} />
+                            </View>
+                        }
                         {boundaryImageUri &&
                             <TouchableOpacity style={[styles.imagePreview, wide && styles.imagePreviewWide]} onPress={() => openFlightPathBottomSheet("boundary")} accessibilityRole="button" accessibilityLabel={flightPathLabel("boundary", "overhead")} >
                                 <Image source={{ uri: boundaryImageUri }} style={styles.previewImage} resizeMode="cover" />
@@ -319,8 +332,9 @@ export function AddObservationScreen(): React.JSX.Element {
                 <ButtonGroup
                     labels={["Save Observation", "Delete Observation"]}
                     variant="mixed"
-                    disabled={[!!frequencyError, false]}
-                    onPress={[() => updateObservation(),
+                    disabled={[!!frequencyError || remove.pending, save.pending]}
+                    loading={[save.pending, remove.pending]}
+                    onPress={[save.run,
                     () => setConfirmDelete(true)]} />
             </ScrollView>
             <ConfirmModal
@@ -331,7 +345,7 @@ export function AddObservationScreen(): React.JSX.Element {
                 destructive
                 onConfirm={() => {
                     setConfirmDelete(false);
-                    void deleteObservation();
+                    void remove.run();
                 }}
                 onCancel={() => setConfirmDelete(false)}
             />

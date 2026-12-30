@@ -19,6 +19,8 @@ import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
 import { Text } from "react-native";
 import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -35,7 +37,6 @@ export function CreateSurvey(): React.JSX.Element {
     const [startTime, setStartTime] = useState<Date | undefined>(undefined);
     const [endTime, setEndTime] = useState<Date | undefined>(undefined);
     const [sunsetTime, setSunsetTime] = useState<Date | undefined>(undefined);
-    const [isSubmitting, setIsSubmitting] = useState(false);
     // Asked once per terms version, before the first survey is created.
     const [termsNeeded, setTermsNeeded] = useState(false);
     const [termsAccepted, setTermsAccepted] = useState(false);
@@ -108,24 +109,7 @@ export function CreateSurvey(): React.JSX.Element {
         scrollToField(current.start ? (startTime ? "start" : "date") : current.sunset ? "sunset" : "end");
     };
 
-    const saveSurvey = async () => {
-        if (isSubmitting) return;
-        const current = validate();
-        if (Object.values(current).some(Boolean)) {
-            setSubmitted(true);
-            scrollToFirstError(current);
-            return;
-        }
-        // Checked here too, not only from the effect, so a quick tap can't skip it.
-        const needsTerms = !editing && !termsAccepted && !(await hasAcceptedTerms());
-        if (needsTerms) {
-            setTermsNeeded(true);
-            setTermsError(true);
-            // The terms sit below the fields, often behind the button: bring them up.
-            scrollToField("terms");
-            return;
-        }
-        setIsSubmitting(true);
+    const persist = useAsyncAction(async () => {
         try {
             const surveyId = createdSurveyId.current ?? (await service.createSurvey()).id;
             if (termsAccepted) void recordTermsAccepted();
@@ -142,9 +126,32 @@ export function CreateSurvey(): React.JSX.Element {
             void recordRecentSurvey(updated, "admin");
             if (editing) returnToStatus();
             else navigation.navigate('SaveAdminCodeScreen', { surveyId });
-        } catch (e) { console.error('createSurvey failed:', e) } finally {
-            setIsSubmitting(false);
+        } catch (e) {
+            haptics.error();
+            console.error('createSurvey failed:', e);
         }
+    }, { loadingMessage: editing ? "Saving survey…" : "Creating survey…" });
+
+    const saveSurvey = async () => {
+        if (persist.pending) return;
+        const current = validate();
+        if (Object.values(current).some(Boolean)) {
+            haptics.error();
+            setSubmitted(true);
+            scrollToFirstError(current);
+            return;
+        }
+        // Checked here too, not only from the effect, so a quick tap can't skip it.
+        const needsTerms = !editing && !termsAccepted && !(await hasAcceptedTerms());
+        if (needsTerms) {
+            haptics.error();
+            setTermsNeeded(true);
+            setTermsError(true);
+            // The terms sit below the fields, often behind the button: bring them up.
+            scrollToField("terms");
+            return;
+        }
+        void persist.run();
     };
 
     return (
@@ -180,13 +187,14 @@ export function CreateSurvey(): React.JSX.Element {
                 ? <ButtonGroup
                     variant="mixed"
                     labels={["Save", "Cancel"]}
-                    disabled={[isSubmitting, false]}
+                    loading={[persist.pending, false]}
+                    disabled={[false, persist.pending]}
                     onPress={[saveSurvey, returnToStatus]}
                 />
                 : <Button
                     variant="light"
                     label="Continue"
-                    disabled={isSubmitting}
+                    loading={persist.pending}
                     onPress={saveSurvey}
                 />
             }

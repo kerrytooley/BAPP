@@ -4,7 +4,7 @@ jest.mock('@react-navigation/native', () =>
 
 import { View } from 'react-native';
 import type { ReactElement } from 'react';
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
 import { loadRecentSurveys } from '@services/recentSurveys';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -76,6 +76,25 @@ describe('CreateSurvey in edit mode', () => {
 
         expect(screen.queryByText('Survey start must be in the future')).toBeNull();
         expect(screen.getByLabelText('Save')).toBeEnabled();
+    });
+
+    it('shows "Saving survey…" and locks both buttons while the save is in flight', async () => {
+        let finish!: () => void;
+        const service = editService();
+        service.updateSurvey.mockReturnValue(new Promise((resolve) => { finish = () => resolve(existing); }));
+        renderWithActiveSurvey(<CreateSurvey />, service);
+        await waitFor(() => expect(screen.getByDisplayValue('Dusk count')).toBeOnTheScreen());
+
+        fireEvent.press(screen.getByText('Save'));
+
+        expect(await screen.findByText('Saving survey…')).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        fireEvent.press(screen.getByText('Save'));
+        expect(service.updateSurvey).toHaveBeenCalledTimes(1);
+
+        await act(async () => finish());
+        expect(mockPopTo).toHaveBeenCalledWith('SurveyStatusScreen', { surveyId: 'survey-1' });
     });
 
     it('cancels back to survey status without saving', async () => {

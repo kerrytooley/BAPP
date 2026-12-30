@@ -29,7 +29,7 @@ jest.mock('@components/BottomSheets/AddLocationBottomSheet', () => {
     };
 });
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { SurveyorConfirmLocationScreen } from '@screens/Surveyor/SurveyorConfirmLocationScreen';
 import {
     buildContext,
@@ -39,6 +39,7 @@ import {
 import {
     createContextSubscription,
     createMockService,
+    deferred,
     mockSubscribeContext,
     renderWithActiveSurvey,
 } from '../../helpers/testUtils';
@@ -57,6 +58,63 @@ beforeEach(() => {
 const readyImage = { status: 'ready', url: 'file://boundary.png' };
 
 describe('SurveyorConfirmLocationScreen', () => {
+    const pendingSurveyorContext = () => buildContext({
+        surveyors: [buildSurveyor({ id: 'surveyor-1', locationId: 'location-1', status: 'pending' })],
+        locations: [buildLocation({ id: 'location-1' })],
+    });
+
+    it('shows a map placeholder until the boundary image has loaded', async () => {
+        const image = deferred<typeof readyImage>();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(pendingSurveyorContext()),
+            getBoundaryImage: jest.fn().mockReturnValue(image.promise),
+        });
+        renderWithActiveSurvey(<SurveyorConfirmLocationScreen />, service);
+
+        expect(screen.getByRole('progressbar', { name: 'Loading map' })).toBeBusy();
+
+        await act(async () => image.resolve(readyImage));
+        expect(screen.queryByRole('progressbar', { name: 'Loading map' })).not.toBeOnTheScreen();
+    });
+
+    it('shows the location being confirmed and locks Change Location until it is saved', async () => {
+        const confirmed = deferred();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(pendingSurveyorContext()),
+            getBoundaryImage: jest.fn().mockResolvedValue(readyImage),
+            updateSurveyor: jest.fn().mockReturnValue(confirmed.promise),
+        });
+        renderWithActiveSurvey(<SurveyorConfirmLocationScreen />, service);
+        await waitFor(() => expect(screen.queryByRole('progressbar', { name: 'Loading map' })).not.toBeOnTheScreen());
+
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Confirming location…' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Change Location' })).toBeDisabled();
+
+        await act(async () => confirmed.resolve());
+        expect(mockNavigate).toHaveBeenCalledWith('CapturePhotoScreen', expect.objectContaining({ locationId: 'location-1' }));
+    });
+
+    it('shows the new location saving from the sheet', async () => {
+        const saved = deferred();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(pendingSurveyorContext()),
+            getBoundaryImage: jest.fn().mockResolvedValue(readyImage),
+            updateLocation: jest.fn().mockReturnValue(saved.promise),
+        });
+        renderWithActiveSurvey(<SurveyorConfirmLocationScreen />, service);
+
+        fireEvent.press(screen.getByText('save-location'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Saving location…' })).toBeOnTheScreen();
+        await act(async () => saved.resolve());
+        await waitFor(() =>
+            expect(screen.queryByRole('progressbar', { name: 'Saving location…' })).not.toBeOnTheScreen(),
+        );
+    });
+
     it('continues to the next unfinished step when resuming setup', async () => {
         setRouteParams({ surveyId: 'survey-1', surveyorId: 'surveyor-1', mode: 'resume' });
         const context = buildContext({

@@ -14,6 +14,9 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { BoundaryPosition, Surveyor, type ImageResult } from "@bapp/domain";
 import { AddLocationBottomSheet } from "@components/BottomSheets/AddLocationBottomSheet";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { Skeleton } from "@components/Display/Skeleton";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -71,14 +74,15 @@ export function AddSurveyorScreen(): React.JSX.Element {
     };
 
     // add, remove and save actions 
-    const addSurveyor = async () => {
+    const addSurveyor = useAsyncAction(async () => {
         try {
             const newSurveyor = await service.addSurveyor(surveyId, { name: "", isLead: false });
             console.log('Surveyor added:', newSurveyor);
         } catch (e) {
             console.log("Error adding surveyor", e);
+            haptics.error();
         }
-    };
+    });
 
     // Someone who has started may have recorded observations, which stay; say so first.
     const [confirmRemove, setConfirmRemove] = useState<Surveyor | null>(null);
@@ -100,13 +104,13 @@ export function AddSurveyorScreen(): React.JSX.Element {
                 console.log("Error removing surveyor location", e);
             }
         }
-    }
+    };
 
     const updateName = (id: string, name: string) => {
         setNameDrafts((prev) => ({ ...prev, [id]: name }));
     }
 
-    const saveLocation = async (position: BoundaryPosition) => {
+    const saveLocation = useAsyncAction(async (position: BoundaryPosition) => {
         const surveyor = surveyors.find((s) => s.id === activeSurveyorId);
         if (!surveyor) return;
 
@@ -121,10 +125,11 @@ export function AddSurveyorScreen(): React.JSX.Element {
             }
         } catch (e) {
             console.log("Error saving surveyor location", e);
+            haptics.error();
         } finally {
             sheetRef.current?.dismiss();
         }
-    }
+    }, { loadingMessage: "Saving location…" });
 
 
     // continue checks
@@ -132,7 +137,7 @@ export function AddSurveyorScreen(): React.JSX.Element {
     const leadSurveyor = surveyors.find((surveyor) => surveyor.isLead);
     const canContinue = (leadSurveyor ? displayName(leadSurveyor) : "").trim().length > 0;
 
-    const continueToReview = async () => {
+    const saveSurveyors = useAsyncAction(async () => {
         const nameOf = (s: Surveyor) => (nameDrafts[s.id] ?? s.name ?? "").trim();
         const isBlank = (s: Surveyor) => !s.isLead && nameOf(s) === "" && !s.locationId;
         const blank = surveyors.filter(isBlank);
@@ -147,8 +152,9 @@ export function AddSurveyorScreen(): React.JSX.Element {
             goNext();
         } catch (e) {
             console.log("Error saving surveyors", e);
+            haptics.error();
         }
-    };
+    }, { loadingMessage: "Saving surveyors…" });
 
     const goNext = () => editing
         ? navigation.popTo('SurveyStatusScreen', { surveyId })
@@ -168,6 +174,9 @@ export function AddSurveyorScreen(): React.JSX.Element {
                         : "Add the name and site location of each surveyor for this survey"}
                 />
                 <View style={styles.content} >
+                    {!context &&
+                        <Skeleton testID="surveyors-skeleton" accessibilityLabel="Loading surveyors" lines={3} lineHeight={56} />
+                    }
                     {surveyors.map((surveyor) => (
                         <SurveyorCard
                             key={surveyor.id}
@@ -182,14 +191,15 @@ export function AddSurveyorScreen(): React.JSX.Element {
                             hasLocation={surveyor.locationId != null}
                         />
                     ))}
-                    <InlineButton label="Add More Surveyors" onPress={addSurveyor} />
+                    <InlineButton label="Add More Surveyors" loading={addSurveyor.pending} onPress={addSurveyor.run} />
                 </View>
                 <ButtonGroup
                     variant="mixed"
                     labels={editing ? ['Save', 'Cancel'] : ['Continue', 'Skip']}
-                    disabled={[!canContinue, false]}
+                    disabled={[!canContinue, saveSurveyors.pending]}
+                    loading={[saveSurveyors.pending, false]}
                     onPress={[
-                        continueToReview,
+                        saveSurveyors.run,
                         goNext
                     ]}
                 />
@@ -198,7 +208,7 @@ export function AddSurveyorScreen(): React.JSX.Element {
                     boundaryImageUri={boundaryImageUrl}
                     isEditing={activeSurveyor?.locationId != null}
                     initialPosition={activePosition}
-                    onChange={saveLocation}
+                    onChange={saveLocation.run}
                 />
             </ScrollView>
             <ConfirmModal

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDeletionDate } from "@services/legal";
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { colours } from "@theme/colours";
 import { fonts, textStyles } from "@theme/fonts";
 import { Close } from "@components/Common/Icons";
+import { BatLoader } from "@components/Display/BatLoader";
 import { Button } from "@components/Common/Button";
 import { ConfirmDialog } from "@components/Modals/ConfirmModal";
 import { SwipeToDeleteRow } from "@components/Observation/SwipeToDeleteRow";
@@ -142,6 +143,7 @@ const RecentSection = ({ title, surveys, opening, onOpen, onRemove }: RecentSect
                                 style={styles.rowButton}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Open ${label}`}
+                                accessibilityState={{ disabled: !!opening, busy: isOpening }}
                                 disabled={!!opening}
                                 onPress={() => onOpen(survey)}
                             >
@@ -150,7 +152,7 @@ const RecentSection = ({ title, surveys, opening, onOpen, onRemove }: RecentSect
                                     <Text style={styles.deletion}>Deleted on {formatDeletionDate(new Date(survey.expiresAt))}</Text>
                                 )}
                             </TouchableOpacity>
-                            {isOpening && <ActivityIndicator color={colours.light} />}
+                            {isOpening && <BatLoader size={28} testID="recent-survey-opening" />}
                         </View>
                     </SwipeToDeleteRow>
                 );

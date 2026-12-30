@@ -20,6 +20,8 @@ import { formatDate } from "@utils/dateTimeUtils";
 import { NoteSummary } from "@components/Observation/NoteSummary";
 import { WeatherSummary } from "@components/Display/WeatherSummary";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { Skeleton } from "@components/Display/Skeleton";
+import { haptics } from "@services/haptics";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<SurveyorStackParamList>,
@@ -46,6 +48,7 @@ export function SurveySummaryScreen(): React.JSX.Element {
     const location = context?.locations.find((location) => locationId === location.id);
 
     const handleComplete = async () => {
+        haptics.tap();
         setSaveStatus("saving");
         try {
             await service.completeSurveyor(surveyId, surveyorId);
@@ -57,8 +60,10 @@ export function SurveySummaryScreen(): React.JSX.Element {
                     throw error;
                 }
             }
+            haptics.success();
             setSaveStatus("sent");
         } catch {
+            haptics.error();
             setSaveStatus("failed");
         }
     };
@@ -67,66 +72,71 @@ export function SurveySummaryScreen(): React.JSX.Element {
         <View style={screen.justifyScreen} >
             <View style={{ width: '100%' }} >
                 <ScreenHeader navigation={navigation} />
-                <Title title={viewOnly ? "Surveyor Results" : "Survey Summary"} subtitle={"Summary for surveyor: " + surveyor?.name} />
+                <Title title={viewOnly ? "Surveyor Results" : "Survey Summary"} subtitle={"Summary for surveyor: " + (surveyor?.name ?? "")} />
             </View>
             <ScrollView style={[screen.scroll]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-                <Card cardLabel="Survey Title">
-                    <Text style={styles.text}>{survey?.name + " - " + survey?.postcode}</Text>
-                </Card>
-                <Card cardLabel="Surveyor Name">
-                    <Text style={styles.text}>{surveyor?.name}</Text>
-                </Card>
-                <Card cardLabel="Date and Time">
-                    <Text style={styles.text}>{formatDate(survey?.date)}</Text>
-                </Card>
-                <Card
-                    cardLabel="Equipment Details"
-                    onEdit={viewOnly ? undefined : () => navigation.navigate("EquipmentDetailsScreen", { surveyId, surveyorId, locationId, mode: "edit" })}
-                >
-                    <View style={styles.row}>
-                        <Text style={styles.text}>Audio label: </Text>
-                        <Text style={styles.text}>{location?.equipmentInformation?.audioLabel ?? 'N/A'}</Text>
-                    </View>
-                    <View style={styles.row}>
-                        <Text style={styles.text}>Video label: </Text>
-                        <Text style={styles.text}>{location?.equipmentInformation?.videoLabel ?? 'N/A'}</Text>
-                    </View>
-                    <View style={styles.row}>
-                        <Text style={styles.text}>Other info: </Text>
-                        <Text style={styles.text}>{location?.equipmentInformation?.otherInfo ?? 'N/A'}</Text>
-                    </View>
-                </Card>
-                {surveyor?.isLead && (["start", "end"] as const).map((type) => (
-                    <WeatherSummary
-                        key={type}
-                        type={type}
-                        weather={(type === "start" ? survey?.startWeather : survey?.endWeather) ?? null}
-                        onEdit={viewOnly ? undefined : () => navigation.navigate("WeatherConditionsScreen", { surveyId, surveyorId, locationId, type, mode: "edit" })}
-                    />
-                ))}
-                <Text style={styles.header}>Bat Observations:</Text>
-                {
-                    observations &&
-                    observations.map((observation) => (
-                        <ObservationSummary
-                            key={observation.id}
-                            {...observation}
-                            flightPathLetters={{
-                                overhead: flightPathLetter(observation, observations, 'boundary'),
-                                frontView: flightPathLetter(observation, observations, 'frontView'),
-                            }}
+                {!context &&
+                    <Skeleton testID="summary-skeleton" accessibilityLabel="Loading summary" lines={6} lineHeight={48} />
+                }
+                {context && <>
+                    <Card cardLabel="Survey Title">
+                        <Text style={styles.text}>{survey?.name + " - " + survey?.postcode}</Text>
+                    </Card>
+                    <Card cardLabel="Surveyor Name">
+                        <Text style={styles.text}>{surveyor?.name}</Text>
+                    </Card>
+                    <Card cardLabel="Date and Time">
+                        <Text style={styles.text}>{formatDate(survey?.date)}</Text>
+                    </Card>
+                    <Card
+                        cardLabel="Equipment Details"
+                        onEdit={viewOnly ? undefined : () => navigation.navigate("EquipmentDetailsScreen", { surveyId, surveyorId, locationId, mode: "edit" })}
+                    >
+                        <View style={styles.row}>
+                            <Text style={styles.text}>Audio label: </Text>
+                            <Text style={styles.text}>{location?.equipmentInformation?.audioLabel ?? 'N/A'}</Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={styles.text}>Video label: </Text>
+                            <Text style={styles.text}>{location?.equipmentInformation?.videoLabel ?? 'N/A'}</Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={styles.text}>Other info: </Text>
+                            <Text style={styles.text}>{location?.equipmentInformation?.otherInfo ?? 'N/A'}</Text>
+                        </View>
+                    </Card>
+                    {surveyor?.isLead && (["start", "end"] as const).map((type) => (
+                        <WeatherSummary
+                            key={type}
+                            type={type}
+                            weather={(type === "start" ? survey?.startWeather : survey?.endWeather) ?? null}
+                            onEdit={viewOnly ? undefined : () => navigation.navigate("WeatherConditionsScreen", { surveyId, surveyorId, locationId, type, mode: "edit" })}
                         />
-                    ))
-                }
-                {location && location.notes && <Text style={styles.header}>Location Notes:</Text>}
-                {
-                    location && location.notes &&
+                    ))}
+                    <Text style={styles.header}>Bat Observations:</Text>
+                    {
+                        observations &&
+                        observations.map((observation) => (
+                            <ObservationSummary
+                                key={observation.id}
+                                {...observation}
+                                flightPathLetters={{
+                                    overhead: flightPathLetter(observation, observations, 'boundary'),
+                                    frontView: flightPathLetter(observation, observations, 'frontView'),
+                                }}
+                            />
+                        ))
+                    }
+                    {location && location.notes && <Text style={styles.header}>Location Notes:</Text>}
+                    {
+                        location && location.notes &&
 
-                    location?.notes.map((note) => <NoteSummary {...note} />)
-                }
+                        location?.notes.map((note) => <NoteSummary {...note} />)
+                    }
+                </>}
             </ScrollView>
             {!viewOnly &&
-                <Button label={saving ? "Saving…" : "Complete and Save Survey"} disabled={saving} onPress={handleComplete} />
+                <Button label={saving ? "Saving…" : "Complete and Save Survey"} disabled={!context} loading={saving} onPress={handleComplete} />
             }
             {/* One modal for every state: iOS can't present a second Modal while another is dismissing. */}
             <ConfirmModal

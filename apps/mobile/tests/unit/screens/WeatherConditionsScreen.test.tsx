@@ -189,7 +189,7 @@ describe('WeatherConditionsScreen', () => {
         errorSpy.mockRestore();
     });
 
-    it('ignores a second continue press while the first save is in flight', async () => {
+    it('shows the save in progress and ignores a second continue press until it lands', async () => {
         let resolveUpdate: (value: Survey) => void = () => { };
         const service = locatedService();
         service.updateSurvey.mockImplementation(
@@ -204,6 +204,8 @@ describe('WeatherConditionsScreen', () => {
         fireEvent.press(screen.getByText('Continue'));
 
         await waitFor(() => expect(service.updateSurvey).toHaveBeenCalledTimes(1));
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
         resolveUpdate(buildSurvey());
         await waitFor(() =>
             expect(mockNavigate).toHaveBeenCalledWith('SurveyorConfirmLocationScreen', {

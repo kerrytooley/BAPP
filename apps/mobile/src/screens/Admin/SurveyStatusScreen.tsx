@@ -27,6 +27,7 @@ import { ConfirmModal } from "@components/Modals/ConfirmModal";
 import { ConnectionRequiredError } from "@bapp/domain";
 import { forgetRecentSurvey } from "@services/recentSurveys";
 import { formatDeletionDate } from "@services/legal";
+import { Skeleton } from "@components/Display/Skeleton";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<AdminStackParamList>,
@@ -181,6 +182,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     </Card>
                 }
                 <Text style={styles.header}>Survey setup:</Text>
+                {!context &&
+                    <Skeleton testID="setup-skeleton" accessibilityLabel="Loading survey setup" lines={1} lineHeight={56} />
+                }
                 {context &&
                     <Expandable
                         accessibilityLabel="Survey setup"
@@ -195,6 +199,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     </Expandable>
                 }
                 <Text style={styles.header}>Surveyors:</Text>
+                {!context &&
+                    <Skeleton testID="surveyors-skeleton" accessibilityLabel="Loading surveyors" lines={2} lineHeight={56} />
+                }
                 {context && (surveyors ?? []).map((surveyor) => {
                     const rows = getSurveyorRows(context, surveyor.id);
                     const name = String(displayValue(surveyor.name));
@@ -237,7 +244,7 @@ export function SurveyStatusScreen(): React.JSX.Element {
                     </TouchableOpacity>
                 }
             </ScrollView>
-            <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} disabled={exporting} onPress={handleExport} />
+            <Button variant="light" label={exporting ? "Exporting…" : "Export & Share Survey Report"} loading={exporting} onPress={handleExport} />
             <ConfirmModal
                 visible={deleteStage !== null}
                 destructive

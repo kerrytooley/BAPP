@@ -19,7 +19,7 @@ import {
     surveySummaryScreen,
     confirmModal,
 } from '../screens/surveyor.screen';
-import { tap, enterText, enterMultilineText, readText, scrollIntoView, drawStroke } from '../support/actions';
+import { tap, tapWhenEnabled, enterText, enterMultilineText, readText, scrollIntoView, drawStroke } from '../support/actions';
 import { acceptSystemAlert, addPhotoToLibrary, pickNewestPhoto, tapLowest, withNativeSheets } from '../support/device';
 import { state } from '../support/world';
 import { byId, byText } from '../support/selectors';
@@ -73,10 +73,10 @@ export async function joinAsLead(lead: string): Promise<void> {
     // The code screen looks the survey up before navigating; without this wait
     // `~Continue` can still match its button rather than the confirmation's.
     await expect(codeConfirmationScreen.heading()).toBeDisplayed();
-    await tap(codeConfirmationScreen.continue());
+    await tapWhenEnabled(codeConfirmationScreen.continue());
     await tap(selectSurveyorScreen.lead(lead));
     await expect(confirmSurveyorDetailsScreen.heading()).toBeDisplayed();
-    await tap(confirmSurveyorDetailsScreen.continue());
+    await tapWhenEnabled(confirmSurveyorDetailsScreen.continue());
 }
 
 /** With a red line boundary, the lead confirms their pinned location after the start weather. */
@@ -164,7 +164,7 @@ export async function reenterSurvey(): Promise<void> {
     await tap(welcomeScreen.recentSurveys());
     await tap(welcomeScreen.openRecentSurvey(`${state.surveyName} - ${state.postcode}`));
     await expect(codeConfirmationScreen.heading()).toBeDisplayed();
-    await tap(codeConfirmationScreen.continue());
+    await tapWhenEnabled(codeConfirmationScreen.continue());
     await expect(welcomeBackScreen.heading()).toBeDisplayed();
     await tap(welcomeBackScreen.continue());
 }

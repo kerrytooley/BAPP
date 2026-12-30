@@ -25,11 +25,11 @@ jest.mock('expo-image-picker', () => ({
     UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
 }));
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { CapturePhotoScreen } from '@screens/Surveyor/CapturePhotoScreen';
 import { createImageBody } from '@utils/image';
-import { createMockService, renderWithService } from '../../helpers/testUtils';
+import { createMockService, deferred, renderWithService } from '../../helpers/testUtils';
 import { buildContext, buildLocation, buildSurveyor } from '../../helpers/factories';
 import {
     mockNavigate,
@@ -126,6 +126,24 @@ describe('CapturePhotoScreen', () => {
             surveyorId: 'surveyor-1',
             photoType: 'equipment',
         });
+    });
+
+    it('shows the photo uploading and locks Retake until it has saved', async () => {
+        const upload = deferred();
+        const service = createMockService({ setLocationImage: jest.fn().mockReturnValue(upload.promise) });
+        renderWithService(<CapturePhotoScreen />, service);
+
+        fireEvent.press(screen.getByText('Take Photo'));
+        fireEvent.press(await screen.findByText('Save photo and continue'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Uploading photo…' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Save photo and continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Retake photo' })).toBeDisabled();
+        fireEvent.press(screen.getByText('Save photo and continue'));
+        expect(service.setLocationImage).toHaveBeenCalledTimes(1);
+
+        await act(async () => upload.resolve());
+        expect(mockPush).toHaveBeenCalledWith('CapturePhotoScreen', expect.objectContaining({ photoType: 'equipment' }));
     });
 
     it('navigates to equipment details after saving the equipment photo', async () => {

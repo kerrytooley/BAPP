@@ -19,7 +19,7 @@ import {
     skipLocationPhotos,
     skipEquipmentDetails,
 } from '../flows/surveyor';
-import { tap, readText, retryUntilDisplayed } from '../support/actions';
+import { tap, tapWhenEnabled, readText, retryUntilDisplayed } from '../support/actions';
 import { openLink } from '../support/app';
 import { state } from '../support/world';
 
@@ -67,7 +67,7 @@ Then(
 When('the surveyor confirms the survey they are joining', async () => {
     // Wait for the screen first, or `~Continue` can match the code screen's button.
     await expect(codeConfirmationScreen.heading()).toBeDisplayed();
-    await tap(codeConfirmationScreen.continue());
+    await tapWhenEnabled(codeConfirmationScreen.continue());
 });
 
 When(/^selects the lead surveyor "(.*)"$/, async (name: string) => {
@@ -84,7 +84,7 @@ Then(
 );
 
 When('the surveyor confirms their details', async () => {
-    await tap(confirmSurveyorDetailsScreen.continue());
+    await tapWhenEnabled(confirmSurveyorDetailsScreen.continue());
 });
 
 When(

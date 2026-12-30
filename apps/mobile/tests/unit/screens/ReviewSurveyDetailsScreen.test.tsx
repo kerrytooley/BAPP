@@ -3,6 +3,7 @@ jest.mock('@react-navigation/native', () =>
 );
 
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import type { SurveyContext } from '@bapp/domain';
 import { ReviewSurveyDetailsScreen } from '@screens/Admin/ReviewSurveyDetailsScreen';
 import { DocumentPreview } from '@components/Display/DocumentPreview';
 import { buildContext, buildLocation, buildSurvey, buildSurveyor } from '../../helpers/factories';
@@ -43,6 +44,30 @@ const populatedContext = () =>
     });
 
 describe('ReviewSurveyDetailsScreen', () => {
+    it('shows placeholders until the survey details have loaded', () => {
+        const service = createMockService({
+            subscribeSurveyContext: jest.fn((_id: string, _cb: (ctx: SurveyContext) => void) => jest.fn()),
+            getBoundaryImage: jest.fn().mockResolvedValue({ status: 'none' }),
+        });
+        renderWithActiveSurvey(<ReviewSurveyDetailsScreen />, service);
+
+        expect(screen.getByRole('progressbar', { name: 'Loading survey details' })).toBeBusy();
+        expect(screen.queryByText('Survey Name')).not.toBeOnTheScreen();
+    });
+
+    it('tells DocumentPreview there is no boundary when it fails to load', async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(populatedContext()),
+            getBoundaryImage: jest.fn().mockRejectedValue(new Error('load failed')),
+        });
+        renderWithActiveSurvey(<ReviewSurveyDetailsScreen />, service);
+        await waitFor(() =>
+            expect(DocumentPreview).toHaveBeenLastCalledWith(expect.objectContaining({ imageUri: null }), undefined),
+        );
+        errorSpy.mockRestore();
+    });
+
     it('renders the loaded survey summary', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(populatedContext()),
