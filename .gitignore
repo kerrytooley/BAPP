@@ -26,6 +26,8 @@ expo-env.d.ts
 web-build/
 android/
 ios/
+# e2e build caches kept outside ios/ (apps/mobile/scripts/build-e2e.mjs)
+.e2e-build/
 
 # Firebase build and deployment files
 /firebase-debug.log

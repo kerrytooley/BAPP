@@ -176,8 +176,42 @@ rather than the emulators' own (`EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18
 `EXPO_PUBLIC_*` values are inlined into the bundle and Metro **doesn't
 invalidate its cache when only these env vars change**. A plain
 `npx expo run:ios --configuration Release` after an in-memory build can
-silently produce an in-memory binary again. Extra flags are passed through,
-e.g. `-- --device "iPhone 17 Pro"`.
+silently produce an in-memory binary again. Extra flags are passed to
+`xcodebuild` / Gradle, e.g. `-- --info`.
+
+**Both scripts rebuild the JavaScript only when they can.** A native build
+takes 10–15 minutes. The script fingerprints the native project with
+`@expo/fingerprint` (app config, plugins, native dependencies, patches). When
+the fingerprint matches the last native build, it rebuilds just the Hermes
+bundle into the existing app and re-signs it, in about a minute: into
+`BAPP.app` (with its assets) on iOS, and into the APK on Android, signed with
+the debug key the release variant uses. Android compiles images into the APK's
+resources, so if the bundle's images changed, Android does a native build
+instead. Any change to `app.json`, plugins or native dependencies also triggers
+a native build. To force one, add `-- --full`. Patching is safe because every
+scenario clears the app's data, so `expo-updates` copies the embedded bundle
+afresh on each launch.
+
+**Native iOS builds compile for the simulator's CPU only** (`ARCHS=arm64` on
+Apple silicon, `x86_64` on Intel, or set `E2E_IOS_ARCH`). A Release build for
+"any iOS Simulator" otherwise compiles everything twice, once per CPU.
+
+**Native iOS builds don't use ccache.** React Native's ccache wrapper replaces
+the compiler, which stops Xcode's own build caching working, and under Xcode 27
+the wrapper never reaches ccache anyway: with it, every native build recompiled
+from scratch (about 40 minutes). The script sets `USE_CCACHE=0`.
+
+**Prebuild no longer forces a full rebuild.** `expo prebuild` regenerates
+`ios/` from scratch, deleting `ios/Pods` and anything built inside `ios/`, so
+Xcode recompiled every pod each time. Xcode's build folder now lives in
+`apps/mobile/.e2e-build/` (git-ignored), and `ios/Pods` is moved there during
+prebuild and back afterwards, so `pod install` updates only the pods that
+changed.
+
+**Native Android builds** call Gradle directly (`:app:assembleRelease`, so no
+device needs to be running) with Gradle's build cache, and compile native code
+for the emulator's CPU only: `arm64-v8a` on Apple silicon, `x86_64` on Intel,
+or set `E2E_ANDROID_ABI`. Store builds still include every architecture.
 
 The Android script also runs `expo prebuild --platform android` first, for two
 reasons:
@@ -192,20 +226,20 @@ reasons:
   other prebuild removes it again, and EAS builds never set
   `EXPO_PUBLIC_FIREBASE_EMULATOR`.
 
-It also deletes the previous JS bundle output. React Native's Gradle plugin
-only watches `apps/mobile` for changes, so edits in `packages/*` alone would
-otherwise leave `createBundleReleaseJsAndAssets` "UP-TO-DATE" and ship the old
-JS.
+Before a native build it also deletes the previous JS bundle output
+(`android/app/build/generated/{assets,res}/react/release`). React Native's
+Gradle plugin only watches `apps/mobile` for changes, so edits in `packages/*`
+alone would otherwise leave the bundle "UP-TO-DATE" and ship the old JS.
 
 A first Android build downloads the NDK and takes 15–30 minutes.
 
 Then point the runner at the produced artifact:
 
-- `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
+- `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
 If unset, the iOS config uses the app built by `build:e2e:ios`
-(`apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`) when it
+(`apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app`) when it
 exists, else `e2e/apps/BAPP.app`; likewise Android uses
 `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, else `e2e/apps/BAPP.apk`.
 
