@@ -26,15 +26,15 @@ service cloud.firestore {
       allow read: if request.auth != null;
     }
 
-    // code -> { surveyId, role, expiresAt }. Point lookups only; never listed or
-    // overwritten (a create on an existing doc is an update, so a collision
-    // rejects the whole create batch, as under the membership rules).
     // App settings (e.g. flags.legacyCodes), written only with the Admin SDK.
     match /config/{docId} {
       allow get: if request.auth != null;
       allow list, write: if false;
     }
 
+    // code -> { surveyId, role, expiresAt }. Point lookups only; never listed or
+    // overwritten (a create on an existing doc is an update, so a collision
+    // rejects the whole create batch, as under the membership rules).
     match /joinCodes/{code} {
       allow get: if request.auth != null;
       allow list, update: if false;
