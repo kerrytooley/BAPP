@@ -7,6 +7,8 @@ import type { ReactElement } from 'react';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
 import { loadRecentSurveys } from '@services/recentSurveys';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { hasAcceptedTerms, recordTermsAccepted } from '@services/legal';
 import {
     createMockService,
     mockSubscribeContext,
@@ -108,6 +110,8 @@ describe('CreateSurvey in edit mode', () => {
 });
 
 describe('CreateSurvey', () => {
+    beforeEach(() => recordTermsAccepted());
+
     it('renders all survey detail inputs', () => {
         renderWithService(<CreateSurvey />, createMockService());
         expect(screen.getByPlaceholderText('Input survey name')).toBeOnTheScreen();
@@ -301,5 +305,41 @@ describe('CreateSurvey', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describe('CreateSurvey terms', () => {
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+        setRouteParams({});
+    });
+
+    const fillIn = () => {
+        fireEvent.changeText(screen.getByPlaceholderText('Input survey name'), 'Dusk count');
+    };
+
+    it('asks a new admin to agree to the terms before the survey is created', async () => {
+        const service = createMockService();
+        renderWithService(<CreateSurvey />, service);
+        fillIn();
+        const box = await screen.findByLabelText('I agree to the terms');
+        fireEvent.press(screen.getByText('Continue'));
+        expect(await screen.findByText('Agree to the terms to create a survey')).toBeOnTheScreen();
+        expect(service.createSurvey).not.toHaveBeenCalled();
+
+        fireEvent.press(box);
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(service.createSurvey).toHaveBeenCalled());
+        await waitFor(async () => expect(await hasAcceptedTerms()).toBe(true));
+    });
+
+    it("doesn't ask again once these terms are agreed", async () => {
+        await recordTermsAccepted();
+        const service = createMockService();
+        renderWithService(<CreateSurvey />, service);
+        fillIn();
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(service.createSurvey).toHaveBeenCalled());
+        expect(screen.queryByLabelText('I agree to the terms')).toBeNull();
     });
 });

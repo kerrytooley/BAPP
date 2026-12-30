@@ -2,10 +2,12 @@ jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { Animated } from 'react-native';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { Animated, Linking, StyleSheet } from 'react-native';
+import { PRIVACY_URL, TERMS_URL } from '@services/legal';
 import { WelcomeScreen } from '@screens/WelcomeScreen';
-import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadRecentSurveys, recordRecentSurvey, RECENT_SURVEYS_KEY } from '@services/recentSurveys';
 import { buildContext, buildLocation, buildSurvey, buildSurveyor } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
 import { mockNavigate, resetNavigationMock } from '../../helpers/reactNavigationMock';
@@ -63,7 +65,35 @@ describe('WelcomeScreen', () => {
             await waitFor(() =>
                 expect(mockNavigate).toHaveBeenCalledWith('Admin', { screen: 'SurveyStatusScreen', params: { surveyId: 'survey-1' } }),
             );
-            await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Your recent surveys')).not.toBeOnTheScreen());
+        });
+
+        it('first makes this device a member of a survey it used under 1.0', async () => {
+            await AsyncStorage.setItem(RECENT_SURVEYS_KEY, JSON.stringify([{
+                surveyId: 'survey-1', role: 'admin', name: 'Dusk count', postcode: 'SW1A 1AA',
+                surveyCreatedAt: new Date().toISOString(), lastOpenedAt: new Date().toISOString(),
+            }]));
+            const order: string[] = [];
+            const service = createMockService({
+                adoptSurvey: jest.fn(async (_id: string, _role: 'admin' | 'surveyor') => { order.push('adopt'); return true; }),
+                getSurveyContext: jest.fn(async (_id: string) => { order.push('read'); return buildContext({ survey }); }),
+            });
+            renderWithService(<WelcomeScreen />, service);
+            await openMenu();
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+            expect(order).toEqual(['adopt', 'read']);
+            expect(service.adoptSurvey).toHaveBeenCalledWith('survey-1', 'admin');
+        });
+
+        it("doesn't adopt again a survey this version already joined", async () => {
+            await recordRecentSurvey(survey, 'admin');
+            const service = createMockService({ getSurveyContext: jest.fn().mockResolvedValue(buildContext({ survey })) });
+            renderWithService(<WelcomeScreen />, service);
+            await openMenu();
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+            expect(service.adoptSurvey).not.toHaveBeenCalled();
         });
 
         it('asks a returning surveyor to confirm the survey first', async () => {
@@ -131,7 +161,7 @@ describe('WelcomeScreen', () => {
             fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
             fireEvent.press(await screen.findByText('Keep'));
 
-            await waitFor(() => expect(screen.queryByText('Remove from list')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Remove from list')).not.toBeOnTheScreen());
             expect(screen.getByLabelText('Open Dusk count - SW1A 1AA')).toBeOnTheScreen();
             errorSpy.mockRestore();
         });
@@ -145,14 +175,45 @@ describe('WelcomeScreen', () => {
             fireEvent.press(await screen.findByLabelText('Remove Dusk count - SW1A 1AA'));
             fireEvent.press(screen.getByText('Remove'));
 
-            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).toBeNull(), { timeout: 10000 });
+            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).not.toBeOnTheScreen(), { timeout: 10000 });
         }, 20000);
 
         it('closes the menu', async () => {
             renderWithService(<WelcomeScreen />, createMockService());
             await openMenu();
             fireEvent.press(screen.getByLabelText('Close recent surveys'));
-            await waitFor(() => expect(screen.queryByText('Your recent surveys')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Your recent surveys')).not.toBeOnTheScreen());
         });
+    });
+});
+
+describe('WelcomeScreen footer', () => {
+    // The wordmark used to be pinned separately at a fixed offset and sat on top
+    // of the links on phones with a home indicator.
+    it('stacks the BAPP wordmark above the links in one bottom column', () => {
+        renderWithService(<WelcomeScreen />, createMockService());
+        const bottom = screen.getByTestId('welcome-bottom');
+
+        expect(within(bottom).getByText('BAPP')).toBeTruthy();
+        expect(within(bottom).getByText('Privacy')).toBeTruthy();
+        expect(StyleSheet.flatten(screen.getByText('BAPP').props.style).position).toBeUndefined();
+    });
+
+    it('links to the privacy notice and terms', () => {
+        const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        renderWithService(<WelcomeScreen />, createMockService());
+
+        fireEvent.press(screen.getByText('Privacy'));
+        fireEvent.press(screen.getByText('Terms'));
+
+        expect(open).toHaveBeenCalledWith(PRIVACY_URL);
+        expect(open).toHaveBeenCalledWith(TERMS_URL);
+    });
+
+    it('opens an email to support', () => {
+        const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        renderWithService(<WelcomeScreen />, createMockService());
+        fireEvent.press(screen.getByText('Support'));
+        expect(open).toHaveBeenCalledWith('mailto:support@bapp-app.com');
     });
 });

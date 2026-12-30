@@ -24,6 +24,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | --- | --- |
 | `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
+| `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
 | `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
 | `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup (showing "Joining survey…" while the code is looked up), and reopened by the admin from another phone (showing "Opening survey…"). |
@@ -38,6 +39,15 @@ is its own wdio suite, so one journey can be run on its own (see
 | `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
 | `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |
 | `resume` | The surveyor leaves and comes back through the recent surveys menu: part-way through setup, with skipped steps (the setup-incomplete reminder), with a complete setup, and after the survey has ended. |
+| `rollout` | The 1.1 membership rollout: a survey made by 1.0 (seeded in its shape) opens before the backfill, after it, and after the switch-over; a new survey is set up, joined and reopened under the switch-over rules; the admin deletes a survey; a surveyor's phone is told when the survey is deleted elsewhere; a surveyor re-enters their code without signal. The migrations run through `firebase/admin`'s CLI against the emulators only. |
+
+**Rules.** Scenarios run under the adoption rules (`firebase/firestore.rules`
+and `storage.rules`, live while 1.0 and 1.1 coexist). Scenarios tagged
+`@membership-rules` run under the rules deployed at the switch-over
+(`firestore.membership.rules`, `storage.membership.rules`), and
+`E2E_RULES=membership` runs every scenario under them — run the smoke suite
+that way at checkpoints to check that existing journeys survive the
+switch-over. The `Before` hook loads the rules into the emulators.
 
 Scenarios tagged `@ios-only` / `@android-only` are skipped on the other
 platform. The iOS-only ones need the simulator's photo library or file system
@@ -166,8 +176,42 @@ rather than the emulators' own (`EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT=18
 `EXPO_PUBLIC_*` values are inlined into the bundle and Metro **doesn't
 invalidate its cache when only these env vars change**. A plain
 `npx expo run:ios --configuration Release` after an in-memory build can
-silently produce an in-memory binary again. Extra flags are passed through,
-e.g. `-- --device "iPhone 17 Pro"`.
+silently produce an in-memory binary again. Extra flags are passed to
+`xcodebuild` / Gradle, e.g. `-- --info`.
+
+**Both scripts rebuild the JavaScript only when they can.** A native build
+takes 10–15 minutes. The script fingerprints the native project with
+`@expo/fingerprint` (app config, plugins, native dependencies, patches). When
+the fingerprint matches the last native build, it rebuilds just the Hermes
+bundle into the existing app and re-signs it, in about a minute: into
+`BAPP.app` (with its assets) on iOS, and into the APK on Android, signed with
+the debug key the release variant uses. Android compiles images into the APK's
+resources, so if the bundle's images changed, Android does a native build
+instead. Any change to `app.json`, plugins or native dependencies also triggers
+a native build. To force one, add `-- --full`. Patching is safe because every
+scenario clears the app's data, so `expo-updates` copies the embedded bundle
+afresh on each launch.
+
+**Native iOS builds compile for the simulator's CPU only** (`ARCHS=arm64` on
+Apple silicon, `x86_64` on Intel, or set `E2E_IOS_ARCH`). A Release build for
+"any iOS Simulator" otherwise compiles everything twice, once per CPU.
+
+**Native iOS builds don't use ccache.** React Native's ccache wrapper replaces
+the compiler, which stops Xcode's own build caching working, and under Xcode 27
+the wrapper never reaches ccache anyway: with it, every native build recompiled
+from scratch (about 40 minutes). The script sets `USE_CCACHE=0`.
+
+**Prebuild no longer forces a full rebuild.** `expo prebuild` regenerates
+`ios/` from scratch, deleting `ios/Pods` and anything built inside `ios/`, so
+Xcode recompiled every pod each time. Xcode's build folder now lives in
+`apps/mobile/.e2e-build/` (git-ignored), and `ios/Pods` is moved there during
+prebuild and back afterwards, so `pod install` updates only the pods that
+changed.
+
+**Native Android builds** call Gradle directly (`:app:assembleRelease`, so no
+device needs to be running) with Gradle's build cache, and compile native code
+for the emulator's CPU only: `arm64-v8a` on Apple silicon, `x86_64` on Intel,
+or set `E2E_ANDROID_ABI`. Store builds still include every architecture.
 
 The Android script also runs `expo prebuild --platform android` first, for two
 reasons:
@@ -182,19 +226,22 @@ reasons:
   other prebuild removes it again, and EAS builds never set
   `EXPO_PUBLIC_FIREBASE_EMULATOR`.
 
-It also deletes the previous JS bundle output. React Native's Gradle plugin
-only watches `apps/mobile` for changes, so edits in `packages/*` alone would
-otherwise leave `createBundleReleaseJsAndAssets` "UP-TO-DATE" and ship the old
-JS.
+Before a native build it also deletes the previous JS bundle output
+(`android/app/build/generated/{assets,res}/react/release`). React Native's
+Gradle plugin only watches `apps/mobile` for changes, so edits in `packages/*`
+alone would otherwise leave the bundle "UP-TO-DATE" and ship the old JS.
 
 A first Android build downloads the NDK and takes 15–30 minutes.
 
 Then point the runner at the produced artifact:
 
-- `IOS_APP_PATH` → the built `BAPP.app` (under DerivedData / `ios/build`).
+- `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
-If unset, the configs default to `e2e/apps/BAPP.app` / `e2e/apps/BAPP.apk`.
+If unset, the iOS config uses the app built by `build:e2e:ios`
+(`apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app`) when it
+exists, else `e2e/apps/BAPP.app`; likewise Android uses
+`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, else `e2e/apps/BAPP.apk`.
 
 ## Running
 
@@ -223,6 +270,7 @@ Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
 tag expression, combined with the platform's `not @ios-only` /
 `not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
 iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`),
+`E2E_FAIL_FAST=1` (stop at the first failing scenario),
 `IOS_HEADLESS=1` (runs the simulator without its UI app; needed with Xcode 27
 on macOS older than 26.6, where DeviceHub can't launch). The first iOS run
 after an Xcode upgrade builds WebDriverAgent and can time out; run it again.
@@ -241,6 +289,55 @@ decode the images.
 The runner starts its own Appium server on port 4723, so stop any Appium you
 started by hand first. The Release build embeds the JS bundle, so rebuild the
 app after changing app code.
+
+### Fast loop for one failing scenario
+
+A full smoke run takes about 13 minutes. While troubleshooting, run only the
+scenario you're working on:
+
+1. **Keep the emulators running** in another terminal, so each run skips their
+   start-up (the runner reuses them):
+   `cd firebase && npx firebase emulators:start --only auth,firestore,storage --project bapp-ca44b`
+2. **Tag the scenario** `@focus` in its `.feature` file (don't commit the tag).
+3. **Run the focused scenarios**. This stops at the first failure, and uses the
+   app built by `build:e2e:ios` when `IOS_APP_PATH` isn't set:
+
+   ```
+   IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   E2E_RULES=membership IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   ```
+
+   `test:android:focus` does the same on Android. To narrow it further, add
+   `--spec features/…/x.feature` so the other feature files aren't loaded.
+4. **Rebuild only after app changes.** Changes to steps, flows or support code
+   take effect on the next run without a rebuild.
+
+`E2E_FAIL_FAST=1` on its own stops any run at its first failing scenario.
+
+**Reading the app's logs after a run (iOS).** The simulator keeps only errors
+by default. Keep the app's debug lines (the `[firebase]` repository log) once
+per simulator, then read them back after any run:
+
+```
+xcrun simctl spawn booted log config --subsystem com.facebook.react.log --mode "level:debug,persist:debug"
+xcrun simctl spawn booted log show --last 20m --style compact --debug --info \
+  --predicate 'subsystem == "com.facebook.react.log"' > /tmp/app.log
+```
+
+Each app launch is a new process (`BAPP[pid:…]`), so a scenario's lines can be
+picked out by pid and time. For the native Firestore SDK's own log (streams,
+credential changes, each listen and write), build with
+`EXPO_PUBLIC_FIRESTORE_DEBUG=true pnpm build:e2e:ios`, run the `log config`
+line above for `--subsystem com.google.firebase` too, and add
+`OR subsystem == "com.google.firebase"` to the predicate. A `log stream`
+started before the run misses lines, because Appium relaunches the app between
+scenarios.
+
+Most of a scenario's time goes on its setup steps, for example `Given an admin
+has set up the survey …`, which drives the whole admin flow on screen. Seeding
+those surveys straight into the emulator is planned. It will be done only for
+data whose creation through the app is already covered by another feature
+(e.g. `create-survey.feature`).
 
 ### The Firebase emulators
 

@@ -29,6 +29,11 @@ export type MockSurveyService = jest.Mocked<
         | 'completeSurvey'
         | 'resumeSurvey'
         | 'getSurvey'
+        | 'getCodes'
+        | 'adoptSurvey'
+        | 'deleteSurvey'
+        | 'isAdmin'
+        | 'forgetSurvey'
     >
 >;
 
@@ -92,7 +97,7 @@ export const createMockService = (
     joinSurvey: jest.fn().mockResolvedValue(buildContext()),
     addSurveyor: jest.fn().mockResolvedValue(buildSurveyor()),
     ensureLeadSurveyor: jest.fn().mockResolvedValue(buildSurveyor({ isLead: true })),
-    removeSurveyor: jest.fn().mockResolvedValue(undefined),
+    removeSurveyor: jest.fn().mockResolvedValue('deleted'),
     removeLocation: jest.fn().mockResolvedValue(undefined),
     updateSurveyor: jest.fn().mockResolvedValue(buildSurveyor()),
     addLocation: jest.fn().mockResolvedValue(buildLocation()),
@@ -102,6 +107,11 @@ export const createMockService = (
     completeSurvey: jest.fn().mockResolvedValue(buildSurvey({ status: 'completed' })),
     resumeSurvey: jest.fn().mockResolvedValue(buildContext()),
     getSurvey: jest.fn().mockResolvedValue(buildSurvey()),
+    adoptSurvey: jest.fn().mockResolvedValue(true),
+    deleteSurvey: jest.fn().mockResolvedValue(undefined),
+    isAdmin: jest.fn().mockReturnValue(true),
+    forgetSurvey: jest.fn().mockResolvedValue(undefined),
+    getCodes: jest.fn().mockResolvedValue({ adminCode: 'ADMIN1', surveyorCode: 'BAT123' }),
     ...overrides,
 });
 

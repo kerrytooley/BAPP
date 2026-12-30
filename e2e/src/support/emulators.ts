@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -109,18 +110,83 @@ export async function stopEmulators(): Promise<void> {
 
 /** Delete every Firestore document in the emulator project. */
 export async function clearFirestore(): Promise<void> {
-    const res = await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
-        method: 'DELETE',
-    }).catch((error: unknown) => {
-        throw new Error(`[e2e] The Firestore emulator isn't reachable at ${FIRESTORE}: ${String(error)}`);
-    });
-    if (!res.ok) {
-        throw new Error(`[e2e] Failed to clear the Firestore emulator: ${res.status} ${await res.text()}`);
+    // The emulator sometimes cancels a clear (499) while it is still tearing
+    // down the last scenario's listeners; it succeeds on a retry.
+    for (let attempt = 1; ; attempt++) {
+        const res = await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, {
+            method: 'DELETE',
+        }).catch((error: unknown) => {
+            throw new Error(`[e2e] The Firestore emulator isn't reachable at ${FIRESTORE}: ${String(error)}`);
+        });
+        if (res.ok) return;
+        const body = await res.text();
+        if (res.status !== 499 || attempt >= 5) {
+            throw new Error(`[e2e] Failed to clear the Firestore emulator: ${res.status} ${body}`);
+        }
+        await new Promise((r) => setTimeout(r, 1000 * attempt));
     }
 }
 
-/** Find surveys in the emulator whose `field` equals `value`. */
+/**
+ * The two rules sets of the membership rollout: `adoption` (firestore.rules,
+ * live while 1.0 and 1.1 coexist) and `membership` (after the switch-over).
+ */
+export type RulesSet = 'adoption' | 'membership';
+
+const RULES_FILES: Record<RulesSet, { firestore: string; storage: string }> = {
+    adoption: { firestore: 'firestore.rules', storage: 'storage.rules' },
+    membership: { firestore: 'firestore.membership.rules', storage: 'storage.membership.rules' },
+};
+
+let loadedRules: RulesSet | undefined;
+
+/** Load a rules set into the Firestore and Storage emulators (skipped if already loaded). */
+export async function loadRules(set: RulesSet): Promise<void> {
+    if (loadedRules === set) return;
+    const files = RULES_FILES[set];
+    const body = (name: string) => JSON.stringify({
+        rules: { files: [{ name, content: readFileSync(path.join(FIREBASE_DIR, name), 'utf8') }] },
+    });
+    const responses = await Promise.all([
+        fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT_ID}:securityRules`, { method: 'PUT', body: body(files.firestore) }),
+        fetch(`${STORAGE}/internal/setRules`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: body(files.storage) }),
+    ]);
+    for (const res of responses) {
+        if (!res.ok) throw new Error(`[e2e] Couldn't load the ${set} rules: ${res.status} ${await res.text()}`);
+    }
+    loadedRules = set;
+    console.log(`[e2e] Loaded the ${set} rules.`);
+}
+
+/** A document by path, read as the owner (bypassing the rules), or undefined. */
+async function getDocument(docPath: string): Promise<Record<string, unknown> | undefined> {
+    const res = await fetch(`${DOCUMENTS}/${docPath}`, { headers: ADMIN_HEADERS });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`[e2e] Firestore emulator read failed: ${res.status} ${await res.text()}`);
+    return (await res.json()) as Record<string, unknown>;
+}
+
+/**
+ * Find surveys in the emulator by their admin or surveyor code. Surveys made
+ * by 1.0, or by 1.1 while the legacy flag is on, carry the code as a field;
+ * otherwise it resolves through `joinCodes/{code}`.
+ */
 export async function findSurveys(
+    field: 'adminCode' | 'surveyorCode',
+    value: string,
+): Promise<Record<string, unknown>[]> {
+    const legacy = await findSurveysByField(field, value);
+    if (legacy.length > 0) return legacy;
+    const joinCode = await getDocument(`joinCodes/${value}`);
+    const fields = joinCode?.fields as Record<string, { stringValue?: string }> | undefined;
+    const role = field === 'adminCode' ? 'admin' : 'surveyor';
+    const surveyId = fields?.surveyId?.stringValue;
+    if (!surveyId || fields?.role?.stringValue !== role) return [];
+    const survey = await getDocument(`surveys/${surveyId}`);
+    return survey ? [survey] : [];
+}
+
+async function findSurveysByField(
     field: 'adminCode' | 'surveyorCode',
     value: string,
 ): Promise<Record<string, unknown>[]> {
@@ -284,6 +350,14 @@ export const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${PROJECT_
 export type StorageObject = { name: string; size: number; contentType?: string };
 
 /** Objects in the Storage emulator under `prefix`, a folder ending in `/` (or empty for all). */
+/** The bytes of a stored object. */
+export async function storageObjectBytes(name: string): Promise<Uint8Array> {
+    const url = `${STORAGE}/v0/b/${STORAGE_BUCKET}/o/${encodeURIComponent(name)}?alt=media`;
+    const res = await fetch(url, { headers: ADMIN_HEADERS });
+    if (!res.ok) throw new Error(`[e2e] Storage emulator download failed: ${res.status} ${await res.text()}`);
+    return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function storageObjects(prefix = ''): Promise<StorageObject[]> {
     const url = `${STORAGE}/v0/b/${STORAGE_BUCKET}/o?prefix=${encodeURIComponent(prefix)}`;
     const res = await fetch(url, { headers: ADMIN_HEADERS });

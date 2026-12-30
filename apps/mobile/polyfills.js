@@ -12,3 +12,10 @@ if (typeof global.structuredClone === 'undefined') {
         });
     };
 }
+
+// Join codes and survey ids need a CSPRNG (crypto.getRandomValues), which
+// Hermes doesn't provide. expo-crypto's is backed by the platform's.
+if (typeof global.crypto?.getRandomValues !== 'function') {
+    const { getRandomValues } = require('expo-crypto');
+    global.crypto = { ...(global.crypto ?? {}), getRandomValues };
+}

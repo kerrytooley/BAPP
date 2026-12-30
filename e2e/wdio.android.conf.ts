@@ -1,14 +1,16 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { shared, tagExpressionFor } from './wdio.shared.conf';
 
-// Path to the built debug/release .apk. Override with ANDROID_APP_PATH.
+// Path to the built .apk. Override with ANDROID_APP_PATH.
 // Build it first (Release, wired to the Firebase emulators):
 //   pnpm --filter @bapp/mobile build:e2e:android
-// then point ANDROID_APP_PATH at the produced apk under
-// android/app/build/outputs/apk/...
+// which writes apps/mobile/android/app/build/outputs/apk/release/app-release.apk;
+// that is used when ANDROID_APP_PATH is unset.
+const BUILT_APK = path.resolve(__dirname, '../apps/mobile/android/app/build/outputs/apk/release/app-release.apk');
 const app =
     process.env.ANDROID_APP_PATH ??
-    path.resolve(__dirname, './apps/BAPP.apk');
+    (fs.existsSync(BUILT_APK) ? BUILT_APK : path.resolve(__dirname, './apps/BAPP.apk'));
 
 export const config: WebdriverIO.Config = {
     ...shared,

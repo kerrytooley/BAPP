@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Survey } from "@bapp/domain";
+import { SURVEY_RETENTION_DAYS, type Survey } from "@bapp/domain";
 
 export type RecentRole = "admin" | "surveyor";
 
@@ -11,10 +11,18 @@ export interface RecentSurvey {
     surveyorId?: string;
     surveyCreatedAt: string;
     lastOpenedAt: string;
+    /** When the survey is deleted automatically (absent for entries written by 1.0). */
+    expiresAt?: string;
+    /**
+     * This device is a member of the survey. Entries written by 1.0 (which had
+     * no membership) lack it until the device adopts the survey.
+     */
+    adopted?: boolean;
 }
 
 export const RECENT_SURVEYS_KEY = "bapp.recentSurveys.v1";
-export const RECENT_SURVEY_LIFETIME_DAYS = 90;
+/** For entries without a deletion date (written by 1.0): the retention period. */
+export const RECENT_SURVEY_LIFETIME_DAYS = SURVEY_RETENTION_DAYS;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sameEntry = (a: Pick<RecentSurvey, "surveyId" | "role">, b: Pick<RecentSurvey, "surveyId" | "role">) =>
@@ -24,7 +32,11 @@ const byLastOpened = (a: RecentSurvey, b: RecentSurvey) => b.lastOpenedAt.locale
 
 export function upsertRecent(list: RecentSurvey[], entry: RecentSurvey): RecentSurvey[] {
     const existing = list.find((e) => sameEntry(e, entry));
-    const merged = { ...entry, surveyorId: entry.surveyorId ?? existing?.surveyorId };
+    const merged = {
+        ...entry,
+        surveyorId: entry.surveyorId ?? existing?.surveyorId,
+        adopted: entry.adopted ?? existing?.adopted,
+    };
     return [merged, ...list.filter((e) => !sameEntry(e, entry))].sort(byLastOpened);
 }
 
@@ -34,7 +46,9 @@ export function removeRecent(list: RecentSurvey[], key: Pick<RecentSurvey, "surv
 
 export function pruneExpired(list: RecentSurvey[], now: Date): RecentSurvey[] {
     const cutoff = now.getTime() - RECENT_SURVEY_LIFETIME_DAYS * DAY_MS;
-    return list.filter((e) => new Date(e.surveyCreatedAt).getTime() >= cutoff);
+    return list.filter((e) => (e.expiresAt
+        ? new Date(e.expiresAt).getTime() > now.getTime()
+        : new Date(e.surveyCreatedAt).getTime() >= cutoff));
 }
 
 function isRecentSurvey(value: unknown): value is RecentSurvey {
@@ -62,11 +76,43 @@ async function write(list: RecentSurvey[]): Promise<void> {
     }
 }
 
-export async function loadRecentSurveys(now: Date = new Date()): Promise<RecentSurvey[]> {
-    const stored = await read();
-    const kept = pruneExpired(stored, now).sort(byLastOpened);
-    if (kept.length !== stored.length) await write(kept);
-    return kept;
+// Every change reads the list, changes it and writes it back. Run them one at a
+// time: otherwise one started before another finishes (opening or adopting a
+// survey records it in the background) writes back its older copy, and e.g. a
+// survey just removed reappears.
+let queue: Promise<unknown> = Promise.resolve();
+
+function exclusive<T>(change: () => Promise<T>): Promise<T> {
+    const run = queue.then(change, change);
+    queue = run.catch(() => undefined);
+    return run;
+}
+
+/** Resolves once every change queued so far has been saved (tests wait on it between cases). */
+export async function recentSurveysSettled(): Promise<void> {
+    for (let seen = queue; ; seen = queue) {
+        await seen;
+        if (seen === queue) return;
+    }
+}
+
+/** Apply `change` to the stored list and save the result. */
+function update(change: (list: RecentSurvey[]) => RecentSurvey[]): Promise<RecentSurvey[]> {
+    return exclusive(async () => {
+        const stored = await read();
+        const next = change(stored);
+        await write(next);
+        return next;
+    });
+}
+
+export function loadRecentSurveys(now: Date = new Date()): Promise<RecentSurvey[]> {
+    return exclusive(async () => {
+        const stored = await read();
+        const kept = pruneExpired(stored, now).sort(byLastOpened);
+        if (kept.length !== stored.length) await write(kept);
+        return kept;
+    });
 }
 
 export async function recordRecentSurvey(
@@ -74,10 +120,10 @@ export async function recordRecentSurvey(
     role: RecentRole,
     surveyorId?: string,
     now: Date = new Date(),
+    { adopted = true }: { adopted?: boolean } = {},
 ): Promise<void> {
     try {
-        const list = await read();
-        await write(upsertRecent(list, {
+        await update((list) => upsertRecent(list, {
             surveyId: survey.id,
             role,
             name: survey.name,
@@ -85,12 +131,23 @@ export async function recordRecentSurvey(
             surveyorId,
             surveyCreatedAt: survey.createdAt.toISOString(),
             lastOpenedAt: now.toISOString(),
+            expiresAt: survey.expiresAt?.toISOString(),
+            adopted,
         }));
     } catch (e) {
         console.error("Failed to record recent survey", e);
     }
 }
 
+/** Entries this device hasn't adopted yet (written by 1.0). */
+export async function unadoptedRecentSurveys(): Promise<RecentSurvey[]> {
+    return (await loadRecentSurveys()).filter((e) => !e.adopted);
+}
+
+export async function markAdopted(surveyId: string, role: RecentRole): Promise<void> {
+    await update((list) => list.map((e) => (sameEntry(e, { surveyId, role }) ? { ...e, adopted: true } : e)));
+}
+
 export async function forgetRecentSurvey(surveyId: string, role: RecentRole): Promise<void> {
-    await write(removeRecent(await read(), { surveyId, role }));
+    await update((list) => removeRecent(list, { surveyId, role }));
 }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Join a bat survey in BAPP</title>
+  <style>
+    body { font-family: -apple-system, system-ui, sans-serif; background: #000; color: #fff; margin: 0; padding: 32px 24px; text-align: center; }
+    main { max-width: 420px; margin: 0 auto; }
+    .code { font-size: 32px; letter-spacing: 6px; text-transform: none; font-weight: 700; margin: 16px 0 24px; }
+    a.button { display: block; background: #fff; color: #000; padding: 14px; border-radius: 10px; text-decoration: none; font-weight: 600; margin: 12px 0; }
+    p { line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Join a bat survey</h1>
+    <p id="intro">Open BAPP, choose <strong>Join as Surveyor</strong> and enter this code:</p>
+    <div class="code" id="code">—</div>
+    <a class="button" id="open" href="bapp://j">Open in BAPP</a>
+    <p>Don't have BAPP yet?</p>
+    <a class="button" href="https://apps.apple.com/gb/app/bapp-bat-surveys-stored/id6807464121">Download on the App Store</a>
+    <!-- Add the Google Play link once BAPP is published there:
+    <a class="button" href="https://play.google.com/store/apps/details?id=com.bapp.mobile">Get it on Google Play</a> -->
+  </main>
+  <script>
+    // The code lives in the fragment, which browsers never send to the server.
+    var raw = (location.hash || "").replace(/^#/, "").trim().toLowerCase();
+    if (/^[a-z0-9]{6}$/.test(raw)) {
+      document.getElementById("code").textContent = raw;
+      document.getElementById("open").href = "bapp://j#" + raw;
+    } else {
+      document.getElementById("intro").textContent = "This link is missing its survey code. Ask the survey admin to send it again.";
+    }
+  </script>
+</body>
+</html>

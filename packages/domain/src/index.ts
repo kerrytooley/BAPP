@@ -10,8 +10,9 @@ export * from './models/recent-species';
 // Survey context
 export * from './survey-context';
 
-// Join codes
+// Join codes and membership
 export * from './codes';
+export * from './membership';
 
 // Validation
 export * from './validation';
@@ -19,6 +20,9 @@ export * from './validation-error';
 export * from './survey-not-found-error';
 export * from './field-rules';
 export * from './field-validator';
+
+// Photos
+export * from './image-metadata';
 
 // Repository interfaces
 export * from './repositories/survey-repository';

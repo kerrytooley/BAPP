@@ -39,6 +39,15 @@ beforeEach(async () => {
   await (storage.default ?? storage).clear();
 });
 
+// Screens record recent surveys in the background (e.g. after opening one).
+// Let those saves finish before the next test clears storage, or they land in
+// it and a survey that test removed comes back.
+afterEach(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Files that mock the module have nothing queued.
+  await require('@services/recentSurveys').recentSurveysSettled?.();
+});
+
 // Provide stable safe-area insets without needing a SafeAreaProvider wrapper.
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');

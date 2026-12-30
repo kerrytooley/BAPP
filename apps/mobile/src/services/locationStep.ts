@@ -24,7 +24,7 @@ export async function goToLocationStep(
     }
 
     const location = await service.addLocation(surveyId, {});
-    await service.updateSurveyor(surveyorId, {
+    await service.updateSurveyor(surveyId, surveyorId, {
         locationId: location.id,
         ...(surveyor?.status === "pending" ? { status: "confirmed" as const } : {}),
     });

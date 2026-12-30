@@ -70,7 +70,7 @@ export function EquipmentDetailsScreen(): React.JSX.Element {
     const save = useAsyncAction(async () => {
         if (!hasInput) return;
         try {
-            await service.updateLocation(locationId, { equipmentInformation: equipmentInformation });
+            await service.updateLocation(surveyId, locationId, { equipmentInformation: equipmentInformation });
             console.log('Location updated with equipment information: ', equipmentInformation);
             await goNext();
         } catch (e) {

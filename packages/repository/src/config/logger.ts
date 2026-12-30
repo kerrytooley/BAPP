@@ -34,3 +34,9 @@ export function describeError(error: unknown): string {
   if (typeof code === 'string') return code;
   return error instanceof Error ? error.message : String(error);
 }
+
+/** Firestore error code without the native SDK's `firestore/` prefix (e.g. `permission-denied`). */
+export function errorCode(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code.replace(/^firestore\//, '') : null;
+}

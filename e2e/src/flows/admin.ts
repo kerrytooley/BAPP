@@ -15,8 +15,10 @@ import {
     shareCodeScreen,
     adminCodeScreen,
     surveyStatusScreen,
+    termsCheckbox,
 } from '../screens/admin.screen';
 import { tap, enterText, readText, tapWithin } from '../support/actions';
+import { byLabelPrefix } from '../support/selectors';
 import { addPhotoToLibrary, pickNewestPhoto, withNativeSheets } from '../support/device';
 import { pickDateYearsAhead, pickTime } from '../support/pickers';
 import { state } from '../support/world';
@@ -36,6 +38,19 @@ export interface SurveySetup {
     schedule?: SurveySchedule;
     /** Upload the fixture red line boundary from the photo library and pin the lead on it. */
     boundary?: boolean;
+}
+
+/**
+ * Taps Continue the way a user would: if the app asks for the terms first (once
+ * per phone, scrolled into view with an "Agree to the terms…" message), ticks
+ * them and taps Continue again.
+ */
+export async function continueAgreeingToTerms(continueButton: () => ChainablePromiseElement): Promise<void> {
+    await tap(continueButton());
+    const asked = await byLabelPrefix('Agree to the terms').waitForDisplayed({ timeout: 3000 }).then(() => true, () => false);
+    if (!asked) return;
+    await tap(termsCheckbox());
+    await tap(continueButton());
 }
 
 export async function startNewSurvey(): Promise<void> {
@@ -117,7 +132,7 @@ export async function setUpSurvey(setup: SurveySetup): Promise<void> {
     await startNewSurvey();
     await enterSurveyDetails(setup.name, setup.postcode);
     if (setup.schedule) await scheduleSurvey(setup.schedule);
-    await tap(createSurveyScreen.continue());
+    await continueAgreeingToTerms(createSurveyScreen.continue);
     await saveAdminCode();
     await tap(saveAdminCodeScreen.continue());
     if (setup.boundary) {
@@ -141,7 +156,7 @@ export async function openSurveyWithAdminCode(code: string): Promise<void> {
     await tap(welcomeScreen.joinAsAdmin());
     await tap(beginScreen.continueExistingSurvey());
     await enterText(adminCodeScreen.codeInput(), code);
-    await tap(adminCodeScreen.continue());
+    await continueAgreeingToTerms(adminCodeScreen.continue);
 }
 
 export async function openSurveyStatus(): Promise<void> {

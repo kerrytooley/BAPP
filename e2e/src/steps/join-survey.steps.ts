@@ -20,6 +20,8 @@ import {
     skipEquipmentDetails,
 } from '../flows/surveyor';
 import { tap, tapWhenEnabled, readText, retryUntilDisplayed } from '../support/actions';
+import { openLink } from '../support/app';
+import { state } from '../support/world';
 
 Given(
     /^an admin has set up the survey "([^"]*)" in "([^"]*)" with lead surveyor "([^"]*)"$/,
@@ -38,6 +40,13 @@ When('the surveyor chooses to join as a surveyor', async () => {
 When('enters the shared surveyor code', enterSharedSurveyorCode);
 
 When(/^enters the surveyor code "(.*)"$/, enterSurveyorCode);
+
+// The share message carries https://join.bapp-app.com/j#<code>; on the device
+// the same link arrives through the app's scheme (see openLink).
+When(/^the surveyor taps the survey link the admin shared( while BAPP is closed)?$/, async (closed?: string) => {
+    if (!state.surveyCode) throw new Error('No surveyor code was captured from the admin flow');
+    await openLink(`bapp://j#${state.surveyCode}`, { coldStart: Boolean(closed) });
+});
 
 When('the surveyor tries the code again', () =>
     retryUntilDisplayed(() => tap(inputCodeScreen.continue()), codeConfirmationScreen.heading),

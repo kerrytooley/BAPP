@@ -73,6 +73,13 @@ export interface MediaRepository {
   delete(reference: string): Promise<void>;
 
   /**
+   * Delete every stored object under a logical prefix (e.g. `surveys/{id}/`).
+   * Needs a connection: rejects (ConnectionRequiredError) rather than queueing,
+   * because a survey's media must be gone before its document is deleted.
+   */
+  deleteAll(prefix: string): Promise<void>;
+
+  /**
    * Clear the local (offline) cache. With `surveyId`, clears only that survey's
    * cached media; without it, clears everything. Does not touch remote storage.
    */

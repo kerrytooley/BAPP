@@ -1,0 +1,19 @@
+{
+  "name": "@bapp/admin",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Admin SDK migrations for Release A (dry run by default). See README.md.",
+  "type": "module",
+  "bin": { "bapp-migrate": "src/cli.mjs" },
+  "scripts": {
+    "migrate": "node src/cli.mjs",
+    "test": "firebase emulators:exec --config test/firebase.json --project demo-bapp-admin --only firestore,storage \"vitest run --no-file-parallelism\""
+  },
+  "dependencies": {
+    "firebase-admin": "^13.10.0"
+  },
+  "devDependencies": {
+    "firebase-tools": "^16.0.1",
+    "vitest": "^1.6.0"
+  }
+}

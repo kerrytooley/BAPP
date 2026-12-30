@@ -33,12 +33,12 @@ describe('InMemorySurveyorRepository', () => {
   describe('findById', () => {
     it('returns the surveyor', async () => {
       const created = await repo.create({ surveyId, name: 'Bob' });
-      const found = await repo.findById(created.id);
+      const found = await repo.findById(created.surveyId, created.id);
       expect(found!.name).toBe('Bob');
     });
 
     it('returns null for unknown ID', async () => {
-      expect(await repo.findById('nope')).toBeNull();
+      expect(await repo.findById('survey-1', 'nope')).toBeNull();
     });
   });
 
@@ -55,22 +55,22 @@ describe('InMemorySurveyorRepository', () => {
   describe('update', () => {
     it('updates specified fields', async () => {
       const created = await repo.create({ surveyId, name: 'Old' });
-      const updated = await repo.update(created.id, { name: 'New', status: 'done', locationId: 'loc-2' });
+      const updated = await repo.update(created.surveyId, created.id, { name: 'New', status: 'done', locationId: 'loc-2' });
       expect(updated.name).toBe('New');
       expect(updated.status).toBe('done');
       expect(updated.locationId).toBe('loc-2');
     });
 
     it('throws for unknown ID', async () => {
-      await expect(repo.update('nope', { name: 'X' })).rejects.toThrow();
+      await expect(repo.update('survey-1', 'nope', { name: 'X' })).rejects.toThrow();
     });
   });
 
   describe('delete', () => {
     it('removes the surveyor', async () => {
       const created = await repo.create({ surveyId });
-      await repo.delete(created.id);
-      expect(await repo.findById(created.id)).toBeNull();
+      await repo.delete(created.surveyId, created.id);
+      expect(await repo.findById(created.surveyId, created.id)).toBeNull();
     });
   });
 
@@ -113,7 +113,7 @@ describe('InMemorySurveyorRepository', () => {
       const created = await repo.create({ surveyId });
       const callback = vi.fn();
       repo.subscribeBySurveyId(surveyId, callback);
-      await repo.delete(created.id);
+      await repo.delete(created.surveyId, created.id);
       expect(callback).toHaveBeenCalledTimes(2);
       expect(callback.mock.calls[1][0]).toHaveLength(0);
     });

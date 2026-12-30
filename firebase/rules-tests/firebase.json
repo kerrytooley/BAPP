@@ -1,0 +1,12 @@
+{
+  "firestore": { "rules": "fixtures/firestore.v1.rules" },
+  "storage": { "rules": "fixtures/storage.v1.rules" },
+  "emulators": {
+    "firestore": { "port": 18580 },
+    "storage": { "port": 18599 },
+    "hub": { "port": 18400 },
+    "logging": { "port": 18500 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

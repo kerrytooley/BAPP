@@ -74,7 +74,7 @@ defineFeature(feature, (test) => {
 
     then('the extra surveyor is removed from the survey', async () => {
       await waitFor(() =>
-        expect(service.removeSurveyor).toHaveBeenCalledWith('extra-1'),
+        expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 'extra-1'),
       );
     });
   });

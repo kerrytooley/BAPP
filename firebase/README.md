@@ -44,12 +44,12 @@ Ports are in `firebase.json` and mirrored by `DEFAULT_EMULATOR_CONFIG` in
 ## ⚠️ What cannot run in Node / CI (device-only)
 
 `@react-native-firebase` is a **native** module. It does not load under Node,
-Jest, or Vitest, so **none of the Firebase adapters are executed by the
-Node-based test suites**. They are typechecked there and the suites use the
-in-memory backend (that's why `@bapp/repository` does not export the Firebase
-repos; they live behind `@bapp/repository/firebase`). Runtime verification
-happens on a booted simulator/emulator: the `e2e/` suite (against these
-emulators) and by hand (see "Verification handoff" below).
+Jest, or Vitest. The repository Vitest suite unit-tests the Firebase adapters
+with the SDK mocked (`vi.mock`), and the app suites use the in-memory backend
+(that's why `@bapp/repository` does not export the Firebase repos; they live
+behind `@bapp/repository/firebase`). Verification against real Firebase
+behaviour happens on a booted simulator/emulator: the `e2e/` suite (against
+these emulators) and by hand (see "Verification handoff" below).
 
 ## Device setup (opt-in via env)
 
@@ -58,13 +58,17 @@ default** (the in-memory backend runs unless you opt in), so no existing flow
 changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
 
 1. **Native SDKs added** to `apps/mobile/package.json`:
-   `@react-native-firebase/{app,auth,firestore,storage,app-check}@^22.4.0` +
+   `@react-native-firebase/{app,auth,firestore,storage,app-check,crashlytics}@^22.4.0` +
    `expo-build-properties`. App Check setup (per-developer debug token) is in
    the root `README.md`. (`packages/repository` already depended on RNFB.)
 
 2. **Config plugins added** to `apps/mobile/app.json` under `expo.plugins`:
-   `"@react-native-firebase/app"` and
-   `["expo-build-properties", { "ios": { "useFrameworks": "static" } }]`, with
+   `"@react-native-firebase/app"`, `"@react-native-firebase/crashlytics"`,
+   `expo-build-properties` (`useFrameworks: "static"`,
+   `buildReactNativeFromSource`, Android proguard rules) and the local plugins in
+   `apps/mobile/plugins/` (`withAppCheck`, `withEmulatorCleartext`,
+   `withGradleMemory`, `withNonModularHeaderFix`) — see `app.json` for the
+   current list — with
    `ios.googleServicesFile` / `android.googleServicesFile` pointing at the native
    config files below and `extra.eas.projectId` set for EAS.
 
@@ -99,8 +103,9 @@ changes until you set `EXPO_PUBLIC_USE_FIREBASE=true`.
 ## Notes on the rules & indexes
 
 - `firestore.rules` / `storage.rules` are the **v1 (loose)** rules: any
-  authenticated caller (anonymous auth suffices) may read/write. Tighten to the
-  v2 member/admin models before any real deployment.
+  authenticated caller (anonymous auth suffices) may read/write. They are
+  replaced by the membership model — see "Survey membership" and "Security
+  rules" in `packages/repository/src/FIREBASE_ARCHITECTURE.md`.
 - The repository interface is **flat-id** (`findById`, `findByLocationId` carry
   no `surveyId`), so those lookups run as **collection-group queries** over the
   `locations` / `surveyors` / `observations` subcollections. `firestore.rules`
@@ -166,8 +171,10 @@ Firestore and Storage emulators (started by the runner with
 `--project bapp-ca44b`), so it covers survey create/lookup/join round-trips and the security rules on
 the create, join and survey-status flows. It also covers offline/online sync
 and lookups on a fresh device (no local cache), with lost signal and high
-latency simulated by Toxiproxy between the app and the emulators. Media upload and download aren't covered yet: the scenarios skip the
-photo steps. See `e2e/README.md` and "Future direction" under Testing in the
+latency simulated by Toxiproxy between the app and the emulators. The journeys
+cover media upload (each upload is checked in the Storage emulator),
+observations, flight paths, admin edits, export and resuming a survey; only the
+network smoke scenarios skip the photo steps. See `e2e/README.md` and "Future direction" under Testing in the
 root `README.md`.
 
 ## Deferred follow-ups (tracked)

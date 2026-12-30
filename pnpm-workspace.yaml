@@ -2,3 +2,5 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'e2e'
+  - 'firebase/rules-tests'
+  - 'firebase/admin'

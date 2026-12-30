@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from "@services/legal";
 import Logo from "@assets/illustrations/logo.svg"
 import { textStyles } from '@theme/fonts';
 import { colours } from '@theme/colours';
@@ -35,8 +36,10 @@ export function WelcomeScreen(): React.JSX.Element {
         setFailed(null);
         setOpening(entry);
         try {
+            // A survey used under 1.0: join it first, while that's still possible.
+            const adopted = entry.adopted || await service.adoptSurvey(entry.surveyId, entry.role);
             const context = await service.getSurveyContext(entry.surveyId);
-            void recordRecentSurvey(context.survey, entry.role, entry.surveyorId);
+            void recordRecentSurvey(context.survey, entry.role, entry.surveyorId, undefined, { adopted });
             closeMenu();
             if (entry.role === "admin") {
                 navigation.navigate("Admin", { screen: "SurveyStatusScreen", params: { surveyId: entry.surveyId } });
@@ -84,7 +87,16 @@ export function WelcomeScreen(): React.JSX.Element {
                     () => navigation.navigate('Surveyor')
                 ]}
             />
-            <Text style={styles.bappLogo}>BAPP</Text>
+            <View style={[styles.bottom, { bottom: insets.bottom + 8 }]} testID="welcome-bottom">
+                <Text style={styles.bappLogo}>BAPP</Text>
+                <View style={styles.footer}>
+                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy</Text>
+                    <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(TERMS_URL)}>Terms</Text>
+                    {SUPPORT_EMAIL && (
+                        <Text style={styles.footerLink} accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>Support</Text>
+                    )}
+                </View>
+            </View>
             <RecentSurveysPanel
                 visible={menuOpen}
                 surveys={surveys}
@@ -110,11 +122,25 @@ const styles = StyleSheet.create({
         right: 16,
         zIndex: 1,
     },
+    // The wordmark and the footer links share one column pinned above the
+    // home indicator, so they can't overlap whatever the safe-area inset.
+    bottom: {
+        position: "absolute",
+        alignItems: "center",
+        gap: 16,
+    },
     bappLogo: {
         ...textStyles.bappLogo,
-        position: 'absolute',
-        bottom: 40,
         color: colours.light,
         textAlign: "center"
-    }
+    },
+    footer: {
+        flexDirection: "row",
+        gap: 24,
+    },
+    footerLink: {
+        ...textStyles.inputText,
+        color: colours.light,
+        textDecorationLine: "underline",
+    },
 })

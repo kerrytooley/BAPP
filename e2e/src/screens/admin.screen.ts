@@ -11,6 +11,9 @@ export const walkthroughScreen = {
     getStarted: () => byId("Let's get started"),
 };
 
+/** The "I agree to the terms" checkbox shown on create and admin join, once per terms version. */
+export const termsCheckbox = () => byTestId('terms-checkbox');
+
 export const createSurveyScreen = {
     nameInput: () => byId('survey-name-input'),
     postcodeInput: () => byId('survey-postcode-input'),

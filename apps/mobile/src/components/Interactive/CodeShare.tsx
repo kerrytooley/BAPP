@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Upload as Export } from "@components/Common/Icons"
 import { Share } from "react-native";
 import { SkeletonBlock } from "@components/Display/Skeleton";
+import { joinLinkFor } from "@services/joinLinks";
 
 export interface CodeShareProps {
     value?: string;
@@ -12,11 +13,11 @@ export interface CodeShareProps {
 
 export const shareSurveyCode = async (code: string | undefined, codeType: 'admin' | 'surveyor' = 'surveyor') => {
     try {
-        const message = codeType === 'surveyor' ?
-            `Join my survey! 🦇 \n\n` +
-            `Download or open the BAPP app and join my survey as a surveyor. \n\n` +
-            `Enter this code to join: ${code} \n\n` +
-            `Download the BAPP app: https://example.com`
+        // Surveyor codes go out as a link that opens BAPP and joins; admin codes never do.
+        const message = codeType === 'surveyor' && code ?
+            `Join my bat survey in BAPP 🦇\n\n` +
+            `Tap to join: ${joinLinkFor(code)}\n\n` +
+            `Or open BAPP, choose Join as Surveyor and enter the code ${code}`
             : `Here is your BAPP admin code: ${code}`
         await Share.share({ message })
     } catch (e) {
@@ -30,13 +31,16 @@ export const CodeShare = ({
 
     return (
         <View style={styles.container}>
+            {/* Keyed so the code mounts a fresh view: reusing the placeholder's
+                left Android reporting it as "busy". */}
             {value ?
-                <View style={styles.codeContainer}>
+                <View key="code" style={styles.codeContainer}>
                     <Text testID="survey-code" accessibilityLabel={value} style={styles.codeText}>{value}</Text>
                 </View>
                 :
                 // Code-shaped, so the code drops into place without the layout shifting.
                 <View
+                    key="code-placeholder"
                     testID="survey-code-skeleton"
                     accessible
                     accessibilityRole="progressbar"

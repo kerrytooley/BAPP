@@ -509,3 +509,21 @@ describe('normalizeReport', () => {
     });
   });
 });
+
+describe('removed surveyors', () => {
+  it('keeps their observations attributed to a numbered "Removed surveyor"', () => {
+    const removed = surveyor('sur_2', { name: null, data: { removedAt: '2026-01-02T00:00:00.000Z' } });
+    const model = normalizeReport(
+      context({
+        surveyors: [surveyor('sur_1', { name: 'Alice' })],
+        removedSurveyors: [removed],
+        observations: [observation('obs_1', { surveyorId: 'sur_2' })],
+      }),
+    );
+    expect(model.surveyors.map((s) => [s.id, s.number, s.name])).toEqual([
+      ['sur_1', 1, 'Alice'],
+      ['sur_2', 2, 'Removed surveyor'],
+    ]);
+    expect(model.observations.map((o) => o.surveyorId)).toEqual(['sur_2']);
+  });
+});

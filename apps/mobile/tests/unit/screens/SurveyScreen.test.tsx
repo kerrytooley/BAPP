@@ -56,7 +56,7 @@ describe('SurveyScreen', () => {
             const service = withSurveyor('confirmed');
             renderWithActiveSurvey(<SurveyScreen />, service);
             await waitFor(() =>
-                expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', { status: 'ready' }),
+                expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', { status: 'ready' }),
             );
         });
 
@@ -126,7 +126,7 @@ describe('SurveyScreen', () => {
             expect(screen.getByText('Time to begin the survey')).toBeOnTheScreen();
             expect(screen.queryByText('Cancel')).toBeNull();
             fireEvent.press(screen.getByText('Okay'));
-            await waitFor(() => expect(screen.queryByText('Time to begin the survey')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Time to begin the survey')).not.toBeOnTheScreen());
         });
 
         it('prompts at the end time and ends the survey on request', async () => {
@@ -151,7 +151,7 @@ describe('SurveyScreen', () => {
             act(() => jest.advanceTimersByTime(60_000));
             fireEvent.press(screen.getByText('Okay'));
 
-            await waitFor(() => expect(screen.queryByText('Survey end time reached')).toBeNull());
+            await waitFor(() => expect(screen.queryByText('Survey end time reached')).not.toBeOnTheScreen());
             expect(mockNavigate).not.toHaveBeenCalled();
         });
 
@@ -229,7 +229,7 @@ describe('SurveyScreen', () => {
         fireEvent.press(screen.getByLabelText(/^Add seen count/));
 
         await waitFor(() =>
-            expect(updateObservation).toHaveBeenCalledWith('obs-1', {
+            expect(updateObservation).toHaveBeenCalledWith('survey-1', 'obs-1', {
                 seenCount: 3,
                 lastSeenAt: expect.any(Date),
             }),
@@ -280,7 +280,7 @@ describe('SurveyScreen', () => {
 
         fireEvent.press(screen.getByLabelText('Undo'));
         await waitFor(() =>
-            expect(updateObservation).toHaveBeenLastCalledWith('obs-1', {
+            expect(updateObservation).toHaveBeenLastCalledWith('survey-1', 'obs-1', {
                 seenCount: 2,
                 heardCount: 1,
                 lastSeenAt: observation.lastSeenAt,
@@ -299,7 +299,7 @@ describe('SurveyScreen', () => {
         await waitFor(() => expect(screen.getByLabelText('Done')).toBeOnTheScreen());
 
         fireEvent.press(screen.getByLabelText('Done'));
-        await waitFor(() => expect(screen.queryByLabelText('Done')).toBeNull());
+        await waitFor(() => expect(screen.queryByLabelText('Done')).not.toBeOnTheScreen());
     });
 
     it('navigates to the observation screen when editing an entry', async () => {
@@ -345,7 +345,7 @@ describe('SurveyScreen', () => {
         expect(screen.getByText('End survey?')).toBeOnTheScreen();
 
         fireEvent.press(screen.getByText('Cancel'));
-        await waitFor(() => expect(screen.queryByText('End survey?')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('End survey?')).not.toBeOnTheScreen());
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
@@ -450,7 +450,7 @@ describe('SurveyScreen', () => {
             fireEvent.press(deleteLabels[deleteLabels.length - 1]);
 
             expect(await screen.findByLabelText('Deleting observation…')).toBeOnTheScreen();
-            expect(removeObservation).toHaveBeenCalledWith('obs-1');
+            expect(removeObservation).toHaveBeenCalledWith('survey-1', 'obs-1');
             await act(async () => remove.resolve());
             await waitFor(() => expect(screen.queryByLabelText('Deleting observation…')).not.toBeOnTheScreen());
         });

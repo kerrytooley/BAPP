@@ -130,6 +130,17 @@ export class InMemoryMediaRepository implements MediaRepository {
     this.store.delete(derivedImagePath(reference));
   }
 
+  async deleteAll(prefix: string): Promise<void> {
+    for (const key of [...this.store.keys()]) {
+      if (key.startsWith(prefix)) this.store.delete(key);
+    }
+  }
+
+  /** Stored references (for tests). */
+  references(): string[] {
+    return [...this.store.keys()];
+  }
+
   async clearCache(_surveyId?: string): Promise<void> {
     // No separate offline cache in the in-memory fake — `getDownloadUrl` reads
     // straight from the store — so there is nothing to evict. The real adapter

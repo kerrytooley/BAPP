@@ -8,6 +8,7 @@ import {
     InMemoryObservationRepository,
     InMemoryLocationRepository,
     InMemorySurveyorRepository,
+    InMemoryMembershipGateway,
 } from '@bapp/repository';
 import { SurveyServiceProvider } from '@services/surveyServiceContext';
 import { RootNavigator } from '@navigators/index';
@@ -30,6 +31,7 @@ export function createRealService(): SurveyService {
         observationRepo,
         mediaRepo,
         new NoOpValidator(),
+        new InMemoryMembershipGateway(surveyRepo),
     );
 }
 

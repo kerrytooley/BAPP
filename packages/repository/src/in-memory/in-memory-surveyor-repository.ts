@@ -51,28 +51,29 @@ export class InMemorySurveyorRepository implements SurveyorRepository {
     return clone(surveyor);
   }
 
-  async findById(id: string): Promise<Surveyor | null> {
+  async findById(surveyId: string, id: string): Promise<Surveyor | null> {
     const s = this.store.get(id);
-    return s ? clone(s) : null;
+    return s && s.surveyId === surveyId ? clone(s) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Surveyor[]> {
     return this.getBySurveyId(surveyId).map(clone);
   }
 
-  async update(id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
+  async update(surveyId: string, id: string, input: UpdateSurveyorInput): Promise<Surveyor> {
     const existing = this.store.get(id);
-    if (!existing) throw new Error(`Surveyor ${id} not found`);
+    if (!existing || existing.surveyId !== surveyId) throw new Error(`Surveyor ${id} not found`);
     const updated: Surveyor = { ...existing, ...input, updatedAt: new Date() };
     this.store.set(id, updated);
     this.notify(updated.surveyId);
     return clone(updated);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(surveyId: string, id: string): Promise<void> {
     const existing = this.store.get(id);
+    if (!existing || existing.surveyId !== surveyId) return;
     this.store.delete(id);
-    if (existing) this.notify(existing.surveyId);
+    this.notify(existing.surveyId);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (surveyors: Surveyor[]) => void): Unsubscribe {

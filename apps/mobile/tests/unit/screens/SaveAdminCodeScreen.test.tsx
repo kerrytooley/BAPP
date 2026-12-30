@@ -25,7 +25,7 @@ describe('SaveAdminCodeScreen', () => {
     it('displays the loaded admin code', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(
-                buildContext({ survey: buildSurvey({ adminCode: 'ADMIN1' }) }),
+                buildContext({ survey: buildSurvey() }),
             ),
         });
         renderWithActiveSurvey(<SaveAdminCodeScreen />, service);
@@ -35,7 +35,7 @@ describe('SaveAdminCodeScreen', () => {
     it('continues to the upload boundary screen', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(
-                buildContext({ survey: buildSurvey({ adminCode: 'ADMIN1' }) }),
+                buildContext({ survey: buildSurvey() }),
             ),
         });
         renderWithActiveSurvey(<SaveAdminCodeScreen />, service);

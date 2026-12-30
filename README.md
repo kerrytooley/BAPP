@@ -4,7 +4,7 @@ BAPP is a mobile application for completing ecological bat surveys. It supports 
 
 ## Business Context
 
-Ecological bat surveys require multiple surveyors positioned at different locations around a site, each recording bat activity during a defined time window around sunset. The survey admin defines the site, locations, and timing; surveyors record species, sighting/hearing counts, timestamps, and flight paths. Once all surveyors are done, the admin receives a CSV export of the results for submission to the local council.
+Ecological bat surveys require multiple surveyors positioned at different locations around a site, each recording bat activity during a defined time window around sunset. The survey admin defines the site, locations, and timing; surveyors record species, sighting/hearing counts, timestamps, and flight paths. Once all surveyors are done, the admin exports the results (a spreadsheet, an interactive flight-path report and the photos) for submission to the local council.
 
 ### Survey Admin Journey
 
@@ -13,7 +13,7 @@ Ecological bat surveys require multiple surveyors positioned at different locati
 3. Define survey locations on the boundary image
 4. Share a **surveyor code** with the team (surveyors use this to join)
 5. Retain an **admin code** to return to the survey admin view
-6. After all surveyors are done, mark the survey as complete and export the results as a CSV
+6. After all surveyors are done, mark the survey as complete and export the results: a zip with `survey-data.xlsx`, `flight-paths.html` and the survey photos
 
 ### Surveyor Journey
 
@@ -33,7 +33,7 @@ The initial release uses code-based access instead of user accounts. Each survey
 - **Admin code** — gives the creator access to the admin view
 - **Surveyor code** — shared with the team to access the surveyor view
 
-Future versions will add user accounts and permission grants. This change will be isolated to the repository layer — the domain and repository API interfaces will not need to change.
+The next phase keeps this model and adds server-checked codes, per-survey membership and a fixed retention period after which surveys are deleted. User accounts are an aspirational later step, not a requirement. See [Firebase Architecture](packages/repository/src/FIREBASE_ARCHITECTURE.md) for the data protection position and the membership model.
 
 ## Architecture
 
@@ -82,11 +82,13 @@ same object. `MediaAsset` makes the upload→display pipeline explicit:
 - `renderRef` — the displayable raster (PNG/JPEG); `null` until produced
 - `status` — `uploading` | `processing` | `ready` | `failed`
 
-The repository adapter normalizes any source into a renderable raster
-(rasterizing PDFs, transcoding HEIC), so the domain and frontend stay
-format-agnostic. When rasterization is asynchronous (e.g. a server-side Cloud
-Function), a `MediaAsset` can be `processing` with `renderRef: null`, and the
-status flips to `ready` via the survey/location subscription.
+The design is for the repository adapter to normalize any source into a
+renderable raster (rasterizing PDFs, transcoding HEIC), so the domain and
+frontend stay format-agnostic. When rasterization is asynchronous (e.g. a
+server-side Cloud Function), a `MediaAsset` is `processing` with
+`renderRef: null`, and the status flips to `ready` via the survey/location
+subscription. **No rasterizer is implemented yet**, so a PDF or HEIC source
+currently stays `processing` (see `firebase/README.md`).
 
 `status` is a **global / other-devices** signal: `processing` means "the shared
 render isn't ready for devices that don't already hold the bytes." The device
@@ -106,7 +108,7 @@ tag identifying which image's normalized coordinate space its points live in.
 
 ### Design Principles
 
-- **Nullable by default** — most fields are optional. The app handles missing data gracefully; the admin can always fill gaps in the CSV after the fact.
+- **Nullable by default** — most fields are optional. The app handles missing data gracefully; the admin can always fill gaps in the exported spreadsheet after the fact.
 - **Semi-structured** — each entity has a typed core for fields that drive business logic or special handling, plus a `data: Record<string, unknown>` bag for extensible fields that the frontend can use freely.
 - **Granular updates** — entities are independently writable with field-level partial patches. This minimises conflicts when multiple surveyors sync simultaneously, especially in areas with poor signal.
 - **Real-time subscriptions** — repository interfaces support both one-shot queries and callback-based subscriptions for live UI updates (maps to Firestore's `onSnapshot`).
@@ -116,12 +118,11 @@ tag identifying which image's normalized coordinate space its points live in.
 
 **All writes go through `SurveyService`.** The frontend must not call repository write methods (`create`, `update`, `delete`) directly. The service is the single point for validation and business logic. This is enforced by convention, not by the type system — please respect it.
 
-**Reads currently go through the `SurveyService` façade.** Although repositories expose read methods (`findById`, `findBySurveyId`, `subscribe*`) that are safe to call directly, the mobile app routes *all* reads through the service (it only ever receives a `surveyId` and re-reads on demand). We keep a single read surface so that offline caching and real-time subscriptions can be added in one place when the Firebase adapter lands — rather than migrating two call patterns later. Prefer:
+**Reads currently go through the `SurveyService` façade.** Although repositories expose read methods (`findById`, `findBySurveyId`, `subscribe*`) that are safe to call directly, the mobile app routes *all* reads through the service (it only ever receives a `surveyId` and re-reads on demand). A single read surface keeps offline caching and real-time subscriptions in one place. Prefer:
 
+- `subscribeSurveyContext(surveyId, cb)` — the live view of a survey and all its child entities, backed by Firestore `onSnapshot` and the offline cache. Screens get it through `ActiveSurveyProvider` / `useActiveSurvey()`, which also prefetches the survey's media.
 - `getSurvey(surveyId)` — a single survey document (use this when you only need the survey, e.g. to read `boundary`).
-- `getSurveyContext(surveyId)` — a complete snapshot of a survey and all its child entities.
-
-A `subscribeSurveyContext(surveyId, cb)` method is planned as the real answer to reflecting remote updates live; it will be the single home for Firestore `onSnapshot` + offline cache.
+- `getSurveyContext(surveyId)` — a one-shot snapshot of a survey and all its child entities.
 
 **Partial updates with null semantics.** Update inputs use `Partial<>` with explicit `null` support:
 - Omitting a field = don't touch it
@@ -133,7 +134,7 @@ A `subscribeSurveyContext(surveyId, cb)` method is planned as the real answer to
 - Cross-device conflicts (two surveyors claiming the same location while offline) are accepted and surfaced as warnings for the admin to resolve
 - Data is never silently rejected after the user thinks it was saved
 
-**Pluggable validation.** Business rules are defined by implementing the `SurveyValidator` interface, which receives a `SurveyContext` (the full survey state) and a `SurveyChange` (which entity was modified) and throws `ValidationError` if invalid. The service calls the validator before every write. A `NoOpValidator` ships as the default. To add rules, implement `SurveyValidator` and pass it to the `SurveyService` constructor — no changes to data flow code required.
+**Pluggable validation.** Business rules are defined by implementing the `SurveyValidator` interface, which receives a `SurveyContext` (the full survey state) and a `SurveyChange` (which entity was modified) and throws `ValidationError` if invalid. The service calls the validator before every write. The validator is a required `SurveyService` constructor argument: the app passes `FieldValidator` (`packages/domain/src/field-validator.ts`), and `NoOpValidator` is available for tests. To add rules, implement `SurveyValidator` and pass it in — no changes to data flow code required.
 
 **Validation rules must only fail newly introduced bad state.** Because multiple devices may sync concurrently, the survey context may already contain inconsistencies (e.g. an observation referencing a deleted location due to an offline sync conflict). Validation rules must scope their checks to the entity identified by `SurveyChange` and its direct relationships — never fail the entire context. If a rule rejects pre-existing bad state, it blocks all further writes and puts the data into an unrecoverable state. Use the `change` parameter to identify what was modified and only validate that.
 
@@ -147,9 +148,11 @@ BAPP/
 │   ├── domain/          # Models, repository interfaces, services
 │   ├── repository/      # In-memory + Firebase repository implementations
 │   └── export/          # Survey export (XLSX / HTML)
+├── docs/                # Feature design docs
 ├── e2e/                 # Appium + Cucumber end-to-end tests (see e2e/README.md)
 ├── firebase/            # Firestore/Storage rules, indexes, emulator config (see firebase/README.md)
 ├── patches/             # pnpm patches for third-party packages
+├── .husky/              # Pre-commit hook: lint-staged, typecheck, mobile unit tests
 ├── package.json         # pnpm workspace root
 └── pnpm-workspace.yaml
 ```
@@ -311,9 +314,10 @@ minutes, requests from your build appear as *verified*. Release builds ignore
 
 No automated suite touches a real Firebase project. The e2e suite runs against
 the local Firebase Emulator Suite. Everything else uses in-memory repositories
-or mocks. The Firebase adapters (`packages/repository/src/firebase`, which wrap
-the React Native Firebase SDK) can't run under Node, so they are exercised only
-by the e2e suite and by hand on a device or simulator (see `firebase/README.md`).
+or mocks. The Firebase adapters (`packages/repository/src/{surveys,locations,surveyors,observations,media}/firebase-*.ts`,
+which wrap the React Native Firebase SDK) are unit-tested in the repository
+Vitest suite with the SDK mocked. Only the e2e suite exercises them against
+real Firebase behaviour (the emulators).
 
 | Suite | Command (from repo root) | Runner | Backend | In CI? |
 | --- | --- | --- | --- | --- |
@@ -338,7 +342,7 @@ pnpm --filter @bapp/mobile test:integration
 ```
 
 CI (`.github/workflows/ci.yml`) runs each of these as a separate job on Node 22
-for every push and pull request.
+for every pull request to `main`.
 
 ### End-to-end tests
 
@@ -357,7 +361,7 @@ it started afterwards. You need the Firebase CLI, a JDK and Toxiproxy installed
 ```bash
 # Appium drivers are registered by `pnpm install`; don't run `appium driver install`.
 pnpm --filter @bapp/mobile build:e2e:ios   # Release build wired to the emulators
-IOS_APP_PATH=$(ls -d ~/Library/Developer/Xcode/DerivedData/BAPP-*/Build/Products/Release-iphonesimulator/BAPP.app) \
+IOS_APP_PATH=$PWD/apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app \
 IOS_DEVICE="iPhone 17 Pro" IOS_VERSION=26.4 \
   pnpm --filter @bapp/e2e test:ios
 
