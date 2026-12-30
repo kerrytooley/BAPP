@@ -26,7 +26,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
 | `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
-| `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup, and reopened by the admin from another phone. |
+| `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup (showing "Joining survey…" while the code is looked up), and reopened by the admin from another phone (showing "Opening survey…"). |
 | `smoke/join-link.feature` | On a different phone, the surveyor taps the survey link the admin shared (`bapp://j#<code>`, the app-scheme form of `https://join.bapp-app.com/j#<code>`), with BAPP open or closed: the survey opens for confirmation and they join. With no signal they're asked to check their connection and can retry. |
 
 ### Journeys
@@ -364,6 +364,13 @@ project. Override it with `FIREBASE_PROJECT_ID` if the native config changes.
 - **Off-screen elements:** iOS keeps scrolled-away elements in the tree with
   `visible="false"`. Use `scrollIntoView(el)` (scrolls down the page) or
   `scrollIntoView(el, 'down')` (back up) before asserting `toBeDisplayed`.
+- **Loading overlay:** after a slow action (creating, joining, opening,
+  uploading) the app shows a full-screen loader that blocks touches; it waits
+  150ms before showing and then stays for at least 400ms. On Android the screen
+  underneath stays in the tree, so `tap`, `tapWithin` and `enterText` first
+  call `waitForLoadingToFinish()`. Continue on the survey confirmation and
+  surveyor details screens stays disabled until the survey loads, so tap it
+  with `tapWhenEnabled`.
 - **Quoted captures:** use `"([^"]*)"` rather than `"(.*)"` in step regexes
   when a longer step starts with the same words. Otherwise both match, and
   Cucumber skips the step as ambiguous.

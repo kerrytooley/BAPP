@@ -1,5 +1,5 @@
 import type { StyleProp, ViewStyle } from 'react-native';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { textStyles } from '@theme/fonts';
 import { colours } from '@theme/colours';
 import { MapPin, Plus, RightArrow, ChevronLeft } from '@components/Common/Icons';
@@ -10,6 +10,8 @@ export interface ButtonProps {
   action?: 'add' | 'right arrow' | 'location'
   label: string;
   disabled?: boolean;
+  /** Shows a spinner and ignores taps while the press's work is in progress. */
+  loading?: boolean;
   onPress?: () => void;
   /** Called when tapped while disabled, e.g. to explain why it's unavailable. */
   onDisabledPress?: () => void;
@@ -23,6 +25,7 @@ export interface ButtonGroupProps {
   labels: Array<string>;
   actions?: Array<"add" | "location" | "right arrow"> | "add" | "location" | "right arrow";
   disabled?: Array<boolean>;
+  loading?: Array<boolean>;
   onPress: Array<() => void>
 }
 
@@ -33,23 +36,31 @@ export const Button = ({
   label,
   style,
   disabled,
+  loading = false,
   onPress,
   onDisabledPress,
   testID = label,
 }: ButtonProps) => {
-  const modeStyle = disabled ? styles.disabled : styles[variant];
-  const textModeStyle = disabled ? styles.disabledText : styles[`${variant}Text` as keyof typeof styles];
+  // While loading, keep the button's normal look (not greyed out) so it reads as "working", not "unavailable".
+  const greyedOut = disabled && !loading;
+  const modeStyle = greyedOut ? styles.disabled : styles[variant];
+  const textModeStyle = greyedOut ? styles.disabledText : styles[`${variant}Text` as keyof typeof styles];
   const sizeStyle = styles[size];
   const textSizeStyle = textSizeStyles[size];
+  const appearance = loading ? "loading" : disabled ? "disabled" : "enabled";
 
   return (
-    <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled && !onDisabledPress} activeOpacity={disabled ? 1 : 0.6} onPress={disabled ? onDisabledPress : onPress}>
+    <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || loading, busy: loading }} disabled={loading || (disabled && !onDisabledPress)} activeOpacity={disabled || loading ? 1 : 0.6} onPress={loading ? undefined : disabled ? onDisabledPress : onPress}>
       {/* Keyed remount: Android doesn't always repaint style changes inside TouchableOpacity. */}
-      <View key={disabled ? "disabled" : "enabled"} style={[styles.button, modeStyle, sizeStyle, style]} >
+      <View key={appearance} style={[styles.button, modeStyle, sizeStyle, style]} >
         <Text style={[textStyles.buttonLabel, textModeStyle, textSizeStyle]}>{label}</Text>
-        {action === "add" && <Plus style={styles.actionItem} />}
-        {action === "right arrow" && <RightArrow style={styles.actionItem} />}
-        {action === "location" && <MapPin style={styles.actionItem} stroke={colours.light} strokeWidth={2} />}
+        {loading
+          ? <ActivityIndicator testID="button-spinner" size="small" color={variant === "light" ? colours.dark : colours.light} style={styles.actionItem} />
+          : <>
+            {action === "add" && <Plus style={styles.actionItem} />}
+            {action === "right arrow" && <RightArrow style={styles.actionItem} />}
+            {action === "location" && <MapPin style={styles.actionItem} stroke={colours.light} strokeWidth={2} />}
+          </>}
       </View>
     </TouchableOpacity>
   );
@@ -60,6 +71,7 @@ export const ButtonGroup = ({
   labels,
   actions,
   disabled,
+  loading,
   onPress
 }: ButtonGroupProps) => {
 
@@ -78,6 +90,7 @@ export const ButtonGroup = ({
           action={typeof actions === "string" ? actions : actions?.[index]}
           variant={buttonVariant(index)}
           disabled={disabled?.[index]}
+          loading={loading?.[index]}
           onPress={onPress[index]}
         />
       ))}
@@ -105,16 +118,31 @@ export const BackButton = ({
 
 export const InlineButton = ({
   label,
-  onPress
+  onPress,
+  loading = false,
 }: ButtonProps) => {
   return (
-    <TouchableOpacity testID={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} >
+    <TouchableOpacity
+      testID={label}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: loading, busy: loading }}
+      disabled={loading}
+      onPress={onPress}
+      style={styles.inlineButton}
+    >
       <Text style={styles.inlineButtonText}>{label}</Text>
+      {loading && <ActivityIndicator testID="button-spinner" size="small" color={colours.light} />}
     </TouchableOpacity>
   )
 }
 
 const styles = StyleSheet.create({
+  inlineButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   button: {
     borderRadius: 48,
     width: "100%",

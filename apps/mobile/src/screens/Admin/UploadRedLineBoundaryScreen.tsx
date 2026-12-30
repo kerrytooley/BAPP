@@ -4,13 +4,15 @@ import { AdminStackParamList } from "@navigators/AdminNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { screen } from "@theme/screen"
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useState } from "react"
 import { View, StyleSheet } from "react-native"
 import { useSurveyService } from "@services/surveyServiceContext";
 import { Title } from "@components/Common/Titles";
 import { DocumentUpload } from "@components/Interactive/DocumentUpload";
 import { createImageBody } from "@utils/image";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
@@ -21,7 +23,6 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
     const [imageUri, setImageUri] = useState<string | undefined>();
     const [existingUri, setExistingUri] = useState<string | undefined>();
     const [uploadFailed, setUploadFailed] = useState(false);
-    const isSubmitting = useRef(false);
 
     useEffect(() => {
         if (!editing) return;
@@ -34,9 +35,7 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
         ? navigation.popTo('SurveyStatusScreen', { surveyId })
         : navigation.navigate('AddSurveyorScreen', { surveyId });
 
-    const handleContinue = async () => {
-        if (isSubmitting.current) return;
-        isSubmitting.current = true;
+    const upload = useAsyncAction(async () => {
         try {
             // Continue is only enabled once an image has been selected.
             const imageBody = await createImageBody(imageUri as string);
@@ -45,11 +44,10 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
             goNext();
         } catch (e) {
             console.log("Error uploading red line boundary: ", e)
+            haptics.error();
             setUploadFailed(true);
-        } finally {
-            isSubmitting.current = false;
         }
-    };
+    }, { loadingMessage: editing ? "Saving boundary…" : "Uploading boundary…" });
 
     const handleSkip = async () => {
         console.log('Skipped red line boundary upload');
@@ -66,8 +64,9 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
                 <DocumentUpload value={imageUri ?? existingUri} onChange={setImageUri} />
             </View>
             <ButtonGroup labels={editing ? ["Save", "Cancel"] : ["Continue", "Skip"]}
-                onPress={[handleContinue, handleSkip]}
-                disabled={imageUri ? [false, false] : [true, false]}
+                onPress={[upload.run, handleSkip]}
+                disabled={[!imageUri, upload.pending]}
+                loading={[upload.pending, false]}
                 variant={"mixed"} />
             <ConfirmModal
                 visible={uploadFailed}

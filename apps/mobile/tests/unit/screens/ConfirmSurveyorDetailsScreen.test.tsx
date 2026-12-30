@@ -7,6 +7,7 @@ import { ConfirmSurveyorDetailsScreen } from '@screens/Surveyor/ConfirmSurveyorD
 import { DocumentPreview } from '@components/Display/DocumentPreview';
 import { buildContext, buildLocation, buildSurvey, buildSurveyor } from '../../helpers/factories';
 import {
+    createContextSubscription,
     createMockService,
     mockSubscribeContext,
     renderWithActiveSurvey,
@@ -38,6 +39,22 @@ const positionedLocations = [
 ];
 
 describe('ConfirmSurveyorDetailsScreen', () => {
+    it('shows placeholders and holds Continue until the surveyor has loaded', async () => {
+        const sub = createContextSubscription();
+        const service = createMockService({
+            subscribeSurveyContext: sub.subscribe,
+            getBoundaryImage: jest.fn().mockResolvedValue({ status: 'none' }),
+        });
+        renderWithActiveSurvey(<ConfirmSurveyorDetailsScreen />, service);
+
+        expect(screen.getByRole('progressbar', { name: 'Loading your details' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+
+        sub.emit(context(true));
+        expect(screen.queryByRole('progressbar', { name: 'Loading your details' })).not.toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+
     it('shows the lead surveyor summary and continues to weather conditions', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(context(true)),

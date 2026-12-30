@@ -16,6 +16,9 @@ import { Title } from "@components/Common/Titles";
 import { StaticPinLayer } from "@components/Location/StaticPinLayer";
 import { AddLocationBottomSheet } from "@components/BottomSheets/AddLocationBottomSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { SkeletonImage } from "@components/Display/Skeleton";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -30,6 +33,7 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
     const position = context?.locations.find((location) => location.id === surveyor?.locationId)?.boundaryPosition;
 
     const [boundaryImageUri, setBoundaryImageUri] = useState<string | null | undefined>();
+    const [boundaryLoading, setBoundaryLoading] = useState(true);
 
     const sheetRef = useRef<BottomSheetModal>(null);
 
@@ -44,6 +48,8 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
                 }
             } catch (e) {
                 console.error("Error fetching boundary image", e);
+            } finally {
+                setBoundaryLoading(false);
             }
         }
         loadBoundaryImage();
@@ -52,7 +58,7 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
     const openLocationSheet = () => {
         sheetRef.current?.present();
     };
-    const saveLocation = async (newPosition: BoundaryPosition) => {
+    const saveLocation = useAsyncAction(async (newPosition: BoundaryPosition) => {
         try {
             if (surveyor && surveyor.locationId) {
                 const updatedLocation = await service.updateLocation(surveyor.locationId, { boundaryPosition: newPosition });
@@ -64,10 +70,11 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
             }
         } catch (e) {
             console.error("Error saving surveyor location", e);
+            haptics.error();
         } finally {
             sheetRef.current?.dismiss();
         }
-    }
+    }, { loadingMessage: "Saving location…" });
 
     const ensureLocationId = async (): Promise<string> => {
         if (locationId) return locationId;
@@ -78,7 +85,7 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
         return location.id;
     };
 
-    const handleContinue = async () => {
+    const confirm = useAsyncAction(async () => {
         try {
             const id = await ensureLocationId();
             let currentSurveyor = surveyor;
@@ -93,8 +100,9 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
             else navigation.navigate("CapturePhotoScreen", { surveyId, locationId: id, surveyorId, photoType: 'frontView' });
         } catch (e) {
             console.error("Unable to continue to photo capture", e);
+            haptics.error();
         }
-    };
+    }, { loadingMessage: "Confirming location…" });
 
     return (
         <View style={screen.justifyScreen}>
@@ -103,20 +111,25 @@ export function SurveyorConfirmLocationScreen(): React.JSX.Element {
                 <Title title="Confirm Location" subtitle="Confirm your location is correct on the map" />
             </View>
             <View style={[screen.content, styles.imageArea]}>
+                {boundaryLoading &&
+                    <SkeletonImage testID="boundary-image-skeleton" accessibilityLabel="Loading map" />
+                }
                 {boundaryImageUri &&
                     <StaticPinLayer imageUri={boundaryImageUri} values={position ? [position] : []} style={styles.pinLayer} />
                 }
             </View>
             <ButtonGroup labels={["Continue", "Change Location"]}
                 variant="mixed"
-                onPress={[() => handleContinue(), () => openLocationSheet()]}
+                onPress={[confirm.run, openLocationSheet]}
+                disabled={[false, confirm.pending]}
+                loading={[confirm.pending, false]}
             />
             <AddLocationBottomSheet
                 ref={sheetRef}
                 boundaryImageUri={boundaryImageUri}
                 isEditing={surveyor?.locationId != null}
                 initialPosition={position}
-                onChange={saveLocation}
+                onChange={saveLocation.run}
             />
         </View>
     );

@@ -55,7 +55,8 @@ jest.mock('@components/BottomSheets/AddLocationBottomSheet', () => {
     };
 });
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import type { SurveyContext } from '@bapp/domain';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { AddSurveyorScreen } from '@screens/Admin/AddSurveyorScreen';
 import {
     buildContext,
@@ -66,6 +67,7 @@ import {
 import {
     createContextSubscription,
     createMockService,
+    deferred,
     mockSubscribeContext,
     renderWithActiveSurvey,
 } from '../../helpers/testUtils';
@@ -402,6 +404,67 @@ describe('AddSurveyorScreen', () => {
         fireEvent.press(screen.getByText('submit-location'));
         await waitFor(() => expect(service.addLocation).not.toHaveBeenCalled());
         expect(service.updateLocation).not.toHaveBeenCalled();
+    });
+
+    it('shows placeholders until the surveyors have loaded', () => {
+        const service = createMockService({
+            subscribeSurveyContext: jest.fn((_id: string, _cb: (ctx: SurveyContext) => void) => jest.fn()),
+        });
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        expect(screen.getByRole('progressbar', { name: 'Loading surveyors' })).toBeBusy();
+    });
+
+    it('shows a surveyor being added and ignores repeat taps until it lands', async () => {
+        const added = deferred<ReturnType<typeof buildSurveyor>>();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(leadOnlyContext()),
+            addSurveyor: jest.fn().mockReturnValue(added.promise),
+        });
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+
+        fireEvent.press(screen.getByText('Add More Surveyors'));
+        expect(screen.getByRole('button', { name: 'Add More Surveyors' })).toBeBusy();
+        fireEvent.press(screen.getByText('Add More Surveyors'));
+        expect(service.addSurveyor).toHaveBeenCalledTimes(1);
+
+        await act(async () => added.resolve(buildSurveyor({ id: 's2' })));
+        expect(screen.getByRole('button', { name: 'Add More Surveyors' })).not.toBeBusy();
+    });
+
+    it('shows "Saving surveyors…" and locks Skip while continuing', async () => {
+        const saved = deferred<ReturnType<typeof buildSurveyor>>();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(leadOnlyContext()),
+            updateSurveyor: jest.fn().mockReturnValue(saved.promise),
+        });
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Saving surveyors…' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
+        await act(async () => saved.resolve(buildSurveyor()));
+        expect(mockNavigate).toHaveBeenCalledWith('ReviewSurveyDetailsScreen', { surveyId: 'survey-1' });
+    });
+
+    it('shows "Saving location…" while a surveyor location is saved', async () => {
+        const saved = deferred<ReturnType<typeof buildLocation>>();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(leadOnlyContext()),
+            getBoundaryImage: readyBoundary(),
+            addLocation: jest.fn().mockReturnValue(saved.promise),
+        });
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        await waitFor(() => expect(service.getBoundaryImage).toHaveBeenCalled());
+        await act(async () => { });
+
+        fireEvent.press(screen.getByText('add-location-lead'));
+        fireEvent.press(screen.getByText('submit-location'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Saving location…' })).toBeOnTheScreen();
+        await act(async () => saved.resolve(buildLocation({ id: 'location-1' })));
+        expect(service.updateSurveyor).toHaveBeenCalledWith('lead-1', { locationId: 'location-1' });
     });
 
     it('saves surveyors and continues to review, dropping blank entries', async () => {

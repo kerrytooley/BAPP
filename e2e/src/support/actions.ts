@@ -1,13 +1,38 @@
 import { driver } from '@wdio/globals';
 import type { ChainablePromiseElement } from 'webdriverio';
 
+import { byTestId } from './selectors';
+
 const DEFAULT_TIMEOUT = 20000;
 const TYPING_ATTEMPTS = 3;
 const SCROLL_ATTEMPTS = 6;
 
+const LOADING_TIMEOUT = 60000;
+
+/**
+ * Waits for the app's full-screen loading overlay ("Creating survey…",
+ * "Joining survey…") to go. It blocks touches, and on Android the screen
+ * underneath stays in the accessibility tree, so a tap or swipe made while it
+ * fades out would land on the overlay instead.
+ */
+export async function waitForLoadingToFinish(): Promise<void> {
+    await byTestId('loading-overlay').waitForExist({
+        reverse: true,
+        timeout: LOADING_TIMEOUT,
+        timeoutMsg: 'The app was still loading after 60s',
+    });
+}
+
 export async function tap(element: ChainablePromiseElement): Promise<void> {
+    await waitForLoadingToFinish();
     await element.waitForDisplayed({ timeout: DEFAULT_TIMEOUT });
     await element.click();
+}
+
+/** Taps a button that stays disabled until its screen has loaded, e.g. Continue on the survey confirmation. */
+export async function tapWhenEnabled(element: ChainablePromiseElement): Promise<void> {
+    await element.waitForEnabled({ timeout: DEFAULT_TIMEOUT });
+    await tap(element);
 }
 
 async function currentValue(element: ChainablePromiseElement): Promise<string> {
@@ -28,6 +53,7 @@ export async function enterText(
     element: ChainablePromiseElement,
     value: string,
 ): Promise<void> {
+    await waitForLoadingToFinish();
     await element.waitForDisplayed({ timeout: DEFAULT_TIMEOUT });
     let typed = '';
     for (let attempt = 0; attempt < TYPING_ATTEMPTS; attempt++) {
@@ -68,6 +94,7 @@ export async function scrollIntoView(
     element: ChainablePromiseElement,
     direction: 'up' | 'down' = 'up',
 ): Promise<void> {
+    await waitForLoadingToFinish();
     // iOS reports off-screen elements; Android's tree only has what is on
     // screen, so there the element may only appear after scrolling.
     if (driver.isIOS) await element.waitForExist({ timeout: DEFAULT_TIMEOUT });
@@ -124,6 +151,7 @@ async function rectOf(element: ChainablePromiseElement) {
 
 /** Taps a point within an element, given as fractions of its width and height. */
 export async function tapWithin(element: ChainablePromiseElement, fx = 0.5, fy = 0.5): Promise<void> {
+    await waitForLoadingToFinish();
     const { x, y, width, height } = await rectOf(element);
     const point = { x: Math.round(x + width * fx), y: Math.round(y + height * fy) };
     if (driver.isIOS) {

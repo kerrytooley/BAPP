@@ -13,6 +13,8 @@ import PadlockIllustration from "@assets/illustrations/padlock.svg"
 import { isBlank, SurveyNotFoundError, validateSurveyCode } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { logEvent, reportError } from "@services/crashReporting";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -29,23 +31,24 @@ export function InputCodeScreen(): React.JSX.Element {
     const codeError = validateSurveyCode(code);
     const showCodeError = !!codeError && (code.trim().length >= 6 || /[^a-z0-9]/i.test(code.trim()));
 
-    const handleChangeCode = (value: string) => {
-        setCode(value);
-        setJoinError(null);
-    };
-
-    const join = async (value: string) => {
+    const join = useAsyncAction(async (value: string) => {
         try {
-            logEvent('Joining survey with a surveyor code');
+            logEvent(`Joining survey with surveyor code "${value}"`);
             const surveyContext = await service.joinSurvey(value);
             void recordRecentSurvey(surveyContext.survey, "surveyor");
 
-            logEvent(`Joined survey ${surveyContext.survey.id} using a surveyor code`);
+            logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${value}"`);
             navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
         } catch (e) {
-            reportError(e, 'Error joining survey with a surveyor code');
+            haptics.error();
+            reportError(e, `Error joining survey for surveyor code "${value}"`);
             setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
         }
+    }, { loadingMessage: "Joining survey…" });
+
+    const handleChangeCode = (value: string) => {
+        setCode(value);
+        setJoinError(null);
     };
 
     // Each tap on a link (linkAt) joins once, even if the screen re-renders.
@@ -55,8 +58,8 @@ export function InputCodeScreen(): React.JSX.Element {
         joinedLink.current = linkAt;
         setCode(linkCode);
         setJoinError(null);
-        void join(linkCode);
-    }, [linkCode, linkAt]);
+        void join.run(linkCode);
+    }, [linkCode, linkAt, join.run]);
 
     return (
         <View style={screen.justifyScreen} >
@@ -81,7 +84,8 @@ export function InputCodeScreen(): React.JSX.Element {
                         variant="light"
                         label="Continue"
                         disabled={isBlank(code) || !!codeError}
-                        onPress={() => join(code)}
+                        loading={join.pending}
+                        onPress={() => join.run(code)}
                     />
                 </ScrollView>
             </KeyboardAvoidingView >

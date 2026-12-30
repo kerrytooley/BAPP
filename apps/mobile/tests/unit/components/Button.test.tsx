@@ -64,6 +64,37 @@ describe('Button', () => {
         render(<Button label="Medium" size="medium" />);
         expect(screen.getByText('Medium')).toBeOnTheScreen();
     });
+
+    describe('while loading', () => {
+        it('shows a spinner in place of the action icon and keeps the label', () => {
+            render(<Button label="Continue" action="right arrow" loading />);
+            expect(screen.getByTestId('button-spinner')).toBeOnTheScreen();
+            expect(screen.getByText('Continue')).toBeOnTheScreen();
+        });
+
+        it('tells assistive tech it is busy and unavailable', () => {
+            render(<Button label="Continue" loading />);
+            const button = screen.getByRole('button', { name: 'Continue' });
+            expect(button).toBeBusy();
+            expect(button).toBeDisabled();
+        });
+
+        it('ignores taps, including the disabled-press handler', () => {
+            const onPress = jest.fn();
+            const onDisabledPress = jest.fn();
+            render(<Button label="Continue" disabled loading onPress={onPress} onDisabledPress={onDisabledPress} />);
+            fireEvent.press(screen.getByRole('button'));
+            expect(onPress).not.toHaveBeenCalled();
+            expect(onDisabledPress).not.toHaveBeenCalled();
+        });
+
+        it('shows no spinner once loading ends', () => {
+            const { rerender } = render(<Button label="Continue" variant="light" loading />);
+            rerender(<Button label="Continue" variant="light" />);
+            expect(screen.queryByTestId('button-spinner')).toBeNull();
+            expect(screen.getByRole('button')).not.toBeBusy();
+        });
+    });
 });
 
 describe('ButtonGroup', () => {
@@ -117,6 +148,14 @@ describe('ButtonGroup', () => {
         expect(onPress).not.toHaveBeenCalled();
     });
 
+    it('passes loading flags through to buttons', () => {
+        render(
+            <ButtonGroup labels={['Save', 'Cancel']} loading={[true, false]} onPress={[jest.fn(), jest.fn()]} />,
+        );
+        expect(screen.getByRole('button', { name: 'Save' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeBusy();
+    });
+
     it('applies a single action to every button', () => {
         render(
             <ButtonGroup
@@ -145,5 +184,14 @@ describe('InlineButton', () => {
         render(<InlineButton label="Doesn't look right?" onPress={onPress} />);
         fireEvent.press(screen.getByText("Doesn't look right?"));
         expect(onPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a spinner and ignores presses while loading', () => {
+        const onPress = jest.fn();
+        render(<InlineButton label="Add More Surveyors" loading onPress={onPress} />);
+        expect(screen.getByRole('button', { name: 'Add More Surveyors' })).toBeBusy();
+        expect(screen.getByTestId('button-spinner')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Add More Surveyors'));
+        expect(onPress).not.toHaveBeenCalled();
     });
 });

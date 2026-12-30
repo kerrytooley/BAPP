@@ -2,12 +2,12 @@ jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { AdminCodeScreen } from '@screens/Admin/AdminCodeScreen';
 import { loadRecentSurveys } from '@services/recentSurveys';
 import { SurveyNotFoundError } from '@bapp/domain';
 import { buildContext, buildSurvey } from '../../helpers/factories';
-import { createMockService, renderWithService } from '../../helpers/testUtils';
+import { createMockService, deferred, renderWithService } from '../../helpers/testUtils';
 import {
     mockNavigate,
     resetNavigationMock,
@@ -43,6 +43,24 @@ describe('AdminCodeScreen', () => {
                 expect.objectContaining({ surveyId: 'resumed-survey', role: 'admin' }),
             ]),
         );
+    });
+
+    it('shows the survey is opening and ignores repeat taps until it has loaded', async () => {
+        const resumed = deferred<ReturnType<typeof buildContext>>();
+        const service = createMockService({ resumeSurvey: jest.fn().mockReturnValue(resumed.promise) });
+        renderWithService(<AdminCodeScreen />, service);
+
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'ADMIN1');
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(await screen.findByRole('progressbar', { name: 'Opening survey…' })).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        fireEvent.press(screen.getByText('Continue'));
+        expect(service.resumeSurvey).toHaveBeenCalledTimes(1);
+
+        await act(async () => resumed.resolve(buildContext({ survey: buildSurvey({ id: 'resumed-survey' }) })));
+        expect(mockNavigate).toHaveBeenCalledWith('SurveyStatusScreen', { surveyId: 'resumed-survey' });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).not.toBeBusy());
     });
 
     it('shows a not-found message and does not navigate when the code is not found', async () => {

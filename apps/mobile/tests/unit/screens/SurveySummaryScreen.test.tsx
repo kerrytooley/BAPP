@@ -3,7 +3,7 @@ jest.mock('@react-navigation/native', () =>
 );
 
 import { screen, fireEvent, waitFor, act } from '@testing-library/react-native';
-import { ValidationError, type Surveyor } from '@bapp/domain';
+import { ValidationError, type Surveyor, type SurveyContext } from '@bapp/domain';
 import { SurveySummaryScreen } from '@screens/Surveyor/SurveySummaryScreen';
 import {
     createMockService,
@@ -185,5 +185,22 @@ describe('SurveySummaryScreen', () => {
         });
 
         expect(service.completeSurveyor).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a skeleton and holds Complete until the summary has loaded', async () => {
+        let emit: (ctx: SurveyContext) => void = () => { };
+        const subscribe = jest.fn((_id: string, cb: (ctx: SurveyContext) => void) => {
+            emit = (ctx) => act(() => cb(ctx));
+            return jest.fn();
+        });
+        renderWithActiveSurvey(<SurveySummaryScreen />, createMockService({ subscribeSurveyContext: subscribe }));
+
+        expect(screen.getByLabelText('Loading summary')).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Complete and Save Survey' })).toBeDisabled();
+
+        emit(buildContext({ surveyors: [buildSurveyor({ id: 'surveyor-1', name: 'Ada' })] }));
+
+        await waitFor(() => expect(screen.queryByLabelText('Loading summary')).not.toBeOnTheScreen());
+        expect(screen.getByRole('button', { name: 'Complete and Save Survey' })).toBeEnabled();
     });
 });

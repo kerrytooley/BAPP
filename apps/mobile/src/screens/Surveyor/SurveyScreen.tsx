@@ -15,6 +15,8 @@ import { Toast } from "@components/Common/Toast";
 import { NotesProps, Observation, surveySchedule } from "@bapp/domain";
 import { LocationInfoModal } from "@components/Modals/AddLocationInfoModal";
 import { ConfirmModal } from "@components/Modals/ConfirmModal";
+import { haptics } from "@services/haptics";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 const RETURN_HOME_DELAY_MS = 2500;
 
@@ -77,20 +79,25 @@ export function SurveyScreen(): React.JSX.Element {
         });
     };
 
+    const deleteObservation = useAsyncAction(async (observation: Observation) => {
+        try {
+            await service.removeObservation(observation.id);
+            console.log("Successfully deleted observation: ", [observation.id]);
+        } catch (e) {
+            console.error("Error deleting observation", e);
+            haptics.error();
+        }
+    }, { loadingMessage: "Deleting observation…" });
+
     const confirmDelete = (observation: Observation) => {
         setConfirmation({
             title: "Delete observation?",
             message: `${observation.species} recorded at ${formatTime(observation.createdAt)}. This can't be undone.`,
             confirmLabel: "Delete",
             destructive: true,
-            confirm: async () => {
+            confirm: () => {
                 setConfirmation(undefined);
-                try {
-                    await service.removeObservation(observation.id);
-                    console.log("Successfully deleted observation: ", [observation.id]);
-                } catch (e) {
-                    console.error("Error deleting observation", e);
-                }
+                void deleteObservation.run(observation);
             }
         });
     };
@@ -99,6 +106,7 @@ export function SurveyScreen(): React.JSX.Element {
         date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
     const addHeard = async (observation: Observation) => {
+        haptics.tap();
         try {
             const updatedObservation = await service.updateObservation(observation.id, { heardCount: observation.heardCount + 1, lastSeenAt: new Date() });
             showAddToast(
@@ -107,10 +115,12 @@ export function SurveyScreen(): React.JSX.Element {
             );
         } catch (e) {
             console.error("Error updating heard count: ", observation.id, e)
+            haptics.error();
         }
     }
 
     const addSeen = async (observation: Observation) => {
+        haptics.tap();
         try {
             const updatedObservation = await service.updateObservation(observation.id, { seenCount: observation.seenCount + 1, lastSeenAt: new Date() })
             showAddToast(
@@ -119,10 +129,11 @@ export function SurveyScreen(): React.JSX.Element {
             );
         } catch (e) {
             console.error("Error updating seen count: ", observation.id, e)
+            haptics.error();
         }
     }
 
-    const saveNote = async (note: NotesProps | undefined) => {
+    const saveNote = useAsyncAction(async (note: NotesProps | undefined) => {
         if (note) {
             try {
                 const updatedNotes = [...locationNotes, note];
@@ -131,9 +142,10 @@ export function SurveyScreen(): React.JSX.Element {
                 setLocationNotes(updatedNotes);
             } catch (e) {
                 console.error(`Error updating location notes: `, e);
+                haptics.error();
             }
         }
-    }
+    }, { loadingMessage: "Saving note…" });
 
     const endSurvey = () => {
         setConfirmation(undefined);
@@ -218,7 +230,7 @@ export function SurveyScreen(): React.JSX.Element {
                 <LocationInfoModal
                     isFullScreen={isFullScreen}
                     setIsFullScreen={(is) => setIsFullScreen(is)}
-                    saveNote={(note) => saveNote(note)} />
+                    saveNote={saveNote.run} />
                 <PreviousEntriesSection
                     observations={observations}
                     notes={locationNotes}

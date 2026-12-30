@@ -11,11 +11,16 @@ describe('DocumentPreview', () => {
     it('renders nothing when value is null', () => {
         render(<DocumentPreview imageUri={null} values={[]} />);
         expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+        expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
     });
 
-    it('renders nothing when value is undefined', () => {
-        render(<DocumentPreview imageUri={undefined} values={[]} />);
+    it('shows a loading placeholder while the image is still undefined', () => {
+        const { rerender } = render(<DocumentPreview imageUri={undefined} values={[]} />);
         expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+        expect(screen.getByRole('progressbar', { name: 'Loading red line boundary' })).toBeBusy();
+
+        rerender(<DocumentPreview imageUri="file:///boundary.png" values={[]} />);
+        expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
     });
 
     it('shows the empty message once there is known to be no image', () => {

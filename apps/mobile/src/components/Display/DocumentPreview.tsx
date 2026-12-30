@@ -4,8 +4,10 @@ import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
 import { Expand } from "@components/Common/Icons";
 import { StaticPinLayer, type PinValue } from "../Location/StaticPinLayer";
+import { SkeletonBlock } from "./Skeleton";
 
 export interface DocumentPreviewProps {
+    /** `undefined` while the image is still loading, `null` when there isn't one. */
     imageUri: string | undefined | null,
     values: PinValue[]
     emptyMessage?: string
@@ -16,6 +18,17 @@ export const DocumentPreview = ({ imageUri, values, emptyMessage }: DocumentPrev
 
     return (
         <View style={styles.container}>
+            {imageUri === undefined &&
+                <View
+                    testID="document-preview-skeleton"
+                    accessible
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Loading red line boundary"
+                    accessibilityState={{ busy: true }}
+                >
+                    <SkeletonBlock height={80} radius={16} />
+                </View>
+            }
             {imageUri === null && emptyMessage &&
                 <Text style={styles.emptyMessage}>{emptyMessage}</Text>
             }

@@ -3,6 +3,7 @@ import { act, render } from '@testing-library/react-native';
 import type { SurveyContext, SurveyService, Unsubscribe } from '@bapp/domain';
 import { SurveyServiceProvider } from '@services/surveyServiceContext';
 import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
+import { LoadingOverlayProvider } from '@services/LoadingOverlayProvider';
 import { buildContext, buildLocation, buildSurvey, buildSurveyor } from './factories';
 
 export type MockSurveyService = jest.Mocked<
@@ -110,7 +111,7 @@ export const renderWithService = (
 ) =>
     render(
         <SurveyServiceProvider value={service as unknown as SurveyService}>
-            {ui}
+            <LoadingOverlayProvider>{ui}</LoadingOverlayProvider>
         </SurveyServiceProvider>,
     );
 
@@ -126,6 +127,16 @@ export const renderWithActiveSurvey = (
 ) =>
     render(
         <SurveyServiceProvider value={service as unknown as SurveyService}>
-            <ActiveSurveyProvider surveyId={surveyId}>{ui}</ActiveSurveyProvider>
+            <ActiveSurveyProvider surveyId={surveyId}>
+                <LoadingOverlayProvider>{ui}</LoadingOverlayProvider>
+            </ActiveSurveyProvider>
         </SurveyServiceProvider>,
     );
+
+/** A promise the test settles by hand, to hold an async action mid-flight. */
+export function deferred<T = void>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+}

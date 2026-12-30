@@ -29,7 +29,8 @@ describe("join link configuration", () => {
     it("lists the iOS bundle id and join paths in the apple-app-site-association file", () => {
         const aasa = JSON.parse(read("firebase/hosting/.well-known/apple-app-site-association"));
         const [detail] = aasa.applinks.details;
-        expect(detail.appIDs).toEqual([expect.stringMatching(new RegExp(`\\.${expo.ios.bundleIdentifier.replace(/\./g, "\\.")}$`))]);
+        expect(detail.appIDs).toHaveLength(1);
+        expect(detail.appIDs[0].endsWith(`.${expo.ios.bundleIdentifier}`)).toBe(true);
         const paths = detail.components.map((c: { "/": string }) => c["/"]);
         expect(paths).toEqual(expect.arrayContaining(["/j", "/j/"]));
         expect(new URL(joinLinkFor("abc123")).pathname).toBe("/j");

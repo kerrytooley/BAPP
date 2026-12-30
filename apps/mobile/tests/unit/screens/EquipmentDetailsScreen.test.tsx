@@ -2,11 +2,12 @@ jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
 
-import { screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { EquipmentDetailsScreen } from '@screens/Surveyor/EquipmentDetailsScreen';
 import {
     createContextSubscription,
     createMockService,
+    deferred,
     mockSubscribeContext,
     renderWithActiveSurvey,
 } from '../../helpers/testUtils';
@@ -50,6 +51,22 @@ describe('EquipmentDetailsScreen', () => {
                 equipmentInformation: { audioLabel: 'A1', videoLabel: 'V2', otherInfo: '' },
             }),
         );
+        expect(mockNavigate).toHaveBeenCalledWith('SetupCompleteScreen', params);
+    });
+
+    it('shows the save in progress and locks Skip until it lands', async () => {
+        const saved = deferred();
+        const service = createMockService({ updateLocation: jest.fn().mockReturnValue(saved.promise) });
+        renderWithActiveSurvey(<EquipmentDetailsScreen />, service);
+        fireEvent.changeText(screen.getByPlaceholderText('Input audio equipment label'), 'A1');
+
+        fireEvent.press(screen.getByText('Continue'));
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeBusy();
+        expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled();
+        expect(service.updateLocation).toHaveBeenCalledTimes(1);
+        await act(async () => saved.resolve());
         expect(mockNavigate).toHaveBeenCalledWith('SetupCompleteScreen', params);
     });
 
