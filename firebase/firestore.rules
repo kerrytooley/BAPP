@@ -1,7 +1,9 @@
 rules_version = '2';
-// v1 (loose) rules per FIREBASE_ARCHITECTURE.md: any authenticated caller
-// (anonymous auth is enough for v1) can read/write any survey and its
-// subcollections. Tighten to the member/admin models in v2.
+// Adoption rules: the loose v1 rules plus the joinCodes collection that app 1.1
+// writes and reads. Deployed BEFORE app 1.1 ships and live until the switch-over
+// to firestore.membership.rules (FIREBASE_ARCHITECTURE.md, "Survey membership").
+// 1.0 clients never touch joinCodes, so this is purely additive for them.
+// Tested by firebase/rules-tests (test/adoption.test.mjs).
 service cloud.firestore {
   match /databases/{database}/documents {
     match /surveys/{surveyId} {
@@ -11,11 +13,9 @@ service cloud.firestore {
       }
     }
 
-    // Collection-group reads. The repository interface is flat-id
-    // (findById/findByLocationId carry no surveyId), so those lookups run as
-    // collection-group queries over the subcollections below. Collection-group
+    // Collection-group reads used by 1.0 clients' id-only lookups. Collection-group
     // queries are authorized by rules matching the group path, not the nested
-    // match above — hence these explicit allows.
+    // match above, hence these explicit allows. 1.1 no longer uses them.
     match /{path=**}/locations/{docId} {
       allow read: if request.auth != null;
     }
@@ -24,6 +24,26 @@ service cloud.firestore {
     }
     match /{path=**}/observations/{docId} {
       allow read: if request.auth != null;
+    }
+
+    // App settings (e.g. flags.legacyCodes), written only with the Admin SDK.
+    match /config/{docId} {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
+    // code -> { surveyId, role, expiresAt }. Point lookups only; never listed or
+    // overwritten (a create on an existing doc is an update, so a collision
+    // rejects the whole create batch, as under the membership rules).
+    match /joinCodes/{code} {
+      allow get: if request.auth != null;
+      allow list, update: if false;
+      allow create: if request.auth != null
+        && code.matches('^[a-z0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['surveyId', 'role', 'expiresAt'])
+        && request.resource.data.role in ['admin', 'surveyor']
+        && request.resource.data.surveyId is string;
+      allow delete: if request.auth != null;
     }
   }
 }

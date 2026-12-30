@@ -24,10 +24,10 @@ is its own wdio suite, so one journey can be run on its own (see
 | --- | --- |
 | `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
+| `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
 | `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
 | `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup (showing "Joining survey…" while the code is looked up), and reopened by the admin from another phone (showing "Opening survey…"). |
-| `smoke/join-link.feature` | On a different phone, the surveyor taps the survey link the admin shared (`bapp://j#<code>`, the app-scheme form of `https://join.bapp-app.com/j#<code>`), with BAPP open or closed: the survey opens for confirmation and they join. With no signal they're asked to check their connection and can retry. |
 
 ### Journeys
 
@@ -39,6 +39,15 @@ is its own wdio suite, so one journey can be run on its own (see
 | `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
 | `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |
 | `resume` | The surveyor leaves and comes back through the recent surveys menu: part-way through setup, with skipped steps (the setup-incomplete reminder), with a complete setup, and after the survey has ended. |
+| `rollout` | The 1.1 membership rollout: a survey made by 1.0 (seeded in its shape) opens before the backfill, after it, and after the switch-over; a new survey is set up, joined and reopened under the switch-over rules; the admin deletes a survey; a surveyor's phone is told when the survey is deleted elsewhere; a surveyor re-enters their code without signal. The migrations run through `firebase/admin`'s CLI against the emulators only. |
+
+**Rules.** Scenarios run under the adoption rules (`firebase/firestore.rules`
+and `storage.rules`, live while 1.0 and 1.1 coexist). Scenarios tagged
+`@membership-rules` run under the rules deployed at the switch-over
+(`firestore.membership.rules`, `storage.membership.rules`), and
+`E2E_RULES=membership` runs every scenario under them — run the smoke suite
+that way at checkpoints to check that existing journeys survive the
+switch-over. The `Before` hook loads the rules into the emulators.
 
 Scenarios tagged `@ios-only` / `@android-only` are skipped on the other
 platform. The iOS-only ones need the simulator's photo library or file system
@@ -192,7 +201,7 @@ A first Android build downloads the NDK and takes 15–30 minutes.
 
 Then point the runner at the produced artifact:
 
-- `IOS_APP_PATH` → the built `BAPP.app` (under DerivedData / `ios/build`).
+- `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
 If unset, the iOS config uses the app built by `build:e2e:ios`
@@ -227,6 +236,7 @@ Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
 tag expression, combined with the platform's `not @ios-only` /
 `not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
 iPads, e.g. `IOS_DEVICE="iPad Pro 13-inch (M5)" IOS_ORIENTATION=LANDSCAPE`),
+`E2E_FAIL_FAST=1` (stop at the first failing scenario),
 `IOS_HEADLESS=1` (runs the simulator without its UI app; needed with Xcode 27
 on macOS older than 26.6, where DeviceHub can't launch). The first iOS run
 after an Xcode upgrade builds WebDriverAgent and can time out; run it again.
@@ -260,6 +270,7 @@ scenario you're working on:
 
    ```
    IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   E2E_RULES=membership IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
    ```
 
    `test:android:focus` does the same on Android. To narrow it further, add
@@ -280,8 +291,13 @@ xcrun simctl spawn booted log show --last 20m --style compact --debug --info \
 ```
 
 Each app launch is a new process (`BAPP[pid:…]`), so a scenario's lines can be
-picked out by pid and time. A `log stream` started before the run misses
-lines, because Appium relaunches the app between scenarios.
+picked out by pid and time. For the native Firestore SDK's own log (streams,
+credential changes, each listen and write), build with
+`EXPO_PUBLIC_FIRESTORE_DEBUG=true pnpm build:e2e:ios`, run the `log config`
+line above for `--subsystem com.google.firebase` too, and add
+`OR subsystem == "com.google.firebase"` to the predicate. A `log stream`
+started before the run misses lines, because Appium relaunches the app between
+scenarios.
 
 Most of a scenario's time goes on its setup steps, for example `Given an admin
 has set up the survey …`, which drives the whole admin flow on screen. Seeding

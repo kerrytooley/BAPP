@@ -4,8 +4,9 @@ jest.mock('@react-navigation/native', () =>
 
 import { loadFeature, defineFeature } from 'jest-cucumber';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import type { SurveyContext, Unsubscribe } from '@bapp/domain';
+import type { SurveyCodes, SurveyContext, Unsubscribe } from '@bapp/domain';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
+import { recordTermsAccepted } from '@services/legal';
 import { InputCodeScreen } from '@screens/Surveyor/InputCodeScreen';
 import { CodeConfirmationScreen } from '@screens/Surveyor/CodeConfirmationScreen';
 import { SaveAdminCodeScreen } from '@screens/Admin/SaveAdminCodeScreen';
@@ -67,7 +68,9 @@ defineFeature(feature, (test) => {
   test('Creating a survey shows progress until the admin code screen', ({ given, and, when, then }) => {
     const save = deferred<ReturnType<typeof buildSurvey>>();
 
-    given('the create survey screen is open', () => {
+    given('the create survey screen is open', async () => {
+      // An admin who has agreed to the terms already, so Continue creates the survey.
+      await recordTermsAccepted();
       renderWithActiveSurvey(<CreateSurvey />, service, undefined);
     });
 
@@ -208,14 +211,22 @@ defineFeature(feature, (test) => {
   });
 
   /** Opens `ui` with a survey subscription that stays empty until the returned `emit` is called. */
+  // Codes are loaded apart from the survey (only admins can read them), so the
+  // screen can have its survey and still be waiting for the codes.
   const openBeforeLoaded = (ui: React.JSX.Element) => {
     let emit: ((context: SurveyContext) => void) | null = null;
+    let resolveCodes: ((codes: SurveyCodes) => void) | null = null;
     service.subscribeSurveyContext = jest.fn((_id: string, callback: (ctx: SurveyContext) => void): Unsubscribe => {
       emit = callback;
       return jest.fn();
     });
+    service.getCodes = jest.fn((_id: string) => new Promise<SurveyCodes>((resolve) => { resolveCodes = resolve; }));
     renderWithActiveSurvey(ui, service);
-    return (context: SurveyContext) => act(() => emit?.(context));
+    return async (codes: Partial<SurveyCodes>) => {
+      act(() => emit?.(buildContext({ survey: buildSurvey() })));
+      await waitFor(() => expect(resolveCodes).not.toBeNull());
+      await act(async () => resolveCodes?.({ adminCode: 'unused1', surveyorCode: 'unused2', ...codes }));
+    };
   };
 
   const expectCodePlaceholder = () => {
@@ -230,7 +241,7 @@ defineFeature(feature, (test) => {
   };
 
   test('A new admin code shows a placeholder until it has been generated', ({ given, then, and, when }) => {
-    let arrive: (context: SurveyContext) => void = () => { };
+    let arrive: (codes: Partial<SurveyCodes>) => Promise<void> = async () => { };
 
     given('the save admin code screen is open before the survey has loaded', () => {
       arrive = openBeforeLoaded(<SaveAdminCodeScreen />);
@@ -243,8 +254,8 @@ defineFeature(feature, (test) => {
       expect(screen.getByRole('button', { name: 'Share survey code' })).toBeDisabled();
     });
 
-    when(/^the admin code "(.*)" arrives$/, (code: string) => {
-      arrive(buildContext({ survey: buildSurvey({ adminCode: code }) }));
+    when(/^the admin code "(.*)" arrives$/, async (code: string) => {
+      await arrive({ adminCode: code });
     });
 
     then(/^the admin code "(.*)" is shown and can be shared$/, (code: string) => {
@@ -254,7 +265,7 @@ defineFeature(feature, (test) => {
   });
 
   test('The surveyor code shows a placeholder until it has been generated', ({ given, then, when }) => {
-    let arrive: (context: SurveyContext) => void = () => { };
+    let arrive: (codes: Partial<SurveyCodes>) => Promise<void> = async () => { };
 
     given('the share code screen is open before the survey has loaded', () => {
       arrive = openBeforeLoaded(<ShareCodeScreen />);
@@ -262,8 +273,8 @@ defineFeature(feature, (test) => {
 
     then('a code placeholder is shown instead of the surveyor code', expectCodePlaceholder);
 
-    when(/^the surveyor code "(.*)" arrives$/, (code: string) => {
-      arrive(buildContext({ survey: buildSurvey({ surveyorCode: code }) }));
+    when(/^the surveyor code "(.*)" arrives$/, async (code: string) => {
+      await arrive({ surveyorCode: code });
     });
 
     then(/^the surveyor code "(.*)" is shown and can be shared$/, expectSharableCode);

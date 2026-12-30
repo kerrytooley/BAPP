@@ -33,7 +33,7 @@ describe('goToLocationStep', () => {
         });
         await run(service);
         expect(service.addLocation).toHaveBeenCalledWith('survey-1', {});
-        expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', {
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', {
             locationId: 'placeholder',
             status: 'confirmed',
         });
@@ -53,6 +53,6 @@ describe('goToLocationStep', () => {
             addLocation: jest.fn().mockResolvedValue(buildLocation({ id: 'placeholder' })),
         });
         await run(service);
-        expect(service.updateSurveyor).toHaveBeenCalledWith('surveyor-1', { locationId: 'placeholder' });
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1', { locationId: 'placeholder' });
     });
 });

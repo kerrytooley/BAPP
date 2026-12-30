@@ -135,7 +135,7 @@ export function CapturePhotoScreen(): React.JSX.Element {
         console.log('saveImage called with uri:', imageUri);
         try {
             const imageBody = await createImageBody(imageUri as string);
-            const updatedLocation = await service.setLocationImage(locationId, imageBody.fileName, imageBody.bytes, photoType);
+            const updatedLocation = await service.setLocationImage(surveyId, locationId, imageBody.fileName, imageBody.bytes, photoType);
             console.log('Image saved for ', pageTitles?.title, updatedLocation)
             await goNext();
         } catch (error) {

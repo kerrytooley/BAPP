@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatDeletionDate } from "@services/legal";
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -147,6 +148,9 @@ const RecentSection = ({ title, surveys, opening, onOpen, onRemove }: RecentSect
                                 onPress={() => onOpen(survey)}
                             >
                                 <Text style={styles.rowText} numberOfLines={2}>{label}</Text>
+                                {survey.expiresAt && (
+                                    <Text style={styles.deletion}>Deleted on {formatDeletionDate(new Date(survey.expiresAt))}</Text>
+                                )}
                             </TouchableOpacity>
                             {isOpening && <BatLoader size={28} testID="recent-survey-opening" />}
                         </View>
@@ -229,6 +233,11 @@ const styles = StyleSheet.create({
     rowText: {
         ...textStyles.inputText,
         color: colours.light,
+    },
+    deletion: {
+        ...textStyles.inputText,
+        fontSize: fonts.size.sm,
+        color: colours.placeholderText,
     },
     more: {
         ...textStyles.buttonLabel,

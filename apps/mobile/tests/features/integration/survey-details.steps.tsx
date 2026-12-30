@@ -5,6 +5,7 @@ jest.mock('@react-navigation/native', () =>
 import { loadFeature, defineFeature } from 'jest-cucumber';
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
+import { recordTermsAccepted } from '@services/legal';
 import {
   createMockService,
   renderWithActiveSurvey,
@@ -21,7 +22,9 @@ const feature = loadFeature('./tests/features/integration/survey-details.feature
 defineFeature(feature, (test) => {
   let service: MockSurveyService;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // A returning admin: the terms were accepted on an earlier survey.
+    await recordTermsAccepted();
     resetNavigationMock();
     setRouteParams({ surveyId: 'survey-1' });
     service = createMockService();

@@ -7,6 +7,7 @@ import {
     uploadBoundaryScreen,
     reviewScreen,
     shareCodeScreen,
+    termsCheckbox,
 } from '../screens/admin.screen';
 import {
     startNewSurvey,
@@ -15,6 +16,7 @@ import {
     saveAdminCode,
     addLeadSurveyor,
     captureSurveyorCode,
+    continueAgreeingToTerms,
 } from '../flows/admin';
 import { tap } from '../support/actions';
 import { findSurveys } from '../support/emulators';
@@ -32,8 +34,14 @@ When(
     (start: string, sunset: string, end: string) => scheduleSurvey({ start, sunset, end }),
 );
 
-When('continues past the survey details', async () => {
+When('continues past the survey details', () => continueAgreeingToTerms(createSurveyScreen.continue));
+
+When('continues without agreeing to the terms', async () => {
     await tap(createSurveyScreen.continue());
+});
+
+When('the admin agrees to the terms', async () => {
+    await tap(termsCheckbox());
 });
 
 Then(/^the error "(.*)" is shown$/, async (message: string) => {

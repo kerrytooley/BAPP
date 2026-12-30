@@ -16,6 +16,8 @@ import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
 import { LoadingOverlayProvider } from '@services/LoadingOverlayProvider';
 import { useFirebaseService } from './src/hooks/useFirebaseService';
 import { FirebaseConnectionError } from '@components/FirebaseConnectionError';
+import { UpdateRequired } from '@components/UpdateRequired';
+import { useUpdateRequired } from './src/hooks/useUpdateRequired';
 import { useJoinLinks } from './src/hooks/useJoinLinks';
 
 type AnyNavigationState = NavigationState | PartialState<NavigationState>;
@@ -40,6 +42,11 @@ export function findActiveSurveyId(state: AnyNavigationState | undefined): strin
 
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
+/** Back to the start, once a survey this device lost has been removed. */
+function leaveToWelcome(): void {
+  if (navigationRef.isReady()) navigationRef.reset({ index: 0, routes: [{ name: 'Welcome' }] });
+}
+
 /** A survey link opens the surveyor's code screen, which joins with the code. */
 function openJoinLink(code: string): void {
   navigationRef.navigate('Surveyor', { screen: 'InputCodeScreen', params: { linkCode: code, linkAt: Date.now() } });
@@ -49,6 +56,7 @@ export default function App(): React.JSX.Element | null {
   const [fontsLoaded] = useFonts({ OleoScript_700Bold, OpenSans_400Regular, OpenSans_600SemiBold, ArchivoBlack_400Regular });
   const { service, ready, failed, error, retry } = useFirebaseService();
   const [activeSurveyId, setActiveSurveyId] = useState<string | undefined>(undefined);
+  const update = useUpdateRequired();
   // A link can arrive before the navigator is ready (it launched the app); keep it until then.
   const pendingLink = useRef<string | null>(null);
   useJoinLinks((code) => {
@@ -58,7 +66,9 @@ export default function App(): React.JSX.Element | null {
 
   if (!fontsLoaded || !ready) return null;
 
-  const content = failed ? (
+  const content = update.required ? (
+    <UpdateRequired storeUrl={update.storeUrl} />
+  ) : failed ? (
     <FirebaseConnectionError onRetry={retry} detail={__DEV__ ? error?.message : undefined} />
   ) : (
     <NavigationContainer
@@ -70,7 +80,7 @@ export default function App(): React.JSX.Element | null {
       }}
       onStateChange={(state) => setActiveSurveyId(findActiveSurveyId(state))}
     >
-      <ActiveSurveyProvider surveyId={activeSurveyId}>
+      <ActiveSurveyProvider surveyId={activeSurveyId} onLeave={leaveToWelcome}>
         {/* Taps that no control handles dismiss the keyboard (number pads and multiline notes have no return to close).
             Only claims the touch while the keyboard is open, otherwise it swallows ScrollView drags. */}
         <View

@@ -21,6 +21,7 @@ import { getApp } from '@react-native-firebase/app';
 import {
   getFirestore,
   connectFirestoreEmulator,
+  setLogLevel,
   type FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
 import {
@@ -61,6 +62,8 @@ export interface InitFirebaseOptions {
   emulator?: EmulatorConfig;
   /** Sign in anonymously (v1 auth model). Defaults to true. */
   anonymousAuth?: boolean;
+  /** The native Firestore SDK's debug log (streams, credentials), for diagnosing sync. */
+  nativeDebugLogs?: boolean;
 }
 
 let emulatorsConnected = false;
@@ -76,8 +79,9 @@ const STORAGE_RETRY_MS = 10_000;
  * native SDK). Call once at app startup, before any repository is used.
  */
 export async function initFirebase(options: InitFirebaseOptions = {}): Promise<void> {
-  const { emulator, anonymousAuth = true } = options;
+  const { emulator, anonymousAuth = true, nativeDebugLogs = false } = options;
 
+  if (nativeDebugLogs) setLogLevel('debug');
   if (emulator && !emulatorsConnected) {
     connectFirestoreEmulator(getFirestore(), emulator.host, emulator.firestorePort);
     connectStorageEmulator(getStorage(), emulator.host, emulator.storagePort);

@@ -35,7 +35,7 @@ describe('FirebaseSurveyRepository weather mapping', () => {
   beforeEach(() => getDocFromCache.mockReset());
 
   it('maps missing or null weather to null, matching the domain default', async () => {
-    getDocFromCache.mockResolvedValue(snapOf({ adminCode: 'a', surveyorCode: 'b', endWeather: null }));
+    getDocFromCache.mockResolvedValue(snapOf({ endWeather: null }));
     const survey = await repo.findById('survey-1');
     expect(survey?.startWeather).toBeNull();
     expect(survey?.endWeather).toBeNull();
@@ -43,7 +43,7 @@ describe('FirebaseSurveyRepository weather mapping', () => {
 
   it('passes recorded weather through unchanged', async () => {
     const weather = { temperature: '12', cloudCover: '50', humidity: '70', wind: '3', rain: 'Dry' };
-    getDocFromCache.mockResolvedValue(snapOf({ adminCode: 'a', surveyorCode: 'b', startWeather: weather }));
+    getDocFromCache.mockResolvedValue(snapOf({ startWeather: weather }));
     const survey = await repo.findById('survey-1');
     expect(survey?.startWeather).toEqual(weather);
     expect(survey?.endWeather).toBeNull();
@@ -61,7 +61,7 @@ describe('FirebaseSurveyRepository.findById cache fallback', () => {
 
   it('checks the server when the cache holds a stale "does not exist"', async () => {
     getDocFromCache.mockResolvedValue(missing);
-    getDocFromServer.mockResolvedValue(snapOf({ adminCode: 'a', surveyorCode: 'b', name: 'Dusk' }));
+    getDocFromServer.mockResolvedValue(snapOf({ name: 'Dusk' }));
     const survey = await repo.findById('survey-1');
     expect(survey?.name).toBe('Dusk');
   });

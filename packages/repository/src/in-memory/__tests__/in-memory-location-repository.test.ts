@@ -35,12 +35,12 @@ describe('InMemoryLocationRepository', () => {
   describe('findById', () => {
     it('returns the location', async () => {
       const created = await repo.create({ surveyId, name: 'Point A' });
-      const found = await repo.findById(created.id);
+      const found = await repo.findById(created.surveyId, created.id);
       expect(found!.name).toBe('Point A');
     });
 
     it('returns null for unknown ID', async () => {
-      expect(await repo.findById('nope')).toBeNull();
+      expect(await repo.findById('survey-1', 'nope')).toBeNull();
     });
   });
 
@@ -61,26 +61,26 @@ describe('InMemoryLocationRepository', () => {
   describe('update', () => {
     it('updates specified fields', async () => {
       const created = await repo.create({ surveyId, name: 'Old' });
-      const updated = await repo.update(created.id, { name: 'New' });
+      const updated = await repo.update(created.surveyId, created.id, { name: 'New' });
       expect(updated.name).toBe('New');
     });
 
     it('nulls fields', async () => {
       const created = await repo.create({ surveyId, name: 'Has Name' });
-      const updated = await repo.update(created.id, { name: null });
+      const updated = await repo.update(created.surveyId, created.id, { name: null });
       expect(updated.name).toBeNull();
     });
 
     it('throws for unknown ID', async () => {
-      await expect(repo.update('nope', { name: 'X' })).rejects.toThrow();
+      await expect(repo.update('survey-1', 'nope', { name: 'X' })).rejects.toThrow();
     });
   });
 
   describe('delete', () => {
     it('removes the location', async () => {
       const created = await repo.create({ surveyId });
-      await repo.delete(created.id);
-      expect(await repo.findById(created.id)).toBeNull();
+      await repo.delete(created.surveyId, created.id);
+      expect(await repo.findById(created.surveyId, created.id)).toBeNull();
     });
   });
 
@@ -105,7 +105,7 @@ describe('InMemoryLocationRepository', () => {
       const created = await repo.create({ surveyId, name: 'Before' });
       const callback = vi.fn();
       repo.subscribeBySurveyId(surveyId, callback);
-      await repo.update(created.id, { name: 'After' });
+      await repo.update(created.surveyId, created.id, { name: 'After' });
       expect(callback).toHaveBeenCalledTimes(2);
       expect(callback.mock.calls[1][0][0].name).toBe('After');
     });
@@ -114,7 +114,7 @@ describe('InMemoryLocationRepository', () => {
       const created = await repo.create({ surveyId });
       const callback = vi.fn();
       repo.subscribeBySurveyId(surveyId, callback);
-      await repo.delete(created.id);
+      await repo.delete(created.surveyId, created.id);
       expect(callback).toHaveBeenCalledTimes(2);
       expect(callback.mock.calls[1][0]).toHaveLength(0);
     });

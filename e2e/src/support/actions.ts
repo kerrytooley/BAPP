@@ -118,10 +118,10 @@ export async function scrollIntoView(
  * app gets through. After the signal returns, Firestore reconnects on its own
  * backoff timer, so the first retries can still fail. Logs how long it took.
  *
- * Each attempt waits 10 s, so it has usually got through or shown its error
- * before the next tap; and success is checked again before every retry.
- * Otherwise a late success plus another tap can press the next screen's button
- * of the same name.
+ * Each attempt waits longer than the app's 8 s lookup deadline, so an attempt
+ * has either got through or shown its error before the next tap; and success
+ * is checked again before every retry. Otherwise a late success plus another
+ * tap can press the next screen's button of the same name.
  */
 export async function retryUntilDisplayed(
     retry: () => Promise<void>,

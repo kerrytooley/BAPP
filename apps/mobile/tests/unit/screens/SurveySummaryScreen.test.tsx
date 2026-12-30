@@ -109,7 +109,7 @@ describe('SurveySummaryScreen', () => {
         fireEvent.press(await screen.findByText('Complete and Save Survey'));
 
         await waitFor(() =>
-            expect(service.completeSurveyor).toHaveBeenCalledWith('surveyor-1'),
+            expect(service.completeSurveyor).toHaveBeenCalledWith('survey-1', 'surveyor-1'),
         );
         expect(service.completeSurvey).toHaveBeenCalledWith('survey-1');
         expect(await screen.findByText('Results sent')).toBeOnTheScreen();
@@ -146,7 +146,7 @@ describe('SurveySummaryScreen', () => {
         expect(screen.getByText('Could not save your results. Please try again.')).toBeOnTheScreen();
 
         fireEvent.press(screen.getByText('OK'));
-        await waitFor(() => expect(screen.queryByText('OK')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('OK')).not.toBeOnTheScreen());
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 

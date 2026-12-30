@@ -45,11 +45,11 @@ describe('removeRecent', () => {
 });
 
 describe('pruneExpired', () => {
-    it('drops surveys created more than 90 days ago', () => {
+    it('drops surveys created more than 180 days ago', () => {
         const now = new Date('2026-10-09T00:00:00.000Z');
         const list = pruneExpired([
-            entry({ surveyId: 'fresh', surveyCreatedAt: '2026-07-12T00:00:00.000Z' }),
-            entry({ surveyId: 'expired', surveyCreatedAt: '2026-07-10T00:00:00.000Z' }),
+            entry({ surveyId: 'fresh', surveyCreatedAt: '2026-04-13T00:00:00.000Z' }),
+            entry({ surveyId: 'expired', surveyCreatedAt: '2026-04-11T00:00:00.000Z' }),
         ], now);
         expect(list.map((e) => e.surveyId)).toEqual(['fresh']);
     });
@@ -96,5 +96,36 @@ describe('storage', () => {
         await expect(recordRecentSurvey({ ...buildSurvey(), createdAt: undefined } as never, 'admin')).resolves.toBeUndefined();
         expect(errorSpy).toHaveBeenCalledWith('Failed to record recent survey', expect.any(Error));
         errorSpy.mockRestore();
+    });
+});
+
+describe('adoption flag', () => {
+    it('marks surveys recorded by this version as adopted (the device joined them)', async () => {
+        await recordRecentSurvey(buildSurvey(), 'admin');
+        expect((await loadRecentSurveys())[0].adopted).toBe(true);
+    });
+
+    it('keeps an entry unadopted when recorded so', async () => {
+        await recordRecentSurvey(buildSurvey(), 'admin', undefined, new Date(), { adopted: false });
+        expect((await loadRecentSurveys())[0].adopted).toBe(false);
+    });
+});
+
+describe('concurrent updates to the recent list', () => {
+    beforeEach(() => AsyncStorage.clear());
+
+    // Opening or adopting a survey records it in the background; a removal made
+    // meanwhile must not be undone by that write's older copy of the list.
+    it("doesn't bring back a survey removed while another update was in flight", async () => {
+        const kept = buildSurvey({ id: 'kept', name: 'Kept' });
+        const removed = buildSurvey({ id: 'removed', name: 'Removed' });
+        await recordRecentSurvey(removed, 'admin');
+
+        await Promise.all([
+            recordRecentSurvey(kept, 'admin'),
+            forgetRecentSurvey('removed', 'admin'),
+        ]);
+
+        expect((await loadRecentSurveys()).map((e) => e.surveyId)).toEqual(['kept']);
     });
 });

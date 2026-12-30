@@ -1,4 +1,5 @@
 import type { MediaAsset } from './media';
+import type { SurveyCodes } from '../membership';
 
 export type SurveyStatus = 'draft' | 'active' | 'completed';
 
@@ -12,8 +13,6 @@ export interface Weather {
 
 export interface Survey {
   id: string;
-  adminCode: string;
-  surveyorCode: string;
   name: string | null;
   postcode: string | null;
   date: Date | null;
@@ -25,15 +24,27 @@ export interface Survey {
   startWeather: Weather | null;
   endWeather: Weather | null;
   data: Record<string, unknown>;
+  /** When the survey is deleted automatically. Null only for a survey created
+   *  before retention existed and not yet backfilled. */
+  expiresAt: Date | null;
+  /** Devices (anonymous ids) that have joined, and which of them are admins. */
+  memberUids: string[];
+  adminUids: string[];
+  /** The terms the creating admin accepted, and when. */
+  termsVersion: string | null;
+  termsAcceptedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export type CreateSurveyInput = {
   // Join codes are generated and normalized by the domain service, never by a
-  // repository — so both backends persist identical codes. Always supplied.
-  adminCode: string;
-  surveyorCode: string;
+  // repository, so every backend persists identical codes. Codes are stored
+  // apart from the survey (only admins can read them back): see SurveyRepository.getCodes.
+  codes: SurveyCodes;
+  expiresAt: Date;
+  termsVersion: string;
+  termsAcceptedAt: Date;
   name?: string | null;
   postcode?: string | null;
   date?: Date | null;
@@ -47,8 +58,9 @@ export type CreateSurveyInput = {
   data?: Record<string, unknown>;
 };
 
-/** A fully-defaulted survey minus the fields each backend owns (id, timestamps). */
-export type NewSurveyFields = Omit<Survey, 'id' | 'createdAt' | 'updatedAt'>;
+/** A fully-defaulted survey minus the fields each backend owns (id, timestamps,
+ *  membership, which comes from the signed-in identity). */
+export type NewSurveyFields = Omit<Survey, 'id' | 'createdAt' | 'updatedAt' | 'memberUids' | 'adminUids'>;
 
 /**
  * Apply business-field defaults to a create input, producing a complete survey
@@ -57,8 +69,6 @@ export type NewSurveyFields = Omit<Survey, 'id' | 'createdAt' | 'updatedAt'>;
  */
 export function applySurveyDefaults(input: CreateSurveyInput): NewSurveyFields {
   return {
-    adminCode: input.adminCode,
-    surveyorCode: input.surveyorCode,
     name: input.name ?? null,
     postcode: input.postcode ?? null,
     date: input.date ?? null,
@@ -70,6 +80,9 @@ export function applySurveyDefaults(input: CreateSurveyInput): NewSurveyFields {
     startWeather: input.startWeather ?? null,
     endWeather: input.endWeather ?? null,
     data: input.data ?? {},
+    expiresAt: input.expiresAt,
+    termsVersion: input.termsVersion,
+    termsAcceptedAt: input.termsAcceptedAt,
   };
 }
 
@@ -116,4 +129,6 @@ export type UpdateSurveyInput = Partial<{
   startWeather: Weather | null;
   endWeather: Weather | null;
   data: Record<string, unknown>;
+  /** Admins may bring the deletion date forward, never push it back. */
+  expiresAt: Date;
 }>;

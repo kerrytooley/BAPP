@@ -4,7 +4,7 @@ import { driver, expect } from '@wdio/globals';
 import { welcomeScreen } from '../screens/welcome.screen';
 import { launchOnFreshDevice, stopApp } from '../support/app';
 import { byLabelPrefix } from '../support/selectors';
-import { clearFirestore, countAuthUsers, waitForNewSignIn, waitForSurveyToSync } from '../support/emulators';
+import { clearFirestore, countAuthUsers, loadRules, waitForNewSignIn, waitForSurveyToSync, type RulesSet } from '../support/emulators';
 import { addLatency, loseSignal, resetNetwork, restoreSignal } from '../support/network';
 import { resetState, state } from '../support/world';
 
@@ -35,9 +35,16 @@ async function startOnNewPhone(): Promise<void> {
 // the app launched as if on a new phone (no local data, signed out) on the
 // welcome screen. This includes the first scenario, so nothing carries over
 // from an earlier run.
-Before(async () => {
+//
+// Scenarios run under the adoption rules (live while 1.0 and 1.1 coexist)
+// unless tagged @membership-rules, or E2E_RULES=membership runs everything
+// under the rules deployed at the switch-over.
+Before(async (world: { pickle: { tags: readonly { name: string }[] } }) => {
     resetState();
     if (driver.isAndroid) await driver.updateSettings({ waitForIdleTimeout: ANDROID_IDLE_TIMEOUT_MS });
+    const tagged = world.pickle.tags.some((tag) => tag.name === '@membership-rules');
+    const rules: RulesSet = tagged || process.env.E2E_RULES === 'membership' ? 'membership' : 'adoption';
+    await loadRules(rules);
     await resetNetwork();
     await clearFirestore();
     await startOnNewPhone();

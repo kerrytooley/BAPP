@@ -91,6 +91,14 @@ describe('InputCodeScreen', () => {
     });
 });
 
+describe('InputCodeScreen for a surveyor', () => {
+    it("doesn't ask surveyors about data handling: the admin has already agreed to it", () => {
+        renderWithService(<InputCodeScreen />, createMockService());
+        expect(screen.queryByText(/shared with this survey's admin/)).toBeNull();
+        expect(screen.queryByTestId('terms-checkbox')).toBeNull();
+    });
+});
+
 describe('InputCodeScreen opened from a survey link', () => {
     afterEach(() => setRouteParams({}));
 

@@ -25,7 +25,7 @@ describe('ShareCodeScreen', () => {
     it('displays the loaded surveyor code', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(
-                buildContext({ survey: buildSurvey({ surveyorCode: 'BAT123' }) }),
+                buildContext({ survey: buildSurvey() }),
             ),
         });
         renderWithActiveSurvey(<ShareCodeScreen />, service);
@@ -36,5 +36,14 @@ describe('ShareCodeScreen', () => {
         renderWithActiveSurvey(<ShareCodeScreen />, createMockService());
         fireEvent.press(screen.getByText('Return Home'));
         expect(mockNavigate).toHaveBeenCalledWith('Welcome');
+    });
+
+    it("tells the admin what surveyors who join will share, and when it's deleted", async () => {
+        const survey = buildSurvey({ expiresAt: new Date('2027-02-14T12:00:00Z') });
+        renderWithActiveSurvey(<ShareCodeScreen />, createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey })),
+        }));
+        expect(await screen.findByText(/Surveyors who join add their name and observations to this survey/)).toBeOnTheScreen();
+        expect(screen.getByText(/deleted automatically on 14 Feb 2027/)).toBeOnTheScreen();
     });
 });

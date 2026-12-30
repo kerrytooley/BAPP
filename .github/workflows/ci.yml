@@ -88,3 +88,24 @@ jobs:
           cache: pnpm
       - run: pnpm install
       - run: pnpm --filter @bapp/export test
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: pnpm install
+      - run: pnpm --filter @bapp/rules-tests test
+      - run: pnpm --filter @bapp/rules-tests mutants
+      # Firebase repositories against the emulator, under both rules sets.
+      - run: pnpm --filter @bapp/repository test:emulator
+      # The Release A migrations against the emulator.
+      - run: pnpm --filter @bapp/admin test

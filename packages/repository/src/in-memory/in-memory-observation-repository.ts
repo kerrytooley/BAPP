@@ -70,22 +70,22 @@ export class InMemoryObservationRepository implements ObservationRepository {
     return clone(observation);
   }
 
-  async findById(id: string): Promise<Observation | null> {
+  async findById(surveyId: string, id: string): Promise<Observation | null> {
     const o = this.store.get(id);
-    return o ? clone(o) : null;
+    return o && o.surveyId === surveyId ? clone(o) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Observation[]> {
     return [...this.store.values()].filter(o => o.surveyId === surveyId).map(clone);
   }
 
-  async findByLocationId(locationId: string): Promise<Observation[]> {
-    return this.getByLocationId(locationId).map(clone);
+  async findByLocationId(surveyId: string, locationId: string): Promise<Observation[]> {
+    return this.getByLocationId(locationId).filter(o => o.surveyId === surveyId).map(clone);
   }
 
-  async update(id: string, input: UpdateObservationInput): Promise<Observation> {
+  async update(surveyId: string, id: string, input: UpdateObservationInput): Promise<Observation> {
     const existing = this.store.get(id);
-    if (!existing) throw new Error(`Observation ${id} not found`);
+    if (!existing || existing.surveyId !== surveyId) throw new Error(`Observation ${id} not found`);
     const updated: Observation = { ...existing, ...input, updatedAt: new Date() };
     this.store.set(id, updated);
     this.notify(updated.locationId);
@@ -93,20 +93,20 @@ export class InMemoryObservationRepository implements ObservationRepository {
     return clone(updated);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(surveyId: string, id: string): Promise<void> {
     const existing = this.store.get(id);
+    if (!existing || existing.surveyId !== surveyId) return;
     this.store.delete(id);
-    if (existing) {
-      this.notify(existing.locationId);
-      this.notifySurvey(existing.surveyId);
-    }
+    this.notify(existing.locationId);
+    this.notifySurvey(existing.surveyId);
   }
 
-  subscribeByLocationId(locationId: string, callback: (observations: Observation[]) => void): Unsubscribe {
+  subscribeByLocationId(surveyId: string, locationId: string, callback: (observations: Observation[]) => void): Unsubscribe {
+    const scoped = (all: Observation[]) => callback(all.filter(o => o.surveyId === surveyId));
     if (!this.listeners.has(locationId)) this.listeners.set(locationId, new Set());
-    this.listeners.get(locationId)!.add(callback);
-    callback(this.getByLocationId(locationId).map(clone));
-    return () => { this.listeners.get(locationId)?.delete(callback); };
+    this.listeners.get(locationId)!.add(scoped);
+    scoped(this.getByLocationId(locationId).map(clone));
+    return () => { this.listeners.get(locationId)?.delete(scoped); };
   }
 
   subscribeBySurveyId(surveyId: string, callback: (observations: Observation[]) => void): Unsubscribe {

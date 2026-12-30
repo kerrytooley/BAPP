@@ -46,12 +46,12 @@ describe('InMemoryObservationRepository', () => {
   describe('findById', () => {
     it('returns the observation', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId, species: 'Noctule' });
-      const found = await repo.findById(created.id);
+      const found = await repo.findById(created.surveyId, created.id);
       expect(found!.species).toBe('Noctule');
     });
 
     it('returns null for unknown ID', async () => {
-      expect(await repo.findById('nope')).toBeNull();
+      expect(await repo.findById('survey-1', 'nope')).toBeNull();
     });
   });
 
@@ -70,7 +70,7 @@ describe('InMemoryObservationRepository', () => {
       await repo.create({ surveyId, locationId, surveyorId });
       await repo.create({ surveyId, locationId, surveyorId });
       await repo.create({ surveyId, locationId: 'loc-2', surveyorId });
-      const results = await repo.findByLocationId(locationId);
+      const results = await repo.findByLocationId('survey-1', locationId);
       expect(results).toHaveLength(2);
     });
   });
@@ -79,7 +79,7 @@ describe('InMemoryObservationRepository', () => {
     it('updates counts and timestamps', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId, seenCount: 1 });
       const lastSeen = new Date('2026-06-15T22:31:00Z');
-      const updated = await repo.update(created.id, {
+      const updated = await repo.update(created.surveyId, created.id, {
         seenCount: 3,
         heardCount: 5,
         lastSeenAt: lastSeen,
@@ -90,13 +90,13 @@ describe('InMemoryObservationRepository', () => {
 
     it('nulls optional fields', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId, notes: 'test' });
-      const updated = await repo.update(created.id, { notes: null });
+      const updated = await repo.update(created.surveyId, created.id, { notes: null });
       expect(updated.notes).toBeNull();
     });
 
     it('updates flight paths', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId });
-      const updated = await repo.update(created.id, {
+      const updated = await repo.update(created.surveyId, created.id, {
         flightPaths: [
           { id: 'fp-1', surface: 'frontView', points: [{ x: 0, y: 0 }, { x: 5, y: 10 }] },
           { id: 'fp-2', surface: 'boundary', points: [{ x: 3, y: 3 }, { x: 8, y: 12 }] },
@@ -108,15 +108,15 @@ describe('InMemoryObservationRepository', () => {
     });
 
     it('throws for unknown ID', async () => {
-      await expect(repo.update('nope', { seenCount: 1 })).rejects.toThrow();
+      await expect(repo.update('survey-1', 'nope', { seenCount: 1 })).rejects.toThrow();
     });
   });
 
   describe('delete', () => {
     it('removes the observation', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId });
-      await repo.delete(created.id);
-      expect(await repo.findById(created.id)).toBeNull();
+      await repo.delete(created.surveyId, created.id);
+      expect(await repo.findById(created.surveyId, created.id)).toBeNull();
     });
   });
 
@@ -124,14 +124,14 @@ describe('InMemoryObservationRepository', () => {
     it('fires immediately with current observations', async () => {
       await repo.create({ surveyId, locationId, surveyorId });
       const callback = vi.fn();
-      repo.subscribeByLocationId(locationId, callback);
+      repo.subscribeByLocationId('survey-1', locationId, callback);
       expect(callback).toHaveBeenCalledTimes(1);
       expect(callback.mock.calls[0][0]).toHaveLength(1);
     });
 
     it('fires on create', async () => {
       const callback = vi.fn();
-      repo.subscribeByLocationId(locationId, callback);
+      repo.subscribeByLocationId('survey-1', locationId, callback);
       await repo.create({ surveyId, locationId, surveyorId });
       expect(callback).toHaveBeenCalledTimes(2);
     });
@@ -139,8 +139,8 @@ describe('InMemoryObservationRepository', () => {
     it('fires on update', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId, seenCount: 0 });
       const callback = vi.fn();
-      repo.subscribeByLocationId(locationId, callback);
-      await repo.update(created.id, { seenCount: 5 });
+      repo.subscribeByLocationId('survey-1', locationId, callback);
+      await repo.update(created.surveyId, created.id, { seenCount: 5 });
       expect(callback).toHaveBeenCalledTimes(2);
       expect(callback.mock.calls[1][0][0].seenCount).toBe(5);
     });
@@ -148,15 +148,15 @@ describe('InMemoryObservationRepository', () => {
     it('fires on delete', async () => {
       const created = await repo.create({ surveyId, locationId, surveyorId });
       const callback = vi.fn();
-      repo.subscribeByLocationId(locationId, callback);
-      await repo.delete(created.id);
+      repo.subscribeByLocationId('survey-1', locationId, callback);
+      await repo.delete(created.surveyId, created.id);
       expect(callback).toHaveBeenCalledTimes(2);
       expect(callback.mock.calls[1][0]).toHaveLength(0);
     });
 
     it('stops after unsubscribe', async () => {
       const callback = vi.fn();
-      const unsub = repo.subscribeByLocationId(locationId, callback);
+      const unsub = repo.subscribeByLocationId('survey-1', locationId, callback);
       unsub();
       await repo.create({ surveyId, locationId, surveyorId });
       expect(callback).toHaveBeenCalledTimes(1);

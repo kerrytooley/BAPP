@@ -1,0 +1,11 @@
+{
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 18780 },
+    "storage": { "host": "127.0.0.1", "port": 18799 },
+    "hub": { "host": "127.0.0.1", "port": 18403 },
+    "logging": { "host": "127.0.0.1", "port": 18503 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  },
+  "storage": { "rules": "storage.rules" }
+}

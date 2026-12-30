@@ -53,28 +53,29 @@ export class InMemoryLocationRepository implements LocationRepository {
     return clone(location);
   }
 
-  async findById(id: string): Promise<Location | null> {
+  async findById(surveyId: string, id: string): Promise<Location | null> {
     const l = this.store.get(id);
-    return l ? clone(l) : null;
+    return l && l.surveyId === surveyId ? clone(l) : null;
   }
 
   async findBySurveyId(surveyId: string): Promise<Location[]> {
     return this.getBySurveyId(surveyId).map(clone);
   }
 
-  async update(id: string, input: UpdateLocationInput): Promise<Location> {
+  async update(surveyId: string, id: string, input: UpdateLocationInput): Promise<Location> {
     const existing = this.store.get(id);
-    if (!existing) throw new Error(`Location ${id} not found`);
+    if (!existing || existing.surveyId !== surveyId) throw new Error(`Location ${id} not found`);
     const updated: Location = { ...existing, ...input, updatedAt: new Date() };
     this.store.set(id, updated);
     this.notify(updated.surveyId);
     return clone(updated);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(surveyId: string, id: string): Promise<void> {
     const existing = this.store.get(id);
+    if (!existing || existing.surveyId !== surveyId) return;
     this.store.delete(id);
-    if (existing) this.notify(existing.surveyId);
+    this.notify(existing.surveyId);
   }
 
   subscribeBySurveyId(surveyId: string, callback: (locations: Location[]) => void): Unsubscribe {
