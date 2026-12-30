@@ -237,6 +237,17 @@ export function SurveyStatusScreen(): React.JSX.Element {
                         </Expandable>
                     );
                 })}
+                {context && (surveyors ?? []).length > 0 &&
+                    <Button
+                        size="medium"
+                        action="right arrow"
+                        label="Join survey as surveyor"
+                        onPress={() => navigation.navigate("Surveyor", {
+                            screen: "SelectSurveyorScreen",
+                            params: { surveyId },
+                        })}
+                    />
+                }
                 <Text style={styles.expiryNote}>Surveys are deleted automatically. Export your report before then to keep a copy.</Text>
                 {isAdmin &&
                     <TouchableOpacity testID="delete-survey" accessibilityRole="button" accessibilityLabel="Delete survey" hitSlop={8} onPress={() => setDeleteStage("confirm")}>

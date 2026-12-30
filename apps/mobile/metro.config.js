@@ -8,15 +8,22 @@ const config = getDefaultConfig(projectRoot);
 
 // Exclude .rnstorybook from bundling unless explicitly running Storybook
 const STORYBOOK_ENABLED = process.env.EXPO_PUBLIC_STORYBOOK === 'true';
-if (!STORYBOOK_ENABLED) {
-  const stubPath = path.resolve(projectRoot, 'stubs/storybook-stub.js');
-  config.resolver.resolveRequest = (context, moduleName, platform) => {
-    if (moduleName.includes('.rnstorybook') || moduleName.includes('rnstorybook')) {
-      return { filePath: stubPath, type: 'sourceFile' };
-    }
-    return context.resolveRequest(context, moduleName, platform);
-  };
-}
+const storybookStubPath = path.resolve(projectRoot, 'stubs/storybook-stub.js');
+
+// Jest 30 hoists pretty-format@30 to the root, and with hierarchical lookup disabled
+// Expo's dev HMR client would get it instead of its own nested ^29 copy and crash on launch.
+const expoDir = path.dirname(require.resolve('expo/package.json'));
+const expoPrettyFormat = require.resolve('pretty-format', { paths: [expoDir] });
+
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (!STORYBOOK_ENABLED && moduleName.includes('rnstorybook')) {
+    return { filePath: storybookStubPath, type: 'sourceFile' };
+  }
+  if (moduleName === 'pretty-format' && context.originModulePath.startsWith(expoDir + path.sep)) {
+    return { filePath: expoPrettyFormat, type: 'sourceFile' };
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
 
 // Watch all files within the monorepo so Metro picks up workspace package changes
 config.watchFolders = [workspaceRoot];
