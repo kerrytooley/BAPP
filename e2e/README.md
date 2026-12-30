@@ -27,6 +27,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
 | `smoke/patchy-signal.feature` | The phone loses signal: a survey set up offline is saved once the signal returns, and can then be joined from another phone; joining or reopening a survey offline asks the user to check their connection (not "not found"), and works when they retry with signal; setup done while offline reaches the admin once the signal returns. |
 | `smoke/slow-connection.feature` | With about 1.5s added to every round trip, a survey is set up, joined from another phone through to the end of setup (showing "Joining survey…" while the code is looked up), and reopened by the admin from another phone (showing "Opening survey…"). |
+| `smoke/join-link.feature` | On a different phone, the surveyor taps the survey link the admin shared (`bapp://j#<code>`, the app-scheme form of `https://join.bapp-app.com/j#<code>`), with BAPP open or closed: the survey opens for confirmation and they join. With no signal they're asked to check their connection and can retry. |
 
 ### Journeys
 
@@ -194,7 +195,10 @@ Then point the runner at the produced artifact:
 - `IOS_APP_PATH` → the built `BAPP.app` (under DerivedData / `ios/build`).
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
 
-If unset, the configs default to `e2e/apps/BAPP.app` / `e2e/apps/BAPP.apk`.
+If unset, the iOS config uses the app built by `build:e2e:ios`
+(`apps/mobile/ios/build/dd/Build/Products/Release-iphonesimulator/BAPP.app`) when it
+exists, else `e2e/apps/BAPP.app`; likewise Android uses
+`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, else `e2e/apps/BAPP.apk`.
 
 ## Running
 
@@ -241,6 +245,49 @@ decode the images.
 The runner starts its own Appium server on port 4723, so stop any Appium you
 started by hand first. The Release build embeds the JS bundle, so rebuild the
 app after changing app code.
+
+### Fast loop for one failing scenario
+
+A full smoke run takes about 13 minutes. While troubleshooting, run only the
+scenario you're working on:
+
+1. **Keep the emulators running** in another terminal, so each run skips their
+   start-up (the runner reuses them):
+   `cd firebase && npx firebase emulators:start --only auth,firestore,storage --project bapp-ca44b`
+2. **Tag the scenario** `@focus` in its `.feature` file (don't commit the tag).
+3. **Run the focused scenarios**. This stops at the first failure, and uses the
+   app built by `build:e2e:ios` when `IOS_APP_PATH` isn't set:
+
+   ```
+   IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   ```
+
+   `test:android:focus` does the same on Android. To narrow it further, add
+   `--spec features/…/x.feature` so the other feature files aren't loaded.
+4. **Rebuild only after app changes.** Changes to steps, flows or support code
+   take effect on the next run without a rebuild.
+
+`E2E_FAIL_FAST=1` on its own stops any run at its first failing scenario.
+
+**Reading the app's logs after a run (iOS).** The simulator keeps only errors
+by default. Keep the app's debug lines (the `[firebase]` repository log) once
+per simulator, then read them back after any run:
+
+```
+xcrun simctl spawn booted log config --subsystem com.facebook.react.log --mode "level:debug,persist:debug"
+xcrun simctl spawn booted log show --last 20m --style compact --debug --info \
+  --predicate 'subsystem == "com.facebook.react.log"' > /tmp/app.log
+```
+
+Each app launch is a new process (`BAPP[pid:…]`), so a scenario's lines can be
+picked out by pid and time. A `log stream` started before the run misses
+lines, because Appium relaunches the app between scenarios.
+
+Most of a scenario's time goes on its setup steps, for example `Given an admin
+has set up the survey …`, which drives the whole admin flow on screen. Seeding
+those surveys straight into the emulator is planned. It will be done only for
+data whose creation through the app is already covered by another feature
+(e.g. `create-survey.feature`).
 
 ### The Firebase emulators
 

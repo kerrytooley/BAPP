@@ -21,7 +21,8 @@ import { WelcomeBackScreen } from "@screens/Surveyor/WelcomeBackScreen";
 export type StepMode = "resume" | "edit";
 
 export type SurveyorStackParamList = {
-    InputCodeScreen: undefined,
+    /** linkCode: from a survey link; linkAt: when it was opened, so each tap joins once. */
+    InputCodeScreen: { linkCode?: string; linkAt?: number } | undefined,
     /** returning: opened from the recent surveys menu; surveyorId: who last used it on this device. */
     CodeConfirmationScreen: { surveyId: string, returning?: boolean, surveyorId?: string }
     WelcomeBackScreen: { surveyId: string, surveyorId: string }

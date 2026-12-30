@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import type { NavigationState, PartialState } from '@react-navigation/native';
 import { useFonts, OleoScript_700Bold } from '@expo-google-fonts/oleo-script';
 import { OpenSans_400Regular, OpenSans_600SemiBold } from '@expo-google-fonts/open-sans';
 import { ArchivoBlack_400Regular } from '@expo-google-fonts/archivo-black';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
-import { RootNavigator } from '@navigators/index';
+import { RootNavigator, type RootStackParamList } from '@navigators/index';
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SurveyServiceProvider } from '@services/surveyServiceContext';
@@ -16,6 +16,7 @@ import { ActiveSurveyProvider } from '@services/ActiveSurveyProvider';
 import { LoadingOverlayProvider } from '@services/LoadingOverlayProvider';
 import { useFirebaseService } from './src/hooks/useFirebaseService';
 import { FirebaseConnectionError } from '@components/FirebaseConnectionError';
+import { useJoinLinks } from './src/hooks/useJoinLinks';
 
 type AnyNavigationState = NavigationState | PartialState<NavigationState>;
 
@@ -37,10 +38,23 @@ export function findActiveSurveyId(state: AnyNavigationState | undefined): strin
   return params?.surveyId;
 }
 
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+/** A survey link opens the surveyor's code screen, which joins with the code. */
+function openJoinLink(code: string): void {
+  navigationRef.navigate('Surveyor', { screen: 'InputCodeScreen', params: { linkCode: code, linkAt: Date.now() } });
+}
+
 export default function App(): React.JSX.Element | null {
   const [fontsLoaded] = useFonts({ OleoScript_700Bold, OpenSans_400Regular, OpenSans_600SemiBold, ArchivoBlack_400Regular });
   const { service, ready, failed, error, retry } = useFirebaseService();
   const [activeSurveyId, setActiveSurveyId] = useState<string | undefined>(undefined);
+  // A link can arrive before the navigator is ready (it launched the app); keep it until then.
+  const pendingLink = useRef<string | null>(null);
+  useJoinLinks((code) => {
+    if (navigationRef.isReady()) openJoinLink(code);
+    else pendingLink.current = code;
+  });
 
   if (!fontsLoaded || !ready) return null;
 
@@ -48,6 +62,12 @@ export default function App(): React.JSX.Element | null {
     <FirebaseConnectionError onRetry={retry} detail={__DEV__ ? error?.message : undefined} />
   ) : (
     <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        const code = pendingLink.current;
+        pendingLink.current = null;
+        if (code) openJoinLink(code);
+      }}
       onStateChange={(state) => setActiveSurveyId(findActiveSurveyId(state))}
     >
       <ActiveSurveyProvider surveyId={activeSurveyId}>

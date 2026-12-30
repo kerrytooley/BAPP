@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Upload as Export } from "@components/Common/Icons"
 import { Share } from "react-native";
 import { SkeletonBlock } from "@components/Display/Skeleton";
+import { joinLinkFor } from "@services/joinLinks";
 
 export interface CodeShareProps {
     value?: string;
@@ -12,11 +13,11 @@ export interface CodeShareProps {
 
 export const shareSurveyCode = async (code: string | undefined, codeType: 'admin' | 'surveyor' = 'surveyor') => {
     try {
-        const message = codeType === 'surveyor' ?
-            `Join my survey! 🦇 \n\n` +
-            `Download or open the BAPP app and join my survey as a surveyor. \n\n` +
-            `Enter this code to join: ${code} \n\n` +
-            `Download the BAPP app: https://example.com`
+        // Surveyor codes go out as a link that opens BAPP and joins; admin codes never do.
+        const message = codeType === 'surveyor' && code ?
+            `Join my bat survey in BAPP 🦇\n\n` +
+            `Tap to join: ${joinLinkFor(code)}\n\n` +
+            `Or open BAPP, choose Join as Surveyor and enter the code ${code}`
             : `Here is your BAPP admin code: ${code}`
         await Share.share({ message })
     } catch (e) {
