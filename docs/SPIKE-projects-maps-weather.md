@@ -8,6 +8,16 @@
 >
 > Review comments are best left on the PR, one thread per option ID (e.g. `M-3c`, `W-2a`).
 
+## Claimed work
+
+**Check this table before starting on an option, and add a row when you do.** Options marked 🔒 below are being built on the branch listed here.
+
+| Options | Claimed by | Status | What it covers | Likely to conflict with |
+|---|---|---|---|---|
+| **M-3e**, **W-1** | `feature/dusk-dawn-times` (@kerrytooley) | In progress since 31 Dec 2026. Built, not yet pushed; PR to follow | Dusk/dawn picker on the survey details form that fills in start, sunset/sunrise and end times. Bundles GB outcode centroids from OS Code-Point Open (`apps/mobile/src/data/outcodes.json`), which M-3b can reuse to centre its map | Changes to `CreateSurvey.tsx`, `TimePickerInput.tsx`, `DatePickerInput.tsx` or `InputField.tsx` |
+
+Not claimed: the rest of Wave 1 (**M-1a**, **M-1c**) and switching W-1 to use the dropped pin (Wave 3).
+
 *Research date: December 2026. Prices and terms need re-checking before you commit to anything.*
 
 *Codebase citations are plain-text paths taken from `feature/loading-feedback`, which descends from `main` @ `7e60a3d`; `main` has since moved to `192f558` (#38, join-link hosting). Statements about the **Release 0** (code logging) and **Release A** (membership, retention, controller split) privacy work come from the PR review. That work is not yet pushed to GitHub, so it could not be checked against code here; it is marked "(Release A)" where relied on.*
@@ -202,7 +212,7 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 | M-2d | MapLibre + licensed imagery or OS tiles | 4 | 3 | 3 | Med | −1 | ❌ | Only if F-7c is chosen |
 | M-3a | Site location as postcode text | — | — | 3 | — | — | — | Today |
 | M-3b | **Pin drop / drag on a map**, saved to `site/details` | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** risk Med→Low. Survey data under the processor terms, protected by the membership rules |
-| M-3e | **Bundled UK outcode centroids** (~3k entries) to centre the map | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** promoted. Works offline and sends nothing to a third party. **Check the ONS licence** (it may include Royal Mail/OS terms) |
+| M-3e 🔒 | **Bundled UK outcode centroids** (~3k entries) to centre the map | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** promoted. Works offline and sends nothing to a third party. **Check the ONS licence** (it may include Royal Mail/OS terms) |
 | M-3c | Places search (Autocomplete + Details) via an App Check proxy | 3 | 1 | 3 | Med | 2 | ⏸ | **Rev 2:** U 4→3, deferred. Needs a Function and Google's 30-day coordinate-caching rule. §3.2, §3.4 |
 | M-3d | Google Geocoding of the postcode | 2 | 1 | 3 | Med | 3 | ⏸ | **Rev 2:** M-3e is better |
 | M-3f | OS Places API | 3 | 3 | 3 | Low | 0 | ⏸ | Outside the OS free credit |
@@ -231,7 +241,7 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| W-1 | **Sunset / sunrise** with `suncalc` (offline, free), from the outcode centroid (M-3e) and later the pin | 1 | 1 | 5 | Low | 8 | ✅ | Pre-fills the manual field. §4.5 |
+| W-1 🔒 | **Sunset / sunrise** with `suncalc` (offline, free), from the outcode centroid (M-3e) and later the pin | 1 | 1 | 5 | Low | 8 | ✅ | Pre-fills the manual field. §4.5 |
 | W-2a | **Apple WeatherKit** via proxy (free with the Apple Developer Program, 500k calls/month; serves Android too) | 3 | 1 | 5 | Med | 6 | ✅ | Recommended free provider. Attribution required; storage terms not yet read. A new sub-processor clause is being drafted. §4.6 |
 | W-2b | Met Office DataHub (free 360 calls/day) | 2 | 1 | 4 | Low | 5 | ➕ | UK authoritative; probably no cloud cover. **The only free option callable without Functions** (W-3a) |
 | W-2c | OpenWeatherMap One Call (1,000 calls/day free; card required) | 3 | 1 | 4 | Med | 4 | ➕ | ODbL share-alike needs checking |
@@ -275,7 +285,7 @@ flowchart LR
 | Wave | Contents (IDs) | Size | Why here | Unlocks |
 |---|---|---|---|---|
 | **0. Privacy release** (in progress) | Release 0/A, with **F-6 EXIF stripping pulled in** | — | Applies to today's app; settles rules, region, retention and controller | Everything |
-| **1. Quick wins** | **M-1a + M-1c** directions with a choice of maps app; **M-3e** bundled outcode centroids; **W-1** sunset/sunrise from the centroid | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
+| **1. Quick wins** | **M-1a + M-1c** directions with a choice of maps app; 🔒 **M-3e** bundled outcode centroids and **W-1** sunset/sunrise from the centroid ([claimed](#claimed-work)) | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
 | **2. Projects** | **P-1e** `projectId` + `site/details`; **P-3b** "Add another visit" (includes P-4a); **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice; **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
 | **3. Pin drop** | Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a); **M-3b** pin into `site/details`; **M-4** grid reference; **M-1b** directions by coordinates; W-1 switched to the pin; **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
 | **4. Weather** | **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
