@@ -23,3 +23,12 @@ Feature: Capturing survey details
     When the admin enters the postcode "SW1A 1AA"
     And the admin continues
     Then nothing is saved and the admin stays on the create survey screen
+
+  Scenario: Admin fills in the times for a dusk survey
+    Given the create survey screen is open
+    When the admin enters the survey name "Dusk count"
+    And the admin enters the postcode "SW1A 1AA"
+    And the admin picks a survey date
+    And the admin chooses a dusk survey
+    And the admin continues
+    Then the survey is saved starting 15 minutes before sunset and ending 90 minutes after

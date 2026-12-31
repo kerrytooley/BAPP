@@ -3,8 +3,9 @@ jest.mock('@react-navigation/native', () =>
 );
 
 import { View } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import type { ReactElement } from 'react';
-import { act, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
 import { loadRecentSurveys } from '@services/recentSurveys';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -305,6 +306,165 @@ describe('CreateSurvey', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describe('CreateSurvey dusk and dawn times', () => {
+    const LONDON = 'SW1A 1AA';
+    const CREDIT = /Contains Ordnance Survey data/;
+    const existing = (overrides = {}) => buildSurvey({
+        name: 'Dusk count',
+        postcode: LONDON,
+        date: new Date(2099, 5, 21),
+        startTime: new Date(2099, 5, 21, 20, 0),
+        sunsetTime: new Date(2099, 5, 21, 20, 30),
+        endTime: new Date(2099, 5, 21, 22, 0),
+        ...overrides,
+    });
+
+    const setPostcode = (postcode: string) =>
+        fireEvent.changeText(screen.getByPlaceholderText('Input survey postcode'), postcode);
+    const choose = (label: 'Dusk' | 'Dawn') => fireEvent.press(screen.getByRole('radio', { name: label }));
+    const pick = (testID: string, value: Date) => {
+        fireEvent.press(screen.getByTestId(testID));
+        fireEvent(screen.UNSAFE_getByType(DateTimePicker), 'change', { type: 'set' }, value);
+        fireEvent.press(screen.getByTestId(testID));
+    };
+    const setDate = (month: number, day: number) => pick('survey-date-input', new Date(2099, month, day));
+    const setStart = (hours: number, minutes: number) =>
+        pick('survey-start-time-input', new Date(2099, 5, 21, hours, minutes));
+    const shownTime = (field: 'start' | 'sunset' | 'end') =>
+        within(screen.getByTestId(`survey-${field}-time-input`)).getByText(/^(\d\d:\d\d|HH:MM)$/).props.children;
+    const shownTimes = () => [shownTime('start'), shownTime('sunset'), shownTime('end')];
+
+    const openNew = () => renderWithService(<CreateSurvey />, createMockService());
+    const openExisting = async (overrides = {}) => {
+        setRouteParams({ surveyId: 'survey-1', editing: true });
+        renderWithActiveSurvey(<CreateSurvey />, createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey: existing(overrides) })),
+        }));
+        await waitFor(() => expect(screen.getByDisplayValue('Dusk count')).toBeOnTheScreen());
+    };
+
+    it('fills nothing in until a type is chosen', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        expect(shownTimes()).toEqual(['HH:MM', 'HH:MM', 'HH:MM']);
+        expect(screen.getByText('Sunrise/Sunset Time')).toBeOnTheScreen();
+        expect(screen.queryByText(CREDIT)).toBeNull();
+    });
+
+    it('says what is missing, then fills the times in once it is added', () => {
+        openNew();
+        choose('Dusk');
+        expect(screen.getByText('Add the full postcode and the date to fill in the times.')).toBeOnTheScreen();
+        setPostcode(LONDON);
+        expect(screen.getByText('Add the date to fill in the times.')).toBeOnTheScreen();
+        setDate(5, 21);
+
+        expect(shownTimes()).not.toContain('HH:MM');
+        expect(screen.queryByText(/to fill in the times/)).toBeNull();
+        expect(screen.getByText('Sunset Time')).toBeOnTheScreen();
+        expect(screen.getByText('15 minutes before sunset')).toBeOnTheScreen();
+        expect(screen.getByText('1 hr 30 min after sunset')).toBeOnTheScreen();
+        expect(screen.getByText(CREDIT)).toBeOnTheScreen();
+    });
+
+    it('asks for times to be entered where they cannot be calculated', () => {
+        openNew();
+        choose('Dusk');
+        setDate(5, 21);
+        expect(screen.getByText('Add the full postcode to fill in the times.')).toBeOnTheScreen();
+        setPostcode('BT1 1AA');
+        expect(screen.getByText("Times can't be calculated for this postcode. Enter them yourself.")).toBeOnTheScreen();
+        expect(shownTimes()).toEqual(['HH:MM', 'HH:MM', 'HH:MM']);
+    });
+
+    it('leaves the other times alone when one is edited, and updates its info text', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        choose('Dusk');
+        const [, sunset, end] = shownTimes();
+        const [hours, minutes] = sunset.split(':').map(Number);
+        setStart(hours, minutes - 8);
+
+        expect(shownTimes().slice(1)).toEqual([sunset, end]);
+        expect(screen.getByText('8 minutes before sunset')).toBeOnTheScreen();
+        expect(screen.queryByText('15 minutes before sunset')).toBeNull();
+    });
+
+    it('keeps an edited time, and recalculates the rest, when the date changes', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        choose('Dusk');
+        const summer = shownTimes();
+        setStart(20, 0);
+        setDate(11, 21);
+
+        expect(shownTime('start')).toBe('20:00');
+        expect(shownTime('sunset')).toMatch(/^15:/);
+        expect(shownTime('end')).not.toBe(summer[2]);
+    });
+
+    it('clears calculated times when the postcode moves somewhere they cannot be calculated', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        choose('Dusk');
+        setStart(20, 0);
+        setPostcode('BT1 1AA');
+        expect(shownTimes()).toEqual(['20:00', 'HH:MM', 'HH:MM']);
+    });
+
+    it('replaces every time, edits included, when switching between dusk and dawn', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        choose('Dusk');
+        setStart(20, 0);
+        choose('Dawn');
+
+        expect(shownTime('start')).toMatch(/^03:/);
+        expect(shownTime('sunset')).toMatch(/^04:/);
+        expect(screen.getByText('Sunrise Time')).toBeOnTheScreen();
+        expect(screen.getByText('1 hr 30 min before sunrise')).toBeOnTheScreen();
+        expect(screen.getByText('15 minutes after sunrise')).toBeOnTheScreen();
+    });
+
+    it('keeps times entered before a type is chosen', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        setStart(20, 0);
+        choose('Dusk');
+        expect(shownTime('start')).toBe('20:00');
+        expect(shownTime('sunset')).toMatch(/^21:/);
+    });
+
+    it('keeps saved times when editing a survey, and offers the calculated ones', async () => {
+        await openExisting();
+        expect(screen.getByRole('radio', { name: 'Dusk' })).toBeSelected();
+        setDate(11, 21);
+        expect(shownTimes()).toEqual(['20:00', '20:30', '22:00']);
+        expect(screen.getByText(/^Calculated sunset is 15:\d\d\.$/)).toBeOnTheScreen();
+
+        fireEvent.press(screen.getByText('Use calculated times'));
+        expect(shownTime('sunset')).toMatch(/^15:/);
+        expect(screen.getByText('15 minutes before sunset')).toBeOnTheScreen();
+        expect(screen.queryByText('Use calculated times')).toBeNull();
+    });
+
+    it('recognises a saved dawn survey', async () => {
+        await openExisting({
+            startTime: new Date(2099, 5, 21, 3, 0),
+            sunsetTime: new Date(2099, 5, 21, 4, 40),
+            endTime: new Date(2099, 5, 21, 5, 0),
+        });
+        expect(screen.getByRole('radio', { name: 'Dawn' })).toBeSelected();
+        expect(screen.getByText('20 minutes after sunrise')).toBeOnTheScreen();
     });
 });
 

@@ -3,6 +3,7 @@ jest.mock('@react-navigation/native', () =>
 );
 
 import { loadFeature, defineFeature } from 'jest-cucumber';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
 import { recordTermsAccepted } from '@services/legal';
@@ -113,6 +114,38 @@ defineFeature(feature, (test) => {
       expect(service.createSurvey).not.toHaveBeenCalled();
       expect(service.updateSurvey).not.toHaveBeenCalled();
       expect(mockNavigate).not.toHaveBeenCalled();
+    });
+  });
+
+  test('Admin fills in the times for a dusk survey', ({ given, when, and, then }) => {
+    openCreateSurvey(given);
+
+    when(/^the admin enters the survey name "(.*)"$/, (name: string) => {
+      fireEvent.changeText(screen.getByPlaceholderText('Input survey name'), name);
+    });
+
+    and(/^the admin enters the postcode "(.*)"$/, (postcode: string) => {
+      fireEvent.changeText(screen.getByPlaceholderText('Input survey postcode'), postcode);
+    });
+
+    and('the admin picks a survey date', () => {
+      fireEvent.press(screen.getByTestId('survey-date-input'));
+      fireEvent(screen.UNSAFE_getByType(DateTimePicker), 'change', { type: 'set' }, new Date(2099, 4, 1));
+    });
+
+    and('the admin chooses a dusk survey', () => {
+      fireEvent.press(screen.getByRole('radio', { name: 'Dusk' }));
+    });
+
+    and('the admin continues', () => {
+      fireEvent.press(screen.getByText('Continue'));
+    });
+
+    then('the survey is saved starting 15 minutes before sunset and ending 90 minutes after', async () => {
+      await waitFor(() => expect(service.updateSurvey).toHaveBeenCalled());
+      const { startTime, sunsetTime, endTime } = service.updateSurvey.mock.calls[0][1];
+      expect(sunsetTime!.getTime() - startTime!.getTime()).toBe(15 * 60_000);
+      expect(endTime!.getTime() - sunsetTime!.getTime()).toBe(90 * 60_000);
     });
   });
 });

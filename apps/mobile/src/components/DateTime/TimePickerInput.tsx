@@ -7,6 +7,8 @@ import { formatTime } from "@utils/dateTimeUtils";
 
 export interface TimePickerInputProps {
     fieldLabel: string;
+    /** Small text beside the label, e.g. "15 minutes before sunset". */
+    info?: string | null;
     value?: Date;
     onChange?: (time: Date) => void;
     onOpen?: () => void;
@@ -17,6 +19,7 @@ export interface TimePickerInputProps {
 
 export const TimePickerInput = ({
     fieldLabel,
+    info,
     value,
     onChange,
     onOpen,
@@ -50,6 +53,7 @@ export const TimePickerInput = ({
         <View style={[styles.field, style]}>
             <View style={styles.inputTitle}>
                 <Text style={styles.inputTitleText}>{fieldLabel}</Text>
+                {!!info && <Text style={styles.info}>{info}</Text>}
             </View>
             <TouchableOpacity testID={testID} style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
                 <Text style={[styles.inputText, !value && styles.placeholder]}>
@@ -84,14 +88,21 @@ const styles = StyleSheet.create({
     inputTitle: {
         paddingVertical: 8,
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        columnGap: 8,
         alignSelf: 'flex-start',
-        alignItems: 'flex-start',
+        alignItems: 'baseline',
     },
     inputTitleText: {
         ...textStyles.inputTitleText,
         textTransform: 'uppercase',
         color: colours.inputTitle,
         textAlign: 'left',
+    },
+    info: {
+        ...textStyles.inputText,
+        fontSize: fonts.size.sm,
+        color: colours.inputTitle,
     },
     inputBox: {
         alignSelf: 'stretch',
