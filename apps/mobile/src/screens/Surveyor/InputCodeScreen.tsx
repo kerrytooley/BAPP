@@ -76,7 +76,7 @@ export function InputCodeScreen(): React.JSX.Element {
                     <View style={styles.content}>
                         <ScreenHeader navigation={navigation} />
                         <PadlockIllustration width={180} height={180} style={styles.illustration} />
-                        <Title title="Input Survey Code" subtitle="Join survey by entering code shared by lead surveyor" />
+                        <Title title="Input Survey Code" subtitle="Join a survey by entering the code shared by your survey admin" />
 
                         <CodeInput testID="survey-code-input" placeholder="XXXXXX" value={code} onChangeText={handleChangeCode} error={showCodeError ? codeError : joinError} />
                     </View>

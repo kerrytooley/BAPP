@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
         gap: 24,
     },
     footerLink: {
-        ...textStyles.inputText,
-        color: colours.light,
+        ...textStyles.info,
+        color: colours.placeholderText,
         textDecorationLine: "underline",
     },
 })

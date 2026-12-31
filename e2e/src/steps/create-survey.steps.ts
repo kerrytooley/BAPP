@@ -50,6 +50,10 @@ Then(/^the error "(.*)" is shown$/, async (message: string) => {
 
 Then('an admin code is shown to keep safe', saveAdminCode);
 
+Then('the admin is warned what the admin code gives access to', async () => {
+    await expect(saveAdminCodeScreen.accessWarning()).toBeDisplayed();
+});
+
 When('the admin continues past the admin code', async () => {
     await tap(saveAdminCodeScreen.continue());
 });
@@ -73,6 +77,10 @@ Then('a shareable surveyor code is displayed', captureSurveyorCode);
 Then('the surveyor code differs from the admin code', async () => {
     expect(state.surveyCode).not.toEqual(state.adminCode);
     await expect(shareCodeScreen.returnHome()).toBeDisplayed();
+});
+
+Then("the admin is told when the survey's data will be deleted", async () => {
+    await expect(shareCodeScreen.deletionNotice()).toBeDisplayed();
 });
 
 // Proves the build is wired to the emulator, not the in-memory backend or the

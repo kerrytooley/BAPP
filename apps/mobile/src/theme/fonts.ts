@@ -81,5 +81,12 @@ export const textStyles = {
         letterSpacing: 0,
         textAlign: 'left',
         color: colours.placeholderText
-    }
+    },
+    info: {
+        fontFamily: fonts.family.body,
+        fontSize: fonts.size.sm,
+        letterSpacing: 0,
+        textAlign: 'left',
+        color: colours.placeholderText
+    },
 } as const;

@@ -32,6 +32,7 @@ export const saveAdminCodeScreen = {
     heading: () => byText('Save Your Admin Code'),
     // CodeShare sets accessibilityLabel to the code value, so locate it by testID.
     code: () => byTestId('survey-code'),
+    accessWarning: () => byLabelPrefix('Anyone with the admin code can edit or delete this survey'),
     continue: () => byId('Continue'),
 };
 
@@ -74,6 +75,7 @@ export const reviewScreen = {
 
 export const shareCodeScreen = {
     code: () => byTestId('survey-code'),
+    deletionNotice: () => byLabelPrefix('All data from this survey will be deleted on '),
     returnHome: () => byId('Return Home'),
 };
 

@@ -10,8 +10,6 @@ import { fonts, textStyles } from "@theme/fonts";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSurveyCodes } from "../../hooks/useSurveyCodes";
-import { useActiveSurvey } from "@services/ActiveSurveyProvider";
-import { formatDeletionDate } from "@services/legal";
 import { CodeShare } from "@components/Interactive/CodeShare";
 import KeyIllustration from "@assets/illustrations/key.svg"
 
@@ -21,20 +19,14 @@ export function SaveAdminCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { surveyId } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
     const adminCode = useSurveyCodes(surveyId).codes?.adminCode;
-    const { context } = useActiveSurvey();
 
     return (
         <View style={screen.justifyScreen}>
             <View style={{ width: "100%" }}>
                 <ScreenHeader navigation={navigation} />
                 <KeyIllustration width={180} height={180} style={styles.illustration} />
-                <Title title="Save Your Admin Code" subtitle="Keep this admin code safe. You'll need it later to access your survey results." />
-                <Text style={styles.hint}>Don't share this code. You'll get a different code later on to invite your surveyors to join. </Text>
-                <Text style={styles.hint}>
-                    {context?.survey.expiresAt
-                        ? `This survey is deleted automatically on ${formatDeletionDate(context.survey.expiresAt)}. Download the report before then to keep a copy.`
-                        : "Surveys are deleted automatically. Download the report to keep a copy."}
-                </Text>
+                <Title title="Save Your Admin Code" subtitle="Use this code to access your admin console if you delete or wipe the app. Active surveys are found in the side menu of the homepage." />
+                <Text style={styles.hint}>Anyone with the admin code can edit or delete this survey, and export the results. Surveyors will receive a different link to join.</Text>
             </View>
             <View style={styles.content}>
                 <CodeShare value={adminCode} codeType="admin" />
@@ -74,5 +66,5 @@ const styles = StyleSheet.create({
         color: colours.light,
         textAlign: "left",
         paddingTop: 24
-    },
+    }
 });
