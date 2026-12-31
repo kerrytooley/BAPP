@@ -18,6 +18,7 @@ Feature: Admin creates a survey
     Then a shareable surveyor code is displayed
     And the surveyor code differs from the admin code
     And the survey is saved in the Firebase emulator
+    And the saved survey has the same shape as a seeded one
 
   Scenario: Survey details are validated before continuing
     Given the app is open on the welcome screen

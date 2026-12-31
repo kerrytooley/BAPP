@@ -5,9 +5,7 @@ Feature: Drawing flight paths
   So that the report shows where it flew
 
   Background:
-    Given an admin has set up the survey "Boundary walk" in "SW1A 1AA" with a red line boundary and lead surveyor "Alice" pinned on it
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Boundary walk" in "SW1A 1AA" has been set up with a red line boundary and lead surveyor "Alice" pinned on it
     And the lead surveyor "Alice" has joined and is on the survey screen
 
   Scenario: Surveyor draws an overhead flight path

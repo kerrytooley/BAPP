@@ -26,9 +26,7 @@ Feature: Using the app on a slow connection
     Then the survey setup is complete
 
   Scenario: An admin reopens a survey from another phone on a slow connection
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the admin opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     When the admin enters their admin code
     Then the app shows "Opening survey…" while it loads
     And the survey status shows the survey "Dusk count - SW1A 1AA"

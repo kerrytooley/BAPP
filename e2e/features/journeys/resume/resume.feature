@@ -5,9 +5,7 @@ Feature: Leaving and returning to a survey
   So that I pick up where I left off
 
   Background:
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
 
   Scenario: Surveyor returns part-way through setup
     Given the lead surveyor "Alice" has joined and entered the start weather

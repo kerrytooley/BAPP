@@ -20,9 +20,7 @@ Feature: Using the app with patchy mobile signal
     Then the survey details "Dusk count - SW1A 1AA" are shown for confirmation
 
   Scenario: A surveyor with no signal is asked to check their connection, then joins once it returns
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     And the phone loses signal
     When the surveyor chooses to join as a surveyor
     And enters the shared surveyor code
@@ -32,9 +30,7 @@ Feature: Using the app with patchy mobile signal
     Then the survey details "Dusk count - SW1A 1AA" are shown for confirmation
 
   Scenario: An admin with no signal is asked to check their connection, then reopens the survey once it returns
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the admin opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     And the phone loses signal
     When the admin enters their admin code
     Then the admin sees "Couldn't load the survey"
@@ -43,9 +39,7 @@ Feature: Using the app with patchy mobile signal
     Then the survey status shows the survey "Dusk count - SW1A 1AA"
 
   Scenario: Setup done while the signal drops out reaches the admin once it returns
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     When the surveyor chooses to join as a surveyor
     And enters the shared surveyor code
     And the surveyor confirms the survey they are joining

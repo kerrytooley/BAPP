@@ -4,9 +4,7 @@ Feature: Surveyor joins a survey from a link
   So that BAPP opens and joins the survey without me typing a code
 
   Background:
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
 
   Scenario: Tapping the link with BAPP open joins the survey
     When the surveyor taps the survey link the admin shared

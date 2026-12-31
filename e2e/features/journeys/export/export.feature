@@ -8,9 +8,7 @@ Feature: Exporting the survey report
   # system; on Android only the share sheet is checked.
   @ios-only
   Scenario: Admin downloads a report with images, a spreadsheet and the flight paths
-    Given an admin has set up the survey "Boundary walk" in "SW1A 1AA" with a red line boundary and lead surveyor "Alice" pinned on it
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Boundary walk" in "SW1A 1AA" has been set up with a red line boundary and lead surveyor "Alice" pinned on it
     And the lead surveyor "Alice" has completed every setup step
     And the surveyor starts a "Common Pipistrelle" observation
     And draws an overhead flight path on the red line boundary
@@ -42,9 +40,7 @@ Feature: Exporting the survey report
 
   @android-only
   Scenario: Admin shares the survey report
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the admin opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     And the admin reopens the survey with their admin code
     When the admin exports the survey report
     Then the share sheet opens
