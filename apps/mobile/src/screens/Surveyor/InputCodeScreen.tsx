@@ -33,15 +33,15 @@ export function InputCodeScreen(): React.JSX.Element {
 
     const join = useAsyncAction(async (value: string) => {
         try {
-            logEvent(`Joining survey with surveyor code "${value}"`);
+            logEvent('Joining survey with a surveyor code');
             const surveyContext = await service.joinSurvey(value);
             void recordRecentSurvey(surveyContext.survey, "surveyor");
 
-            logEvent(`Joined survey ${surveyContext.survey.id} using surveyor code "${value}"`);
+            logEvent(`Joined survey ${surveyContext.survey.id} using a surveyor code`);
             navigation.navigate('CodeConfirmationScreen', { surveyId: surveyContext.survey.id });
         } catch (e) {
             haptics.error();
-            reportError(e, `Error joining survey for surveyor code "${value}"`);
+            reportError(e, 'Error joining survey with a surveyor code');
             setJoinError(e instanceof SurveyNotFoundError ? NO_SURVEY_MESSAGE : JOIN_FAILED_MESSAGE);
         }
     }, { loadingMessage: "Joining survey…" });

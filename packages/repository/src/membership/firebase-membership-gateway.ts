@@ -53,6 +53,27 @@ function beforeDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Pauses between tries of a server read that came back `unavailable`. */
+const RETRY_DELAYS_MS = [250, 500, 1_000, 2_000];
+
+/**
+ * A server read, tried again while it comes back `unavailable` and there's
+ * time before `deadline`: just after launch Firestore can answer `unavailable`
+ * before its connection is up. Offline, the last `unavailable` is thrown.
+ */
+async function readBeforeDeadline<T>(read: () => Promise<T>, deadline: number): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await beforeDeadline(read(), deadline);
+    } catch (error) {
+      const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+      if (errorCode(error) !== 'unavailable' || Date.now() + delay >= deadline) throw error;
+      repoLog(`code lookup: server unavailable, trying again in ${delay}ms`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 /**
  * Membership against Firestore (FIREBASE_ARCHITECTURE.md, "Survey membership"):
  * `joinCodes/{code}` resolves a code; a join is one batch of the device's
@@ -100,7 +121,7 @@ export class FirebaseMembershipGateway implements MembershipGateway {
   /** Server-only: a cached "no such code" could be stale, and codes must be checked against what's live. */
   async lookup(code: string): Promise<CodeTarget | null> {
     const deadline = Date.now() + this.lookupTimeoutMs;
-    const snap = await beforeDeadline(getDocFromServer(doc(getDb(), 'joinCodes', code)), deadline).catch((error: unknown) => {
+    const snap = await readBeforeDeadline(() => getDocFromServer(doc(getDb(), 'joinCodes', code)), deadline).catch((error: unknown) => {
       repoLog(`code lookup failed: ${describeError(error)}`);
       throw error;
     });
@@ -129,8 +150,8 @@ export class FirebaseMembershipGateway implements MembershipGateway {
   /** 1.0 surveys keep their codes on the survey document. Denied once the membership rules are live: treated as no match. */
   private async legacyQuery(field: 'adminCode' | 'surveyorCode', code: string, deadline: number): Promise<string | null> {
     try {
-      const snap = await beforeDeadline(
-        getDocsFromServer(query(collection(getDb(), 'surveys'), where(field, '==', code), limit(1))),
+      const snap = await readBeforeDeadline(
+        () => getDocsFromServer(query(collection(getDb(), 'surveys'), where(field, '==', code), limit(1))),
         deadline,
       );
       return snap.empty ? null : snap.docs[0].id;

@@ -1,11 +1,17 @@
 jest.mock('@react-navigation/native', () =>
     require('../../helpers/reactNavigationMock'),
 );
+jest.mock('@services/crashReporting', () => ({
+    ...jest.requireActual('@services/crashReporting'),
+    logEvent: jest.fn(),
+    reportError: jest.fn(),
+}));
 
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { SurveyNotFoundError } from '@bapp/domain';
 import { InputCodeScreen, JOIN_FAILED_MESSAGE } from '@screens/Surveyor/InputCodeScreen';
 import { loadRecentSurveys } from '@services/recentSurveys';
+import { logEvent, reportError } from '@services/crashReporting';
 import { buildContext, buildSurvey } from '../../helpers/factories';
 import { createMockService, renderWithService } from '../../helpers/testUtils';
 import {
@@ -14,7 +20,11 @@ import {
     setRouteParams,
 } from '../../helpers/reactNavigationMock';
 
-beforeEach(resetNavigationMock);
+beforeEach(() => {
+    resetNavigationMock();
+    jest.mocked(logEvent).mockClear();
+    jest.mocked(reportError).mockClear();
+});
 
 describe('InputCodeScreen', () => {
     it('renders the code input', () => {
@@ -127,5 +137,36 @@ describe('InputCodeScreen opened from a survey link', () => {
         expect(await screen.findByText(JOIN_FAILED_MESSAGE)).toBeOnTheScreen();
         fireEvent.press(screen.getByText('Continue'));
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('CodeConfirmationScreen', { surveyId: 'linked' }));
+    });
+});
+
+describe('InputCodeScreen logging', () => {
+    // Codes are credentials: they must never reach logs or Crashlytics.
+    const logged = () => JSON.stringify([
+        jest.mocked(logEvent).mock.calls,
+        jest.mocked(reportError).mock.calls.map(([, message]) => message),
+    ]);
+
+    it('keeps the code out of the logs when joining', async () => {
+        const service = createMockService({
+            joinSurvey: jest.fn().mockResolvedValue(buildContext({ survey: buildSurvey({ id: 'joined-survey' }) })),
+        });
+        renderWithService(<InputCodeScreen />, service);
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'BAT123');
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+        expect(logEvent).toHaveBeenCalledWith('Joined survey joined-survey using a surveyor code');
+        expect(logged()).not.toContain('BAT123');
+    });
+
+    it('keeps the code out of the error report when joining fails', async () => {
+        const service = createMockService({
+            joinSurvey: jest.fn().mockRejectedValue(new SurveyNotFoundError('no survey')),
+        });
+        renderWithService(<InputCodeScreen />, service);
+        fireEvent.changeText(screen.getByPlaceholderText('XXXXXX'), 'zzz999');
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(reportError).toHaveBeenCalled());
+        expect(logged()).not.toContain('zzz999');
     });
 });

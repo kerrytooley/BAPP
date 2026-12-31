@@ -65,9 +65,53 @@ describe('FirebaseMembershipGateway.lookup', () => {
   });
 
   it('rejects offline, so callers can tell "couldn\'t check" from "no such code"', async () => {
-    const offline = Object.assign(new Error('offline'), { code: 'firestore/unavailable' });
-    getDocFromServer.mockRejectedValue(offline);
-    await expect(new FirebaseMembershipGateway().lookup('abc123')).rejects.toBe(offline);
+    vi.useFakeTimers();
+    try {
+      const offline = Object.assign(new Error('offline'), { code: 'firestore/unavailable' });
+      getDocFromServer.mockRejectedValue(offline);
+      const result = new FirebaseMembershipGateway({ lookupTimeoutMs: 8_000 }).lookup('abc123');
+      const settled = expect(result).rejects.toBe(offline);
+      await vi.advanceTimersByTimeAsync(8_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tries again when the server is briefly unavailable (just after launch)', async () => {
+    vi.useFakeTimers();
+    try {
+      const unavailable = Object.assign(new Error('unavailable'), { code: 'firestore/unavailable' });
+      getDocFromServer.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable)
+        .mockResolvedValue(found({ surveyId: 's1', role: 'surveyor' }));
+      const result = new FirebaseMembershipGateway({ lookupTimeoutMs: 8_000 }).lookup('abc123');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(result).resolves.toEqual({ surveyId: 's1', role: 'surveyor' });
+      expect(getDocFromServer).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tries the 1.0 fallback again when the server is briefly unavailable', async () => {
+    vi.useFakeTimers();
+    try {
+      getDocFromServer.mockResolvedValue(missing);
+      getDocsFromServer.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'firestore/unavailable' }))
+        .mockResolvedValueOnce({ empty: false, docs: [{ id: 'old' }] });
+      const result = new FirebaseMembershipGateway({ lookupTimeoutMs: 8_000 }).lookup('abc123');
+      await vi.advanceTimersByTimeAsync(250);
+      await expect(result).resolves.toEqual({ surveyId: 'old', role: 'admin' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't try again on other errors", async () => {
+    const denied = Object.assign(new Error('denied'), { code: 'firestore/permission-denied' });
+    getDocFromServer.mockRejectedValue(denied);
+    await expect(new FirebaseMembershipGateway().lookup('abc123')).rejects.toBe(denied);
+    expect(getDocFromServer).toHaveBeenCalledTimes(1);
   });
 
   it("gives up after a few seconds when the server doesn't answer (no signal), as couldn't check", async () => {
