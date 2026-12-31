@@ -16,6 +16,7 @@ import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming }
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
 import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
+import { Info as InfoIcon } from "@components/Common/Icons";
 import { SurveyTypePicker } from "@components/Interactive/SurveyTypePicker";
 import { calculateSurveyTimes, describeOffset, sameTimeOfDay, sunEvent, surveyTypeOf, SurveyType } from "@utils/surveyTimes";
 import { formatTime } from "@utils/dateTimeUtils";
@@ -50,6 +51,7 @@ export function CreateSurvey(): React.JSX.Element {
     const [sunsetTime, setSunsetTime] = useState<Date | undefined>(undefined);
     const [surveyType, setSurveyType] = useState<SurveyType | undefined>(undefined);
     const [edited, setEdited] = useState<EditedTimes>({});
+    const [creditShown, setCreditShown] = useState(false);
     // Asked once per terms version, before the first survey is created.
     const [termsNeeded, setTermsNeeded] = useState(false);
     const [termsAccepted, setTermsAccepted] = useState(false);
@@ -230,8 +232,8 @@ export function CreateSurvey(): React.JSX.Element {
             </View>
             <ScrollView ref={scrollRef} style={{ width: "100%" }} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
                 <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
-                <InputField testID="survey-name-input" fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
-                <InputField testID="survey-postcode-input" fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
+                <InputField testID="survey-name-input" showEditIcon fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
+                <InputField testID="survey-postcode-input" showEditIcon fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.date = e.nativeEvent.layout.y; }}>
                     <DatePickerInput testID="survey-date-input" fieldLabel="Survey Date" value={date} onChange={changeDate} onOpen={() => scrollToField("date")} minimumDate={editing ? undefined : new Date()} error={startTime ? null : shown("start")} />
                 </View>
@@ -241,16 +243,34 @@ export function CreateSurvey(): React.JSX.Element {
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.sunset = e.nativeEvent.layout.y; }}>
                     <TimePickerInput testID="survey-sunset-time-input" fieldLabel={sunLabel} value={sunsetTime} onChange={editTime("sun", setSunsetTime)} onOpen={() => scrollToField("sunset")} error={shown("sunset")} />
-                    {surveyType && calculated && !sunIsCalculated && (
-                        <View style={styles.recalculate}>
-                            <Text style={styles.note}>Calculated {sunEvent(surveyType)} is {formatTime(calculated.sun)}.</Text>
-                            <TouchableOpacity testID="use-calculated-times" accessibilityRole="button" hitSlop={12} onPress={applyCalculatedTimes}>
-                                <Text style={[styles.note, styles.recalculateAction]}>Use calculated times</Text>
+                    {surveyType && calculated && (
+                        <View style={styles.calculation}>
+                            {sunIsCalculated ? (
+                                <Text style={styles.note}>Approximate: calculated for the postcode area.</Text>
+                            ) : (
+                                <>
+                                    <Text style={styles.note}>Calculated {sunEvent(surveyType)} is {formatTime(calculated.sun)}.</Text>
+                                    <TouchableOpacity testID="use-calculated-times" accessibilityRole="button" hitSlop={8} onPress={applyCalculatedTimes}>
+                                        <Text style={[styles.note, styles.calculationAction]}>Use calculated times</Text>
+                                    </TouchableOpacity>
+                                </>
+                            )}
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Postcode data credits"
+                                accessibilityState={{ expanded: creditShown }}
+                                hitSlop={12}
+                                onPress={() => setCreditShown((shown) => !shown)}
+                            >
+                                <InfoIcon width={16} color={colours.inputTitle} />
                             </TouchableOpacity>
                         </View>
                     )}
-                    {sunIsCalculated && <Text style={styles.note}>Approximate: calculated for the postcode area.</Text>}
-                    {calculated && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
+                    {calculated && creditShown && (
+                        <View style={styles.creditTip}>
+                            <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>
+                        </View>
+                    )}
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.end = e.nativeEvent.layout.y; }}>
                     <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" info={offsetText(endTime)} value={endTime} onChange={editTime("end", setEndTime)} onOpen={() => scrollToField("end")} error={shown("end")} />
@@ -286,12 +306,14 @@ const styles = StyleSheet.create({
     screen: {
         ...screen.justifyScreen,
     },
-    recalculate: {
+    calculation: {
         flexDirection: "row",
         flexWrap: "wrap",
+        alignItems: "center",
         columnGap: 8,
+        paddingTop: 6,
     },
-    recalculateAction: {
+    calculationAction: {
         color: colours.light,
         textDecorationLine: "underline",
     },
@@ -299,12 +321,18 @@ const styles = StyleSheet.create({
         ...textStyles.inputText,
         fontSize: fonts.size.sm,
         color: colours.inputTitle,
-        paddingTop: 6,
+    },
+    creditTip: {
+        marginTop: 8,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colours.inputBorder,
+        backgroundColor: colours.inputBackground,
     },
     credit: {
         ...textStyles.inputText,
-        fontSize: 10,
-        color: colours.placeholderText,
-        paddingTop: 4,
+        fontSize: 12,
+        color: colours.inputTitle,
     },
 });

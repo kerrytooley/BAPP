@@ -41,5 +41,6 @@ export const Upload = makeIcon("upload", 44);
 export const Rotate = makeIcon("refresh-cw", 48, colours.placeholderText);
 export const RightArrow = makeIcon("arrow-right", 17);
 export const Info = makeIcon("info", 20);
+export const Edit = makeIcon("edit-2", 18, colours.inputTitle);
 export const Home = makeIcon("home", 24);
 export const Menu = makeIcon("menu", 28);

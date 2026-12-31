@@ -23,6 +23,11 @@ describe('TimePickerInput', () => {
         expect(screen.getByText('09:05')).toBeOnTheScreen();
     });
 
+    it('is read out as just the time, without the edit icon', () => {
+        render(<TimePickerInput fieldLabel="Start" value={new Date(2026, 6, 13, 9, 5)} />);
+        expect(screen.getByLabelText('09:05')).toBeOnTheScreen();
+    });
+
     it('is closed initially', () => {
         render(<TimePickerInput fieldLabel="Start" />);
         expect(screen.queryByTestId('time-picker')).toBeNull();

@@ -352,7 +352,6 @@ describe('CreateSurvey dusk and dawn times', () => {
         setDate(5, 21);
         expect(shownTimes()).toEqual(['HH:MM', 'HH:MM', 'HH:MM']);
         expect(screen.getByText('Sunrise/Sunset Time')).toBeOnTheScreen();
-        expect(screen.queryByText(CREDIT)).toBeNull();
     });
 
     it('says what is missing, then fills the times in once it is added', () => {
@@ -368,7 +367,20 @@ describe('CreateSurvey dusk and dawn times', () => {
         expect(screen.getByText('Sunset Time')).toBeOnTheScreen();
         expect(screen.getByText('15 minutes before sunset')).toBeOnTheScreen();
         expect(screen.getByText('1 hr 30 min after sunset')).toBeOnTheScreen();
+    });
+
+    it('keeps the postcode data credit behind an info button', () => {
+        openNew();
+        setPostcode(LONDON);
+        setDate(5, 21);
+        expect(screen.queryByLabelText('Postcode data credits')).toBeNull();
+        choose('Dusk');
+        expect(screen.queryByText(CREDIT)).toBeNull();
+
+        fireEvent.press(screen.getByLabelText('Postcode data credits'));
         expect(screen.getByText(CREDIT)).toBeOnTheScreen();
+        fireEvent.press(screen.getByLabelText('Postcode data credits'));
+        expect(screen.queryByText(CREDIT)).toBeNull();
     });
 
     it('asks for times to be entered where they cannot be calculated', () => {

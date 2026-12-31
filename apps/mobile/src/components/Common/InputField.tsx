@@ -1,7 +1,8 @@
 import { KeyboardTypeOptions, StyleProp, StyleSheet, TextInputProps, ViewStyle, View, Text, TextInput, TouchableOpacity } from "react-native";
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { fonts, textStyles } from '@theme/fonts';
 import { colours } from '@theme/colours';
+import { Edit as EditIcon } from '@components/Common/Icons';
 
 export interface InputFieldProps {
     variant?: 'primary' | 'unit';
@@ -15,6 +16,8 @@ export interface InputFieldProps {
     keyboardType?: KeyboardTypeOptions;
     /** Shows a ± button, since number pads have no minus key. */
     allowNegative?: boolean;
+    /** Shows a pencil at the end of the box, which also focuses it. */
+    showEditIcon?: boolean;
     autoCapitalize?: TextInputProps['autoCapitalize'];
     onChangeText?: (text: string) => void;
     onEndEditing?: () => void;
@@ -33,6 +36,7 @@ export const InputField = ({
     error,
     keyboardType,
     allowNegative = false,
+    showEditIcon = false,
     autoCapitalize,
     onChangeText,
     onEndEditing,
@@ -42,6 +46,7 @@ export const InputField = ({
 
     const isLarge = size === 'large';
     const isUnit = variant === 'unit';
+    const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
     const [isFocused, setIsFocused] = useState(false);
     const isNegative = (value ?? '').trim().startsWith('-');
     const toggleSign = () => {
@@ -58,6 +63,7 @@ export const InputField = ({
             }
             <View style={[styles.inputBox, isFocused && styles.inputBoxFocused, !!error && styles.inputBoxError, isLarge && styles.large, isLarge && styles.topAlign]}>
                 <TextInput
+                    ref={inputRef}
                     testID={testID}
                     accessibilityLabel={testID}
                     accessibilityHint={error ?? undefined}
@@ -88,6 +94,18 @@ export const InputField = ({
                     </TouchableOpacity>
                 }
                 {isUnit && <Text style={styles.unit}>{unit}</Text>}
+                {showEditIcon &&
+                    // Hidden from screen readers: the text box itself already says it can be edited.
+                    <TouchableOpacity
+                        accessible={false}
+                        importantForAccessibility="no-hide-descendants"
+                        accessibilityElementsHidden
+                        hitSlop={12}
+                        onPress={() => inputRef.current?.focus()}
+                    >
+                        <EditIcon />
+                    </TouchableOpacity>
+                }
             </View>
             {!!error && <Text style={styles.errorText}>{error}</Text>}
         </View>
