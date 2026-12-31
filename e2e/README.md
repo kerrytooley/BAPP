@@ -63,8 +63,26 @@ backend or the real project.
 Each scenario starts with a good connection, an empty Firestore and the app
 launched as if on a new phone (the `Before` hook in `src/steps/common.steps.ts`
 resets the network proxy, clears the emulator, clears the app's data and
-keychain, and waits for the app to sign in). Scenarios that need a survey
-create one through the UI first, using the flows in `src/flows/`.
+keychain, and waits for the app to sign in).
+
+**Seeded surveys.** Most scenarios start from a survey that "has been set up"
+(`Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has
+been set up`, also with a red line boundary or a schedule). `src/support/seed.ts`
+writes it straight into the emulators as an admin's phone leaves it after
+setup: the survey, its codes and join codes, the lead surveyor and, with a
+boundary, the image in Storage and the lead's pinned location. The phone the
+scenario starts on has never seen it, as if another phone had set it up.
+Seeding takes well under a second, where the admin flow on screen takes about
+13s, plus about 7s to relaunch as a second phone.
+
+Setting up a survey through the app (`Given an admin has set up the survey …`,
+using the flows in `src/flows/`) stays covered by `create-survey`, the boundary
+scenario in `media-upload`, the offline set-up in `patchy-signal`, the slow
+connection set-up and the switch-over scenario in `rollout`. `create-survey`
+and `media-upload` also check that the survey the app saved has the same
+document paths, field names and value types as a seeded one (`the saved survey
+has the same shape as a seeded one`), so the seeder can't drift from the app
+unnoticed. If the app's data model changes, update `seed.ts` with it.
 
 **Different phones.** There's only one simulator, so "opens the app on a
 different phone" waits until the survey in the emulator has stopped changing
@@ -265,7 +283,20 @@ ANDROID_APP_PATH=$PWD/apps/mobile/android/app/build/outputs/apk/release/app-rele
 Don't put `--` before `--suite`/`--spec`: pnpm passes it through and wdio
 then ignores the options that follow, running everything.
 
-Useful env overrides: `IOS_DEVICE` (default "iPhone 15") / `IOS_VERSION`,
+**Devices.** Without `IOS_DEVICE`, iOS runs use a dedicated "BAPP e2e"
+simulator (the newest iPhone on the newest iOS runtime), created on the first
+run and reused after that (`src/support/simulator.ts`). Naming a device that
+doesn't exist would make Appium create and delete a new simulator for every
+feature file, so each one cold-boots (about a minute) and its first scenario
+runs on a device that has never launched anything. Each session reinstalls the
+app (`enforceAppInstall`): the e2e build's version never changes, and Appium
+otherwise keeps whatever build is already installed.
+
+On the Android emulator, turn off the captive-portal check once, so Android
+stops re-testing a connection that can't reach the internet:
+`adb shell settings put global captive_portal_mode 0`.
+
+Useful env overrides: `IOS_DEVICE` (a simulator by name) / `IOS_VERSION`,
 `ANDROID_DEVICE` / `ANDROID_AVD`, `WDIO_LOG_LEVEL`, `CUCUMBER_TAGS` (an extra
 tag expression, combined with the platform's `not @ios-only` /
 `not @android-only`), `IOS_ORIENTATION` (`PORTRAIT` or `LANDSCAPE`; for
@@ -303,8 +334,8 @@ scenario you're working on:
    app built by `build:e2e:ios` when `IOS_APP_PATH` isn't set:
 
    ```
-   IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
-   E2E_RULES=membership IOS_DEVICE="iPhone 18 Pro" IOS_VERSION=27.3 pnpm --filter @bapp/e2e test:ios:focus
+   pnpm --filter @bapp/e2e test:ios:focus
+   E2E_RULES=membership pnpm --filter @bapp/e2e test:ios:focus
    ```
 
    `test:android:focus` does the same on Android. To narrow it further, add
@@ -333,11 +364,9 @@ line above for `--subsystem com.google.firebase` too, and add
 started before the run misses lines, because Appium relaunches the app between
 scenarios.
 
-Most of a scenario's time goes on its setup steps, for example `Given an admin
-has set up the survey …`, which drives the whole admin flow on screen. Seeding
-those surveys straight into the emulator is planned. It will be done only for
-data whose creation through the app is already covered by another feature
-(e.g. `create-survey.feature`).
+Most of a scenario's time goes on its setup steps. Surveys are seeded where
+another feature covers making them through the app (see "Seeded surveys"
+above); a surveyor's progress isn't seeded, as each journey drives it.
 
 ### The Firebase emulators
 
@@ -442,6 +471,11 @@ project. Override it with `FIREBASE_PROJECT_ID` if the native config changes.
 - **Android: "Gradle build daemon disappeared unexpectedly"**: Gradle ran out
   of memory, which is likely on a 16 GB machine with the emulator running.
   Close other apps and re-run; a second run resumes from the build cache.
+- **"… is uploaded to Firebase Storage" fails with an empty list, or seeding
+  a boundary fails with "Couldn't upload … 500"**: the Storage emulator keeps
+  its files under `$TMPDIR/firebase/storage`, and a long-running emulator breaks
+  if that folder is cleaned up (by a disk clean-up, say). Restart the emulators,
+  or recreate the folder with `mkdir -p "$TMPDIR/firebase/storage/blobs"`.
 - **"No survey with admin code … in the Firestore emulator"**: the binary
   isn't using the emulators. It was built for the in-memory backend, or from a
   stale Metro cache. Rebuild with `pnpm --filter @bapp/mobile build:e2e:ios`.
