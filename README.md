@@ -347,6 +347,7 @@ real Firebase behaviour (the emulators).
 | Domain | `pnpm --filter @bapp/domain test` | Vitest | None (pure logic) | ✅ |
 | Repository | `pnpm --filter @bapp/repository test` | Vitest | In-memory repos; Firebase SDK mocked with `vi.mock` | ✅ |
 | Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
+| Export report | `pnpm --filter @bapp/export test:browser` | Vitest + Playwright | None (a made-up survey) | ✅ |
 | Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
 | Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
 | End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Smoke tests cover creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Journeys (`--suite <name>`) cover media upload, observations, flight paths, admin edits, report export and resuming a survey. Passing on iOS and Android |
@@ -364,6 +365,33 @@ pnpm --filter @bapp/mobile test:integration
 
 CI (`.github/workflows/ci.yml`) runs each of these as a separate job on Node 22
 for every pull request to `main`.
+
+### Report rendering checks
+
+These open a made-up survey's HTML report and check from screenshots that every
+flight path is drawn. Install the browsers once, then run the desktop checks
+(Chromium and WebKit, at phone and desktop sizes, with scripts on and off, and in
+print colours):
+
+```sh
+pnpm --filter @bapp/export exec playwright install --only-shell chromium webkit
+pnpm --filter @bapp/export test:browser
+```
+
+To check phones, start an Android emulator or iOS simulator (or plug in an Android
+phone with USB debugging), then run:
+
+```sh
+pnpm --filter @bapp/export test:devices
+# Only one device, by `adb devices` serial or simulator UDID:
+REPORT_DEVICE=emulator-5554 pnpm --filter @bapp/export test:devices
+```
+
+It checks Android's built-in HTML viewer, Chrome on Android and Safari on iOS, on
+every running device, and saves screenshots to `packages/export/device-screenshots/`.
+Include an Android 11 (API 30) emulator without Google Play: its old WebView is where
+flight paths once went missing. iOS Quick Look and the viewers in Gmail, Drive and
+Samsung's My Files can't be automated here; check those by hand on a phone.
 
 ### End-to-end tests
 
