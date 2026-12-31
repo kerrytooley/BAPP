@@ -230,7 +230,7 @@ export function CreateSurvey(): React.JSX.Element {
             <View style={{ width: "100%" }}>
                 <ScreenHeader navigation={navigation} />
             </View>
-            <ScrollView ref={scrollRef} style={{ width: "100%" }} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
+            <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
                 <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
                 <InputField testID="survey-name-input" showEditIcon fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
                 <InputField testID="survey-postcode-input" showEditIcon fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
@@ -301,6 +301,10 @@ export function CreateSurvey(): React.JSX.Element {
 const styles = StyleSheet.create({
     screen: {
         ...screen.justifyScreen,
+    },
+    scroll: {
+        width: "100%",
+        marginBottom: 24,
     },
     calculation: {
         flexDirection: "row",
