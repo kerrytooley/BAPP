@@ -7,6 +7,7 @@ Feature: Uploading survey media
   Scenario: Admin uploads a red line boundary and pins the lead surveyor on it
     Given an admin has set up the survey "Boundary walk" in "SW1A 1AA" with a red line boundary and lead surveyor "Alice" pinned on it
     Then the red line boundary is uploaded to Firebase Storage
+    And the saved survey has the same shape as a seeded one
     Given the admin has returned to the welcome screen
     And the admin opens the app on a different phone
     When the admin reopens the survey with their admin code
@@ -18,9 +19,7 @@ Feature: Uploading survey media
   # The Android emulator's camera app can't fall back to the photo library.
   @ios-only
   Scenario: Lead surveyor adds the location photos from the photo library
-    Given an admin has set up the survey "Boundary walk" in "SW1A 1AA" with a red line boundary and lead surveyor "Alice" pinned on it
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Boundary walk" in "SW1A 1AA" has been set up with a red line boundary and lead surveyor "Alice" pinned on it
     When the lead surveyor "Alice" joins and enters the start weather
     And confirms their pinned location
     And adds the front view and equipment photos from the photo library

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 
 import { PROJECT_ID } from './emulators';
+import { FIRESTORE_HOST, STORAGE_HOST, deleteDocument, listIds, readDocument, writeDocument } from './owner-writes';
 
 /**
  * Helpers for the membership rollout journey: surveys shaped like 1.0 made
@@ -9,49 +10,7 @@ import { PROJECT_ID } from './emulators';
  * Everything goes to the local emulators only.
  */
 
-const HOST = process.env.FIREBASE_EMULATOR_HOST ?? '127.0.0.1';
-const FIRESTORE_HOST = `${HOST}:8080`;
-const STORAGE_HOST = `${HOST}:9199`;
-const DOCUMENTS = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
-const ADMIN_HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const MIGRATE_CLI = path.resolve(__dirname, '../../../firebase/admin/src/cli.mjs');
-
-type Plain = string | number | boolean | null | Date | Plain[] | { [key: string]: Plain };
-
-function encode(value: Plain): Record<string, unknown> {
-    if (value === null) return { nullValue: null };
-    if (value instanceof Date) return { timestampValue: value.toISOString() };
-    if (typeof value === 'string') return { stringValue: value };
-    if (typeof value === 'boolean') return { booleanValue: value };
-    if (typeof value === 'number') return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
-    if (Array.isArray(value)) return { arrayValue: { values: value.map(encode) } };
-    return { mapValue: { fields: encodeFields(value) } };
-}
-
-const encodeFields = (data: Record<string, Plain>) =>
-    Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encode(value)]));
-
-/** Write a document as the owner (bypassing the rules), as 1.0 or an operator would leave it. */
-async function writeDocument(docPath: string, data: Record<string, Plain>): Promise<void> {
-    const res = await fetch(`${DOCUMENTS}/${docPath}`, {
-        method: 'PATCH',
-        headers: ADMIN_HEADERS,
-        body: JSON.stringify({ fields: encodeFields(data) }),
-    });
-    if (!res.ok) throw new Error(`[e2e] Couldn't write ${docPath}: ${res.status} ${await res.text()}`);
-}
-
-async function deleteDocument(docPath: string): Promise<void> {
-    const res = await fetch(`${DOCUMENTS}/${docPath}`, { method: 'DELETE', headers: ADMIN_HEADERS });
-    if (!res.ok && res.status !== 404) throw new Error(`[e2e] Couldn't delete ${docPath}: ${res.status} ${await res.text()}`);
-}
-
-async function listIds(collectionPath: string): Promise<string[]> {
-    const res = await fetch(`${DOCUMENTS}/${collectionPath}?pageSize=300`, { headers: ADMIN_HEADERS });
-    if (!res.ok) throw new Error(`[e2e] Couldn't list ${collectionPath}: ${res.status} ${await res.text()}`);
-    const { documents = [] } = (await res.json()) as { documents?: { name: string }[] };
-    return documents.map((d) => d.name.split('/').pop()!);
-}
 
 export interface LegacySurvey {
     id: string;
@@ -139,15 +98,14 @@ export async function deleteSurveyElsewhere(surveyId: string, codes: string[]): 
 
 /** A survey document's fields as the owner sees them, or undefined. */
 export async function surveyMembers(surveyId: string): Promise<{ memberUids: string[]; adminUids: string[] } | undefined> {
-    const res = await fetch(`${DOCUMENTS}/surveys/${surveyId}`, { headers: ADMIN_HEADERS });
-    if (res.status === 404) return undefined;
-    const { fields = {} } = (await res.json()) as { fields?: Record<string, { arrayValue?: { values?: { stringValue: string }[] } }> };
+    const doc = await readDocument(`surveys/${surveyId}`);
+    if (!doc) return undefined;
+    const fields = (doc.fields ?? {}) as Record<string, { arrayValue?: { values?: { stringValue: string }[] } }>;
     const list = (key: string) => (fields[key]?.arrayValue?.values ?? []).map((v) => v.stringValue);
     return { memberUids: list('memberUids'), adminUids: list('adminUids') };
 }
 
 /** Whether a document exists, read as the owner. */
 export async function documentExists(docPath: string): Promise<boolean> {
-    const res = await fetch(`${DOCUMENTS}/${docPath}`, { headers: ADMIN_HEADERS });
-    return res.ok;
+    return (await readDocument(docPath)) !== undefined;
 }

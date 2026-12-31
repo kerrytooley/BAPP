@@ -23,6 +23,9 @@ export const config: WebdriverIO.Config = {
             'appium:deviceName': process.env.ANDROID_DEVICE ?? 'Android Emulator',
             ...(process.env.ANDROID_AVD ? { 'appium:avd': process.env.ANDROID_AVD } : {}),
             'appium:app': app,
+            // Reinstall every session: the e2e build keeps the same version, and
+            // Appium otherwise skips installing it, silently testing an old build.
+            'appium:enforceAppInstall': true,
             'appium:appPackage': 'com.bapp.mobile',
             'appium:autoGrantPermissions': true,
             'appium:newCommandTimeout': 240,

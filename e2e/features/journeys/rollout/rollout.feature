@@ -42,17 +42,14 @@ Feature: Moving surveys to the membership model without interrupting anyone
     Then the survey status shows the survey "Dusk count - SW1A 1AA"
 
   Scenario: The admin deletes a survey
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     When the admin reopens the survey with their admin code
     And the admin deletes the survey
     Then the welcome screen is shown
     And the survey is gone from the Firebase emulator
 
   Scenario: A surveyor's phone is told when the survey is deleted
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     When the surveyor chooses to join as a surveyor
     And enters the shared surveyor code
     Then the survey details "Dusk count - SW1A 1AA" are shown for confirmation
@@ -62,9 +59,7 @@ Feature: Moving surveys to the membership model without interrupting anyone
     Then the welcome screen is shown
 
   Scenario: A surveyor re-enters their code without signal
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     When the surveyor chooses to join as a surveyor
     And enters the shared surveyor code
     Then the survey details "Dusk count - SW1A 1AA" are shown for confirmation

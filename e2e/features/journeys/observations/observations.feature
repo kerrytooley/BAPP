@@ -5,9 +5,7 @@ Feature: Recording bat observations
   So that the survey records what I saw and heard
 
   Background:
-    Given an admin has set up the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice"
-    And the admin has returned to the welcome screen
-    And the surveyor opens the app on a different phone
+    Given the survey "Dusk count" in "SW1A 1AA" with lead surveyor "Alice" has been set up
     And the lead surveyor "Alice" has joined and is on the survey screen
 
   Scenario: Surveyor adds a detailed observation

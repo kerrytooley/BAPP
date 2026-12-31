@@ -378,10 +378,12 @@ in-memory binary. The create-survey scenario
 checks that the survey reached the Firestore emulator, so a wrongly built
 binary fails fast.
 
-Set `IOS_DEVICE`/`IOS_VERSION` to a simulator you have installed
-(`xcrun simctl list devices available`); the default is "iPhone 15". The runner
-wipes that simulator's keychains. The Release build embeds the JS bundle, so
-rebuild after changing app code. The full suite takes about 9 minutes.
+By default the runner uses a dedicated "BAPP e2e" simulator, which it creates
+on the first run and reuses after that. Set `IOS_DEVICE`/`IOS_VERSION` to use
+another simulator you have installed (`xcrun simctl list devices available`).
+The runner wipes the keychains of the simulator it uses. The Release build
+embeds the JS bundle, so rebuild after changing app code (each run reinstalls
+it). The full suite takes about 25 minutes on iOS and 18 on Android.
 
 If Appium fails at startup with
 `The requested module 'minimatch' does not provide an export named 'Minimatch'`,
