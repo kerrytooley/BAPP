@@ -45,6 +45,20 @@ describe('calculateSurveyTimes', () => {
         expect(calculateSurveyTimes('dusk', postcode, at(12))).toBeNull();
     });
 
+    it("uses the site pin over the postcode's area", () => {
+        const lizard = { latitude: 49.96, longitude: -5.2 };
+        const pinned = calculateSurveyTimes('dusk', 'SW1A 1AA', at(12), lizard)!;
+        const byPostcode = calculateSurveyTimes('dusk', 'SW1A 1AA', at(12))!;
+        expect(minutes(pinned.sun) - minutes(byPostcode.sun)).toBeGreaterThan(5);
+    });
+
+    it('covers Northern Ireland once there is a pin', () => {
+        const belfast = { latitude: 54.597, longitude: -5.93 };
+        const { sun } = calculateSurveyTimes('dusk', 'BT1 1AA', at(12), belfast)!;
+        // sunrise-sunset.org: 22:04.
+        expect(Math.abs(minutes(sun) - clock('22:04'))).toBeLessThanOrEqual(1);
+    });
+
     it('gives nothing without a date', () => {
         expect(calculateSurveyTimes('dusk', 'SW1A 1AA', undefined)).toBeNull();
     });

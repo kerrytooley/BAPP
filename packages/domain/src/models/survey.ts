@@ -11,10 +11,18 @@ export interface Weather {
   rain: string
 }
 
+/** A point on the map, in decimal degrees (WGS84). */
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
 export interface Survey {
   id: string;
   name: string | null;
   postcode: string | null;
+  /** The exact site, as marked on a map by the admin. A postcode can cover several sites. */
+  sitePin: Coordinates | null;
   date: Date | null;
   sunsetTime: Date | null;
   startTime: Date | null;
@@ -47,6 +55,7 @@ export type CreateSurveyInput = {
   termsAcceptedAt: Date;
   name?: string | null;
   postcode?: string | null;
+  sitePin?: Coordinates | null;
   date?: Date | null;
   sunsetTime?: Date | null;
   startTime?: Date | null;
@@ -71,6 +80,7 @@ export function applySurveyDefaults(input: CreateSurveyInput): NewSurveyFields {
   return {
     name: input.name ?? null,
     postcode: input.postcode ?? null,
+    sitePin: input.sitePin ?? null,
     date: input.date ?? null,
     sunsetTime: input.sunsetTime ?? null,
     startTime: input.startTime ?? null,
@@ -120,6 +130,7 @@ export function surveySchedule(
 export type UpdateSurveyInput = Partial<{
   name: string | null;
   postcode: string | null;
+  sitePin: Coordinates | null;
   date: Date | null;
   sunsetTime: Date | null;
   startTime: Date | null;

@@ -55,6 +55,20 @@ describe('ReviewSurveyDetailsScreen', () => {
         expect(screen.queryByText('Survey Name')).not.toBeOnTheScreen();
     });
 
+    it.each([
+        ['Marked', { latitude: 51.4545, longitude: -2.5879 }],
+        ['Not set', null],
+    ])('shows the site pin as "%s"', async (value, sitePin) => {
+        const context = populatedContext();
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext({ ...context, survey: { ...context.survey, sitePin } }),
+            getBoundaryImage: jest.fn().mockResolvedValue({ status: 'none' }),
+        });
+        renderWithActiveSurvey(<ReviewSurveyDetailsScreen />, service);
+        expect(await screen.findByText('Site Pin')).toBeOnTheScreen();
+        expect(screen.getByText(value)).toBeOnTheScreen();
+    });
+
     it('tells DocumentPreview there is no boundary when it fails to load', async () => {
         const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
         const service = createMockService({

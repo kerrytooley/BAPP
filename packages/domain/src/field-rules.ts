@@ -5,7 +5,7 @@
  * whether a field is required is a UI concern, not a domain one.
  */
 
-import type { Weather } from './models/survey';
+import type { Coordinates, Weather } from './models/survey';
 
 export type FieldError = string | null;
 
@@ -107,6 +107,12 @@ const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;
 export function validatePostcode(value: string | null | undefined): FieldError {
     if (isBlank(value)) return null;
     return UK_POSTCODE.test((value as string).trim()) ? null : 'Enter a valid UK postcode, e.g. SW1A 1AA';
+}
+
+export function validateCoordinates(value: Coordinates | null | undefined): FieldError {
+    if (!value) return null;
+    const within = (n: number, limit: number) => Number.isFinite(n) && Math.abs(n) <= limit;
+    return within(value.latitude, 90) && within(value.longitude, 180) ? null : 'The site pin is not a valid location';
 }
 
 // Survey times only carry a time of day; their date part is whenever they were picked.

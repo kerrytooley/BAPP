@@ -4,6 +4,7 @@ import { browser } from '@wdio/globals';
 import type { Options } from '@wdio/types';
 import { ensureEmulatorsRunning, stopEmulators } from './src/support/emulators';
 import { ensureToxiproxyRunning, stopToxiproxy } from './src/support/network';
+import { startPostcodes, stopPostcodes } from './src/support/postcodes';
 
 // One suite per feature directory: `smoke` plus each journey under
 // features/journeys/<name>, so `--suite export` runs just that journey.
@@ -22,7 +23,10 @@ for (const name of fs.existsSync(journeysDir) ? fs.readdirSync(journeysDir) : []
 // Scenarios that can only run on one platform are tagged @ios-only /
 // @android-only. Combine CUCUMBER_TAGS with the platform exclusion.
 export function tagExpressionFor(platform: 'ios' | 'android'): string {
-    const exclude = platform === 'ios' ? 'not @android-only' : 'not @ios-only';
+    const exclude = platform === 'ios'
+        ? 'not @android-only'
+        // Google's map reports nothing without a valid key, so a pin can't be placed.
+        : `not @ios-only${process.env.GOOGLE_MAPS_ANDROID_API_KEY ? '' : ' and not @site-map'}`;
     const extra = process.env.CUCUMBER_TAGS?.trim();
     return extra ? `(${extra}) and ${exclude}` : exclude;
 }
@@ -64,14 +68,17 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     onPrepare: async () => {
         await ensureEmulatorsRunning();
         try {
+            await startPostcodes();
             await ensureToxiproxyRunning();
         } catch (error) {
+            await stopPostcodes();
             await stopEmulators();
             throw error;
         }
     },
     onComplete: async () => {
         await stopToxiproxy();
+        await stopPostcodes();
         await stopEmulators();
     },
 

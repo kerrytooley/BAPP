@@ -20,6 +20,7 @@ describe('applySurveyDefaults', () => {
     expect(fields).toEqual({
       name: null,
       postcode: null,
+      sitePin: null,
       date: null,
       sunsetTime: null,
       startTime: null,

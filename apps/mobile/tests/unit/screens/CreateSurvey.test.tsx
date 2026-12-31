@@ -17,6 +17,7 @@ import {
     type MockSurveyService,
 } from '../../helpers/testUtils';
 import { buildContext, buildSurvey } from '../../helpers/factories';
+import { jsonResponse, markSite, mockPostcodes } from '../../helpers/sitePin';
 import {
     mockNavigate,
     mockPopTo,
@@ -138,6 +139,7 @@ describe('CreateSurvey', () => {
             expect(service.updateSurvey).toHaveBeenCalledWith('survey-1', {
                 name: 'Dusk count',
                 postcode: 'SW1A 1AA',
+                sitePin: null,
                 date: null,
                 startTime: null,
                 endTime: null,
@@ -389,7 +391,7 @@ describe('CreateSurvey dusk and dawn times', () => {
         setDate(5, 21);
         expect(screen.getByText('Add the full postcode to fill in the times.')).toBeOnTheScreen();
         setPostcode('BT1 1AA');
-        expect(screen.getByText("Times can't be calculated for this postcode. Enter them yourself.")).toBeOnTheScreen();
+        expect(screen.getByText("Times can't be calculated for this postcode. Mark the site on a map, or enter them yourself.")).toBeOnTheScreen();
         expect(shownTimes()).toEqual(['HH:MM', 'HH:MM', 'HH:MM']);
     });
 
@@ -477,6 +479,158 @@ describe('CreateSurvey dusk and dawn times', () => {
         });
         expect(screen.getByRole('radio', { name: 'Dawn' })).toBeSelected();
         expect(screen.getByText('20 minutes after sunrise')).toBeOnTheScreen();
+    });
+});
+
+describe('CreateSurvey site pin', () => {
+    const SITE = { latitude: 51.4545, longitude: -2.5879 };
+    const mark = (openWith?: string) => markSite(SITE.latitude, SITE.longitude, openWith);
+    const postcodeField = () => screen.getByPlaceholderText('Input survey postcode');
+    const setPostcode = (value: string) => fireEvent.changeText(postcodeField(), value);
+    const save = (label = 'Continue') => fireEvent.press(screen.getByText(label));
+
+    beforeEach(() => recordTermsAccepted());
+
+    const openEdit = async () => {
+        setRouteParams({ surveyId: 'survey-1', editing: true });
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey: buildSurvey({ name: 'Dusk count', postcode: 'BS1 6WS', sitePin: SITE }) })),
+        });
+        renderWithActiveSurvey(<CreateSurvey />, service);
+        await screen.findByText('Site marked');
+        return service;
+    };
+
+    it("fills a blank postcode in from the pin, and saves both", async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        const service = createMockService();
+        renderWithService(<CreateSurvey />, service);
+        fireEvent.changeText(screen.getByPlaceholderText('Input survey name'), 'Dusk count');
+        await mark();
+        await waitFor(() => expect(postcodeField()).toHaveDisplayValue('BS1 6WS'));
+        expect(screen.queryByTestId('site-pin-note')).toBeNull();
+        save();
+        await waitFor(() => expect(service.updateSurvey).toHaveBeenCalledWith(
+            'survey-1', expect.objectContaining({ sitePin: SITE, postcode: 'BS1 6WS' }),
+        ));
+    });
+
+    it("keeps a different typed postcode, and offers the pin's", async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        renderWithService(<CreateSurvey />, createMockService());
+        setPostcode('BS1 4ST');
+        await mark();
+        expect(await screen.findByText('The nearest postcode to the pin is BS1 6WS.')).toBeOnTheScreen();
+        expect(postcodeField()).toHaveDisplayValue('BS1 4ST');
+        fireEvent.press(screen.getByText('Use BS1 6WS'));
+        expect(postcodeField()).toHaveDisplayValue('BS1 6WS');
+        expect(screen.queryByText(/^Use BS1/)).toBeNull();
+    });
+
+    it('credits the source of the postcode it suggests', async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        renderWithService(<CreateSurvey />, createMockService());
+        await mark();
+        fireEvent.press(await screen.findByLabelText('Postcode data credits'));
+        expect(screen.getByText(/^Contains Ordnance Survey data/)).toBeOnTheScreen();
+    });
+
+    it('leaves the postcode to the admin when the lookup fails', async () => {
+        mockPostcodes();
+        renderWithService(<CreateSurvey />, createMockService());
+        await mark();
+        expect(await screen.findByText("Couldn't find the pin's postcode. You can enter it yourself.")).toBeOnTheScreen();
+        setPostcode('BS1 6WS');
+        expect(screen.queryByTestId('site-pin-note')).toBeNull();
+    });
+
+    it("doesn't overwrite a postcode typed while the lookup is running", async () => {
+        let answer!: (response: Response) => void;
+        mockPostcodes();
+        renderWithService(<CreateSurvey />, createMockService());
+        fireEvent.press(screen.getByTestId('mark-site'));
+        await screen.findByTestId('native-map');
+        jest.spyOn(global, 'fetch').mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        await mark();
+        expect(screen.getByText('Finding the nearest postcode…')).toBeOnTheScreen();
+        setPostcode('BS1 4ST');
+        await act(async () => answer(jsonResponse({ result: [{ postcode: 'BS1 6WS' }] })));
+        expect(postcodeField()).toHaveDisplayValue('BS1 4ST');
+        expect(screen.getByText('Use BS1 6WS')).toBeOnTheScreen();
+    });
+
+    it('ignores a postcode that arrives after the pin is removed', async () => {
+        let answer!: (response: Response) => void;
+        mockPostcodes();
+        renderWithService(<CreateSurvey />, createMockService());
+        fireEvent.press(screen.getByTestId('mark-site'));
+        await screen.findByTestId('native-map');
+        jest.spyOn(global, 'fetch').mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        await mark();
+        fireEvent.press(screen.getByText('Remove'));
+        await act(async () => answer(jsonResponse({ result: [{ postcode: 'BS1 6WS' }] })));
+        expect(postcodeField()).toHaveDisplayValue('');
+        expect(screen.getByTestId('mark-site')).toBeOnTheScreen();
+    });
+
+    it('fills in times from the pin alone, and clears them when it is removed', async () => {
+        mockPostcodes();
+        renderWithService(<CreateSurvey />, createMockService());
+        await mark();
+        fireEvent.press(screen.getByRole('radio', { name: 'Dusk' }));
+        expect(screen.getByText('Add the date to fill in the times.')).toBeOnTheScreen();
+        fireEvent.press(screen.getByTestId('survey-date-input'));
+        fireEvent(screen.UNSAFE_getByType(DateTimePicker), 'change', { type: 'set' }, new Date(2099, 5, 21));
+        expect(screen.getByText('Calculated for the marked site.')).toBeOnTheScreen();
+        const sunset = within(screen.getByTestId('survey-sunset-time-input'));
+        expect(sunset.getByText(/^21:\d\d$/)).toBeOnTheScreen();
+
+        fireEvent.press(screen.getByText('Remove'));
+        expect(sunset.queryByText(/^21:/)).toBeNull();
+    });
+
+    it('changes nothing when the map is cancelled', async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        renderWithService(<CreateSurvey />, createMockService());
+        fireEvent.press(screen.getByTestId('mark-site'));
+        fireEvent.press(await screen.findByText('Cancel'));
+        expect(screen.queryByTestId('site-map')).toBeNull();
+        expect(screen.queryByText('Site marked')).toBeNull();
+        expect(postcodeField()).toHaveDisplayValue('');
+    });
+
+    it('keeps a saved pin when the postcode changes, but asks for it to be checked', async () => {
+        const service = await openEdit();
+        expect(screen.queryByTestId('site-pin-note')).toBeNull();
+        setPostcode('BS1 4ST');
+        expect(screen.getByText('The postcode has changed. Check the pin is still on the site.')).toBeOnTheScreen();
+        save('Save');
+        await waitFor(() => expect(service.updateSurvey).toHaveBeenCalledWith(
+            'survey-1', expect.objectContaining({ sitePin: SITE, postcode: 'BS1 4ST' }),
+        ));
+    });
+
+    it('moves or removes a saved pin', async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        const service = await openEdit();
+        await markSite(51.46, -2.59, 'change-site-pin');
+        save('Save');
+        await waitFor(() => expect(service.updateSurvey).toHaveBeenLastCalledWith(
+            'survey-1', expect.objectContaining({ sitePin: { latitude: 51.46, longitude: -2.59 } }),
+        ));
+        fireEvent.press(screen.getByText('Remove'));
+        save('Save');
+        await waitFor(() => expect(service.updateSurvey).toHaveBeenLastCalledWith('survey-1', expect.objectContaining({ sitePin: null })));
+    });
+
+    it('never logs where the site is', async () => {
+        mockPostcodes({ nearest: 'BS1 6WS' });
+        const service = await openEdit();
+        service.updateSurvey.mockResolvedValue(buildSurvey({ sitePin: SITE }));
+        (console.log as jest.Mock).mockClear();
+        save('Save');
+        await waitFor(() => expect(mockPopTo).toHaveBeenCalled());
+        expect(JSON.stringify((console.log as jest.Mock).mock.calls)).not.toContain(String(SITE.latitude));
     });
 });
 

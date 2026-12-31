@@ -169,7 +169,7 @@ it asks who decides why and how personal data is processed.
 
 | Data subject | Identifying data |
 |---|---|
-| Homeowner / occupier | Postcode, location coordinates, front-view photos, boundary plan — and that protected bats roost at their property |
+| Homeowner / occupier | Postcode, exact site position (`sitePin`, optional), location coordinates, front-view photos, boundary plan — and that protected bats roost at their property |
 | Surveyors | Names as entered; which observations they made, and when |
 | Admin / ecologist | Their anonymous Firebase UID (a pseudonymous online identifier) |
 | Every app user | App Check, Crashlytics and support-request data |

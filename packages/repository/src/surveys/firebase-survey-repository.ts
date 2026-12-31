@@ -62,6 +62,7 @@ function fromSurveyDoc(snap: FirebaseFirestoreTypes.DocumentSnapshot): Survey {
     id: snap.id,
     name: d.name ?? null,
     postcode: d.postcode ?? null,
+    sitePin: d.sitePin ?? null,
     date: toDateOrNull(d.date),
     sunsetTime: toDateOrNull(d.sunsetTime),
     startTime: toDateOrNull(d.startTime),

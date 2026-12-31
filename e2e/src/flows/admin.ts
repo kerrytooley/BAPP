@@ -17,7 +17,7 @@ import {
     surveyStatusScreen,
     termsCheckbox,
 } from '../screens/admin.screen';
-import { tap, enterText, readText, tapWithin } from '../support/actions';
+import { tap, enterText, readText, scrollIntoView, tapWithin } from '../support/actions';
 import { byLabelPrefix } from '../support/selectors';
 import { addPhotoToLibrary, pickNewestPhoto, withNativeSheets } from '../support/device';
 import { pickDateYearsAhead, pickTime } from '../support/pickers';
@@ -163,4 +163,17 @@ export async function openSurveyStatus(): Promise<void> {
     if (!state.adminCode) throw new Error('No admin code was captured from the admin flow');
     await openSurveyWithAdminCode(state.adminCode);
     await expect(surveyStatusScreen.heading()).toBeDisplayed();
+}
+
+/** From the survey status, opens a setup row's edit screen. */
+export async function editSurveySection(row: string): Promise<void> {
+    const button = surveyStatusScreen.edit(row);
+    // The setup rows are inside the collapsed "Survey setup" section.
+    if (!(await button.isExisting())) {
+        const section = surveyStatusScreen.expandable('Survey setup');
+        await scrollIntoView(section);
+        await tap(section);
+    }
+    await scrollIntoView(button);
+    await tap(button);
 }

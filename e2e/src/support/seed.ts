@@ -34,6 +34,8 @@ export interface SeededSurveySetup {
     schedule?: SeededSchedule;
     /** With the fixture red line boundary in Storage and the lead pinned on it. */
     boundary?: boolean;
+    /** The exact site, as marked on the map. */
+    sitePin?: { latitude: number; longitude: number };
 }
 
 export interface SeededSurvey {
@@ -112,6 +114,7 @@ export async function seedSurvey(setup: SeededSurveySetup, { forScenario = true 
     await writeDocument(`surveys/${id}`, {
         name: setup.name,
         postcode: setup.postcode,
+        sitePin: setup.sitePin ?? null,
         ...schedule,
         boundary,
         status: 'draft',

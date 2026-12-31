@@ -40,3 +40,14 @@ Feature: Admin creates a survey
     When the admin agrees to the terms
     And continues past the survey details
     Then an admin code is shown to keep safe
+
+  @site-map
+  Scenario: Admin marks the exact site as well as typing its postcode
+    Given the app is open on the welcome screen
+    When the admin starts a new survey
+    And enters the survey name "Dusk count" and postcode "SW1A 1AA"
+    And marks the site on the map
+    Then the pin's postcode "SW1E 6LA" is offered, and "SW1A 1AA" is kept
+    When continues past the survey details
+    Then an admin code is shown to keep safe
+    And the site pin is saved near "SW1A 1AA" in Firebase

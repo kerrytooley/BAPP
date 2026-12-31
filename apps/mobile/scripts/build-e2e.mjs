@@ -59,6 +59,8 @@ const env = {
   EXPO_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT: '18080',
   EXPO_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT: '19099',
   EXPO_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT: '19199',
+  // The runner's stand-in for postcodes.io (e2e/src/support/postcodes.ts).
+  EXPO_PUBLIC_POSTCODES_URL: `http://${platform === 'ios' ? '127.0.0.1' : '10.0.2.2'}:18099`,
   // Keep React Native's ccache wrapper out even if the shell sets USE_CCACHE.
   USE_CCACHE: '0',
 };

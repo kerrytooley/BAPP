@@ -12,6 +12,7 @@ export const buildSurvey = (overrides: Partial<Survey> = {}): Survey => ({
     id: 'survey-1',
     name: 'Dusk count',
     postcode: 'SW1A 1AA',
+    sitePin: null,
     date: new Date(2026, 6, 13),
     sunsetTime: new Date(2026, 6, 13, 21, 15),
     startTime: new Date(2026, 6, 13, 20, 0),

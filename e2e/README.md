@@ -22,7 +22,7 @@ is its own wdio suite, so one journey can be run on its own (see
 
 | Feature | Scenarios |
 | --- | --- |
-| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor, gets a surveyor code to share and is told when the data will be deleted. Also checks the required-field errors on the survey details screen. |
+| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor, gets a surveyor code to share and is told when the data will be deleted. Marks the exact site on the map, keeping the typed postcode. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
 | `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
@@ -37,6 +37,7 @@ is its own wdio suite, so one journey can be run on its own (see
 | `observations` | From the survey screen the surveyor adds an observation (counts, emergence, frequency, direction, notes), edits it, adds another seen bat, undoes it, swipes to delete, and gets the frequency range error. Each change is checked in Firestore. Also checks that bat types already recorded at the location are listed first under "Recently used", most recently seen first, and that this section is hidden until the first one. |
 | `flight-paths` | On a survey with a red line boundary, the surveyor draws an overhead flight path on an observation, and reuses it on a second observation. Firestore stores one shared path. |
 | `admin-edit` | From the survey status screen the admin renames the survey, adds, renames and removes surveyors (checking the order on screen and in Firestore), and replaces the red line boundary. |
+| `site-pin` | The admin finds the site on the map without typing a postcode, and the pin fills in the postcode and the dusk times; and moves the pin of an existing survey. Each saved pin is checked in Firestore. |
 | `export` | The admin exports the report and saves it to Files. The test unzips the download and checks its name, files, that every image decodes, the spreadsheet's sheets and rows, and that the HTML report renders in Chrome with its images and a flight path. On Android only the share sheet is checked. |
 | `resume` | The surveyor leaves and comes back through the recent surveys menu: part-way through setup, with skipped steps (the setup-incomplete reminder), with a complete setup, and after the survey has ended. |
 | `rollout` | The 1.1 membership rollout: a survey made by 1.0 (seeded in its shape) opens before the backfill, after it, and after the switch-over; a new survey is set up, joined and reopened under the switch-over rules; the admin deletes a survey; a surveyor's phone is told when the survey is deleted elsewhere; a surveyor re-enters their code without signal. The migrations run through `firebase/admin`'s CLI against the emulators only. |
@@ -51,7 +52,10 @@ switch-over. The `Before` hook loads the rules into the emulators.
 
 Scenarios tagged `@ios-only` / `@android-only` are skipped on the other
 platform. The iOS-only ones need the simulator's photo library or file system
-(adding photos, saving to Files).
+(adding photos, saving to Files). Scenarios tagged `@site-map` place a pin on a
+real map. On Android they are skipped unless `GOOGLE_MAPS_ANDROID_API_KEY` is
+set, both when the app is built and when the tests run: without a valid key
+Google's map stays blank and never reports being moved.
 
 The app under test runs against the local **Firebase Emulator Suite** (Auth,
 Firestore, Storage), so every scenario goes through the real Firebase adapters
@@ -129,7 +133,7 @@ the field.
   clear and query Firestore and Storage, wait for sign-in and sync),
   `export.ts` (save the report to Files, unzip it, check images, read the
   spreadsheet, render the HTML), `network.ts` (start/stop Toxiproxy, drop the
-  signal, add latency), `world.ts` (per-scenario state).
+  signal, add latency), `postcodes.ts` (a stand-in for postcodes.io), `world.ts` (per-scenario state).
 - `wdio.shared.conf.ts` + `wdio.ios.conf.ts` / `wdio.android.conf.ts` — runner
   config.
 
@@ -419,13 +423,19 @@ The runner manages the emulators itself (`src/support/emulators.ts`, wired into
 
 The runner also manages Toxiproxy (`src/support/network.ts`). It reuses a
 `toxiproxy-server` already listening on port 8474, or starts one and stops it
-when the run ends. It then creates three proxies, which the e2e build talks to:
+when the run ends. It then creates four proxies, which the e2e build talks to:
 
 | Proxy | App connects to | Forwards to |
 | --- | --- | --- |
 | `firestore` | 127.0.0.1:18080 | 127.0.0.1:8080 |
 | `auth` | 127.0.0.1:19099 | 127.0.0.1:9099 |
 | `storage` | 127.0.0.1:19199 | 127.0.0.1:9199 |
+| `postcodes` | 127.0.0.1:18099 | 127.0.0.1:8099 |
+
+`postcodes` forwards to a stand-in for postcodes.io that the runner starts
+(`src/support/postcodes.ts`), so scenarios don't depend on a public service. It
+knows only the postcodes the pin scenarios use, and gives every pin the same
+nearest one. The map tiles still come from Apple or Google.
 
 Losing signal disables the proxies (open connections close and new ones are
 refused); latency adds a `latency` toxic each way. Every scenario starts with
