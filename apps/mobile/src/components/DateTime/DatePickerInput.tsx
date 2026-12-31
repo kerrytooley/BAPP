@@ -3,6 +3,7 @@ import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/dat
 import { useState } from "react";
 import { fonts, textStyles } from "@theme/fonts";
 import { colours } from "@theme/colours";
+import { Edit as EditIcon } from "@components/Common/Icons";
 import { formatDate } from "@utils/dateTimeUtils";
 
 export interface DatePickerInputProps {
@@ -53,10 +54,11 @@ export const DatePickerInput = ({
             <View style={styles.inputTitle}>
                 <Text style={styles.inputTitleText}>{fieldLabel}</Text>
             </View>
-            <TouchableOpacity testID={testID} style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityHint={error ?? undefined}>
+            <TouchableOpacity testID={testID} style={[styles.inputBox, !!error && styles.inputBoxError]} onPress={toggleShow} activeOpacity={0.7} accessibilityLabel={displayValue} accessibilityHint={error ?? undefined}>
                 <Text style={[styles.inputText, !value && styles.placeholder]}>
                     {displayValue}
                 </Text>
+                <EditIcon />
             </TouchableOpacity>
             {!!error && <Text style={styles.errorText}>{error}</Text>}
             {show && (
@@ -96,6 +98,10 @@ const styles = StyleSheet.create({
         textAlign: 'left',
     },
     inputBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 20,
         alignSelf: 'stretch',
         borderRadius: 16,
         backgroundColor: colours.inputBackground,

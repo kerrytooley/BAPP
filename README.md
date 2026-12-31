@@ -8,7 +8,7 @@ Ecological bat surveys require multiple surveyors positioned at different locati
 
 ### Survey Admin Journey
 
-1. Create a survey: define site name, postcode, date, sunset time, start/end times
+1. Create a survey: define site name, postcode, date, and start, sunset/sunrise and end times. Choosing a dusk or dawn survey fills the times in from the postcode and date (see [Survey times](#survey-times)); each can then be edited
 2. Upload a boundary image (map with site perimeter marked)
 3. Define survey locations on the boundary image
 4. Share a **surveyor code** with the team (surveyors use this to join)
@@ -105,6 +105,27 @@ An `Observation`'s `flightPaths` may be drawn on **two** images: the birds-eye
 view (the survey boundary) and the as-seen view (the location's front-view
 photo). Each `FlightPath` therefore carries a `surface: 'boundary' | 'frontView'`
 tag identifying which image's normalized coordinate space its points live in.
+
+### Survey times
+
+Choosing **Dusk** or **Dawn** on the survey details form fills in three times, calculated on the device with [`suncalc`](https://github.com/mourner/suncalc), so it works offline and sends nothing to a third party:
+
+| Type | Start | End |
+|---|---|---|
+| Dusk | 15 minutes before sunset | 1.5 hours after sunset |
+| Dawn | 1.5 hours before sunrise | 15 minutes after sunrise |
+
+The position is the centre of the postcode's first half (e.g. `SW1A`), so times are approximate: usually within a minute, but several minutes out in the largest rural areas. Northern Ireland, the Channel Islands and the Isle of Man aren't covered, so times there are entered by hand. The dusk/dawn choice isn't stored; when a survey is edited, it is worked out from the saved time (before noon is dawn).
+
+`apps/mobile/src/data/outcodes.json` is generated from [OS Code-Point Open](https://www.ordnancesurvey.co.uk/products/code-point-open). To refresh it, download the CSV zip and run:
+
+```bash
+node apps/mobile/scripts/generate-outcodes.mjs path/to/codepo_gb.zip
+```
+
+The data is used under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), which requires this credit in the app and here. Update the years in both places (`POSTCODE_DATA_CREDIT` in `CreateSurvey.tsx`) when refreshing:
+
+> Contains Ordnance Survey data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026.
 
 ### Design Principles
 

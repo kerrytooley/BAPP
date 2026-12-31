@@ -4,7 +4,7 @@ import { InputField } from "@components/Common/InputField";
 import { Title } from "@components/Common/Titles";
 import { screen } from "@theme/screen";
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
+import { ScrollView, ScrollViewInstance, StyleSheet, TouchableOpacity, View } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
@@ -12,17 +12,29 @@ import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { DatePickerInput } from "@components/DateTime/DatePickerInput";
 import { TimePickerInput } from "@components/DateTime/TimePickerInput";
-import { validatePostcode, validateRequiredText, validateSurveyTiming } from "@bapp/domain";
+import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
 import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
+import { Info as InfoIcon } from "@components/Common/Icons";
+import { SurveyTypePicker } from "@components/Interactive/SurveyTypePicker";
+import { calculateSurveyTimes, describeOffset, sameTimeOfDay, sunEvent, surveyTypeOf, SurveyType } from "@utils/surveyTimes";
+import { formatTime } from "@utils/dateTimeUtils";
 import { Text } from "react-native";
 import { colours } from "@theme/colours";
-import { textStyles } from "@theme/fonts";
+import { fonts, textStyles } from "@theme/fonts";
 import { haptics } from "@services/haptics";
 import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
+
+/** Times the admin picked or saved, which a postcode or date change must not overwrite. */
+interface EditedTimes { start?: boolean; sun?: boolean; end?: boolean }
+
+// Wording required by the licence of the bundled postcode data (data/outcodes.json).
+const POSTCODE_DATA_CREDIT = "Contains Ordnance Survey data © Crown copyright and database right 2026. "
+    + "Contains Royal Mail data © Royal Mail copyright and database right 2026. "
+    + "Contains National Statistics data © Crown copyright and database right 2026.";
 
 export function CreateSurvey(): React.JSX.Element {
     const service = useSurveyService();
@@ -37,6 +49,9 @@ export function CreateSurvey(): React.JSX.Element {
     const [startTime, setStartTime] = useState<Date | undefined>(undefined);
     const [endTime, setEndTime] = useState<Date | undefined>(undefined);
     const [sunsetTime, setSunsetTime] = useState<Date | undefined>(undefined);
+    const [surveyType, setSurveyType] = useState<SurveyType | undefined>(undefined);
+    const [edited, setEdited] = useState<EditedTimes>({});
+    const [creditShown, setCreditShown] = useState(false);
     // Asked once per terms version, before the first survey is created.
     const [termsNeeded, setTermsNeeded] = useState(false);
     const [termsAccepted, setTermsAccepted] = useState(false);
@@ -78,8 +93,64 @@ export function CreateSurvey(): React.JSX.Element {
         setStartTime(survey.startTime ?? undefined);
         setEndTime(survey.endTime ?? undefined);
         setSunsetTime(survey.sunsetTime ?? undefined);
+        setSurveyType(surveyTypeOf(survey.sunsetTime));
+        setEdited({ start: !!survey.startTime, sun: !!survey.sunsetTime, end: !!survey.endTime });
         setOriginalTiming({ date: survey.date?.getTime(), start: survey.startTime?.getTime() });
     }, [editing, context]);
+
+    const calculated = surveyType ? calculateSurveyTimes(surveyType, postcode, date) : null;
+
+    // Unedited times are cleared when they can't be calculated, so they never belong to an earlier postcode or date.
+    const fillTimes = (type: SurveyType | undefined, forPostcode: string, forDate: Date | undefined, keep: EditedTimes) => {
+        if (!type) return;
+        const times = calculateSurveyTimes(type, forPostcode, forDate);
+        if (!keep.start) setStartTime(times?.start);
+        if (!keep.sun) setSunsetTime(times?.sun);
+        if (!keep.end) setEndTime(times?.end);
+    };
+
+    const changePostcode = (value: string) => {
+        setPostcode(value);
+        fillTimes(surveyType, value, date, edited);
+    };
+
+    const changeDate = (value: Date) => {
+        setDate(value);
+        fillTimes(surveyType, postcode, value, edited);
+    };
+
+    const changeSurveyType = (type: SurveyType) => {
+        if (type === surveyType) return;
+        setSurveyType(type);
+        // Dusk times make no sense for a dawn survey (or the reverse), so switching replaces edits too.
+        const replaceAll = !!surveyType && !!calculateSurveyTimes(type, postcode, date);
+        const keep = replaceAll ? {} : edited;
+        setEdited(keep);
+        fillTimes(type, postcode, date, keep);
+    };
+
+    const applyCalculatedTimes = () => {
+        setEdited({});
+        fillTimes(surveyType, postcode, date, {});
+    };
+
+    const editTime = (key: keyof EditedTimes, setTime: (time: Date) => void) => (time: Date) => {
+        setEdited((current) => ({ ...current, [key]: true }));
+        setTime(time);
+    };
+
+    const timesHint = () => {
+        if (!surveyType || calculated || (startTime && sunsetTime && endTime)) return null;
+        const needsPostcode = isBlank(postcode) || !!validatePostcode(postcode);
+        if (needsPostcode && !date) return "Add the full postcode and the date to fill in the times.";
+        if (needsPostcode) return "Add the full postcode to fill in the times.";
+        if (!date) return "Add the date to fill in the times.";
+        return "Times can't be calculated for this postcode. Enter them yourself.";
+    };
+
+    const sunIsCalculated = !!calculated && !!sunsetTime && sameTimeOfDay(calculated.sun, sunsetTime);
+    const sunLabel = surveyType ? (surveyType === "dusk" ? "Sunset Time" : "Sunrise Time") : "Sunrise/Sunset Time";
+    const offsetText = (time: Date | undefined) => (surveyType ? describeOffset(surveyType, time, sunsetTime) : null);
 
     const returnToStatus = () => {
         if (editing) navigation.popTo('SurveyStatusScreen', { surveyId: editParams.surveyId });
@@ -159,21 +230,46 @@ export function CreateSurvey(): React.JSX.Element {
             <View style={{ width: "100%" }}>
                 <ScreenHeader navigation={navigation} />
             </View>
-            <ScrollView ref={scrollRef} style={{ width: "100%" }} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
+            <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
                 <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
-                <InputField testID="survey-name-input" fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
-                <InputField testID="survey-postcode-input" fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={setPostcode} autoCapitalize="characters" error={shown("postcode")} />
+                <InputField testID="survey-name-input" showEditIcon fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
+                <InputField testID="survey-postcode-input" showEditIcon fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.date = e.nativeEvent.layout.y; }}>
-                    <DatePickerInput testID="survey-date-input" fieldLabel="Survey Date" value={date} onChange={setDate} onOpen={() => scrollToField("date")} minimumDate={editing ? undefined : new Date()} error={startTime ? null : shown("start")} />
+                    <DatePickerInput testID="survey-date-input" fieldLabel="Survey Date" value={date} onChange={changeDate} onOpen={() => scrollToField("date")} minimumDate={editing ? undefined : new Date()} error={startTime ? null : shown("start")} />
                 </View>
+                <SurveyTypePicker value={surveyType} onChange={changeSurveyType} hint={timesHint()} />
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.start = e.nativeEvent.layout.y; }}>
-                    <TimePickerInput testID="survey-start-time-input" fieldLabel="Start Time" value={startTime} onChange={setStartTime} onOpen={() => scrollToField("start")} error={startTime ? shown("start") : null} />
+                    <TimePickerInput testID="survey-start-time-input" fieldLabel="Start Time" info={offsetText(startTime)} value={startTime} onChange={editTime("start", setStartTime)} onOpen={() => scrollToField("start")} error={startTime ? shown("start") : null} />
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.sunset = e.nativeEvent.layout.y; }}>
-                    <TimePickerInput testID="survey-sunset-time-input" fieldLabel="Sunrise/Sunset Time" value={sunsetTime} onChange={setSunsetTime} onOpen={() => scrollToField("sunset")} error={shown("sunset")} />
+                    <TimePickerInput testID="survey-sunset-time-input" fieldLabel={sunLabel} value={sunsetTime} onChange={editTime("sun", setSunsetTime)} onOpen={() => scrollToField("sunset")} error={shown("sunset")} />
+                    {surveyType && calculated && (
+                        <View style={styles.calculation}>
+                            {sunIsCalculated ? (
+                                <Text style={styles.note}>Approximate: calculated for the postcode area.</Text>
+                            ) : (
+                                <>
+                                    <Text style={styles.note}>Calculated {sunEvent(surveyType)} is {formatTime(calculated.sun)}.</Text>
+                                    <TouchableOpacity testID="use-calculated-times" accessibilityRole="button" hitSlop={8} onPress={applyCalculatedTimes}>
+                                        <Text style={[styles.note, styles.calculationAction]}>Use calculated times</Text>
+                                    </TouchableOpacity>
+                                </>
+                            )}
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Postcode data credits"
+                                accessibilityState={{ expanded: creditShown }}
+                                hitSlop={12}
+                                onPress={() => setCreditShown((shown) => !shown)}
+                            >
+                                <InfoIcon width={16} color={colours.inputTitle} />
+                            </TouchableOpacity>
+                        </View>
+                    )}
+                    {calculated && creditShown && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.end = e.nativeEvent.layout.y; }}>
-                    <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" value={endTime} onChange={setEndTime} onOpen={() => scrollToField("end")} error={shown("end")} />
+                    <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" info={offsetText(endTime)} value={endTime} onChange={editTime("end", setEndTime)} onOpen={() => scrollToField("end")} error={shown("end")} />
                 </View>
 
                 {!editing && termsNeeded && (
@@ -205,5 +301,31 @@ export function CreateSurvey(): React.JSX.Element {
 const styles = StyleSheet.create({
     screen: {
         ...screen.justifyScreen,
-    }
+    },
+    scroll: {
+        width: "100%",
+        marginBottom: 24,
+    },
+    calculation: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: 8,
+        paddingTop: 6,
+    },
+    calculationAction: {
+        color: colours.light,
+        textDecorationLine: "underline",
+    },
+    note: {
+        ...textStyles.inputText,
+        fontSize: fonts.size.sm,
+        color: colours.inputTitle,
+    },
+    credit: {
+        ...textStyles.inputText,
+        fontSize: 12,
+        color: colours.inputTitle,
+        paddingTop: 6,
+    },
 });
