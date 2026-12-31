@@ -7,12 +7,12 @@ export const WelcomeWalkthrough = () => {
     return (
         <View style={styles.area}>
             <Segment header="📝 create your survey" text="Add the name, postcode, date and start time." />
-            <Segment header="🔑 grab your admin code" text="Your golden ticket to edit and collect results anytime." />
-            <Segment header="🗺️ upload a red line boundary" text="An overhead shot your surveyors trace flight paths on." />
-            <Segment header="📍 add your surveyors" text="Pin each one to the boundary. Move them later, no stress." />
-            <Segment header="🌙 on the day" text="Surveyors check in with a survey code, log the weather, and snap site photos." />
-            <Segment header="🦇 survey begins!" text="Live at start time. Capture observations and flight paths." />
-            <Segment isLast header="📥 collect your results" text="Enter your admin code and download straight to your device." />
+            <Segment header="🗺️ upload a red line boundary" text="An overhead shot for your surveyors to trace flight paths on." />
+            <Segment header="📍 add your surveyors" text="Pin each surveyor location onto the map. Move them later, no stress." />
+            <Segment header="🌙 on the day" text="Surveyors check in with a survey link, log the weather and snap site photos." />
+            <Segment header="🦇 survey begins!" text="Live at start time. Capture observations, survey notes and flight paths." />
+            <Segment header="☑️ track progress!" text="See your surveyors' setup progress, and get their results as soon as they finish." />
+            <Segment isLast header="📥 collect your results" text="Head to your admin console and download the report straight to your device." />
         </View>
     );
 }

@@ -22,7 +22,7 @@ is its own wdio suite, so one journey can be run on its own (see
 
 | Feature | Scenarios |
 | --- | --- |
-| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Marks the exact site on the map, keeping the typed postcode. Also checks the required-field errors on the survey details screen. |
+| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor, gets a surveyor code to share and is told when the data will be deleted. Marks the exact site on the map, keeping the typed postcode. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
 | `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |
@@ -163,7 +163,7 @@ the field.
    ```
    - **iOS:** Xcode + Command Line Tools + an iOS Simulator runtime.
    - **Android:** Android SDK + an AVD/emulator, `ANDROID_HOME` set, `adb` on PATH.
-4. Install the Firebase CLI and a JDK (25 or later) for the emulators:
+4. Install the Firebase CLI and JDK 25 for the emulators:
    ```
    npm i -g firebase-tools
    firebase --version && java -version
@@ -182,8 +182,8 @@ the field.
 
 ## Building the app binary
 
-The runner installs a prebuilt binary onto the device. BAPP is a managed Expo
-app, so build a Release binary wired to the emulators first:
+The `pnpm e2e` command below builds a Release binary wired to the emulators
+when one is missing. To build it yourself:
 
 ```
 pnpm --filter @bapp/mobile build:e2e:ios        # iOS simulator build
@@ -255,7 +255,7 @@ alone would otherwise leave the bundle "UP-TO-DATE" and ship the old JS.
 
 A first Android build downloads the NDK and takes 15–30 minutes.
 
-Then point the runner at the produced artifact:
+The build outputs are:
 
 - `IOS_APP_PATH` → the built `BAPP.app`, at `apps/mobile/.e2e-build/ios-derived-data/Build/Products/Release-iphonesimulator/BAPP.app`. The build uses `xcodebuild` (ad-hoc signed) because `expo run:ios` asks for a signing certificate once the app has Associated Domains.
 - `ANDROID_APP_PATH` → the built `.apk` (under `android/app/build/outputs/apk/...`).
@@ -266,6 +266,33 @@ exists, else `e2e/apps/BAPP.app`; likewise Android uses
 `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, else `e2e/apps/BAPP.apk`.
 
 ## Running
+
+From the repository root or `apps/mobile`, choose the platform and optionally a suite:
+
+```
+pnpm e2e ios
+pnpm e2e android --suite smoke
+pnpm e2e ios --suite smoke --device
+pnpm e2e android --device Pixel_8_API_35
+```
+
+Without `--device`, iOS uses a booted simulator or the first available
+simulator; Android uses the first available Android virtual device (AVD).
+Pass `--device` by itself for an interactive device list, or provide an exact
+simulator name, simulator UDID, or AVD name. If a simulator name occurs in
+multiple runtimes, select it from the list or use its UDID. Only simulators
+and AVDs are supported by this command, not physical devices.
+
+The command finds the app in the build output locations above and builds it
+if missing. It reuses existing builds, so add `--build` after changing app
+code to rebuild before testing. Other options such as `--spec` are passed
+through to WebdriverIO. The native toolchain, Firebase CLI, Java, and Toxiproxy
+still need the one-time setup above. Run with Node 22 or 24; when invoked with
+an incompatible Node version, the runner also checks for a compatible Node
+installed in `PNPM_HOME`. On macOS, if the active Java is older than 25, it
+uses a Homebrew `openjdk@25` installation when available.
+
+The lower-level commands remain available:
 
 ```
 # iOS (pick a simulator you have: xcrun simctl list devices available)

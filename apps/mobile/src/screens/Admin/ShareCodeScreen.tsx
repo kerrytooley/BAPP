@@ -38,9 +38,11 @@ export function ShareCodeScreen(): React.JSX.Element {
             <View style={styles.content} >
                 <CodeShare value={surveyorCode} codeType='surveyor' />
                 {/* Data handling is the admin's to agree to; surveyors just join and survey. */}
+                <Text style={styles.notice}>Surveyors who join add their name and observations to this survey, which you and they can see.</Text>
                 <Text style={styles.notice}>
-                    Surveyors who join add their name and observations to this survey, which you and they can see.
-                    {context?.survey.expiresAt ? ` Everything is deleted automatically on ${formatDeletionDate(context.survey.expiresAt)}.` : ""}
+                    {context?.survey.expiresAt
+                        ? `All data from this survey will be deleted on ${formatDeletionDate(context.survey.expiresAt)}. Download the report before then to keep a copy.`
+                        : "Surveys are deleted automatically. Download the report to keep a copy."}
                 </Text>
             </View>
             <Button label="Return Home" variant="light" onPress={() => navigation.navigate("Welcome")} />
@@ -65,9 +67,7 @@ const styles = StyleSheet.create({
         marginVertical: 24
     },
     notice: {
-        ...textStyles.inputText,
+        ...textStyles.info,
         color: colours.light,
-        marginTop: 24,
-    },
-
+    }
 })
