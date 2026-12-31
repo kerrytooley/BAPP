@@ -32,6 +32,16 @@ describe('SaveAdminCodeScreen', () => {
         await waitFor(() => expect(screen.getByText('ADMIN1')).toBeOnTheScreen());
     });
 
+    it('explains what the admin code gives access to, leaving the deletion date to the share screen', async () => {
+        const survey = buildSurvey({ expiresAt: new Date('2027-02-14T12:00:00Z') });
+        renderWithActiveSurvey(<SaveAdminCodeScreen />, createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey })),
+        }));
+        await waitFor(() => expect(screen.getByText('ADMIN1')).toBeOnTheScreen());
+        expect(screen.getByText(/Anyone with the admin code can edit or delete this survey/)).toBeOnTheScreen();
+        expect(screen.queryByText(/14 Feb 2027/)).toBeNull();
+    });
+
     it('continues to the upload boundary screen', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(

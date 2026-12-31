@@ -22,7 +22,7 @@ is its own wdio suite, so one journey can be run on its own (see
 
 | Feature | Scenarios |
 | --- | --- |
-| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor and gets a surveyor code to share. Also checks the required-field errors on the survey details screen. |
+| `smoke/create-survey.feature` | An admin creates a survey, schedules it a year ahead (date, start, sunset and end times), saves the admin code, adds a lead surveyor, gets a surveyor code to share and is told when the data will be deleted. Also checks the required-field errors on the survey details screen. |
 | `smoke/join-survey.feature` | On a different phone from the admin's, and using the shared code, the lead surveyor joins, confirms the survey and their details, enters the start weather, skips the photos and equipment, and reaches the survey screen. An unknown code is rejected. |
 | `smoke/join-link.feature` | The surveyor taps the link the admin shared (`bapp://j#code`, standing in for `https://join.bapp-app.com/j#code`), with BAPP open or closed, and BAPP joins the survey. With no signal it asks them to check their connection and works on retry; a survey already joined reopens from the link offline. |
 | `smoke/survey-status.feature` | The admin reopens the survey with the admin code on a different phone and checks the schedule, the surveyor code and the setup and surveyor rows, both before and after the lead joins on their own phone. An unknown admin code shows "Survey not found". |

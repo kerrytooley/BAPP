@@ -46,4 +46,14 @@ describe('ShareCodeScreen', () => {
         expect(await screen.findByText(/Surveyors who join add their name and observations to this survey/)).toBeOnTheScreen();
         expect(screen.getByText(/All data from this survey will be deleted on 14 Feb 2027/)).toBeOnTheScreen();
     });
+
+    it('still warns that surveys are deleted when there is no deletion date', async () => {
+        const survey = buildSurvey({ expiresAt: null });
+        renderWithActiveSurvey(<ShareCodeScreen />, createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey })),
+        }));
+        await waitFor(() => expect(screen.getByText('BAT123')).toBeOnTheScreen());
+        expect(screen.getByText('Surveys are deleted automatically. Download the report to keep a copy.')).toBeOnTheScreen();
+        expect(screen.queryByText(/All data from this survey will be deleted/)).toBeNull();
+    });
 });
