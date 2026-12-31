@@ -44,6 +44,6 @@ describe('ShareCodeScreen', () => {
             subscribeSurveyContext: mockSubscribeContext(buildContext({ survey })),
         }));
         expect(await screen.findByText(/Surveyors who join add their name and observations to this survey/)).toBeOnTheScreen();
-        expect(screen.getByText(/deleted automatically on 14 Feb 2027/)).toBeOnTheScreen();
+        expect(screen.getByText(/All data from this survey will be deleted on 14 Feb 2027/)).toBeOnTheScreen();
     });
 });
