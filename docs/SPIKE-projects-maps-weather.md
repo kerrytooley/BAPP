@@ -14,7 +14,7 @@
 
 | Options | Claimed by | Status | What it covers | Likely to conflict with |
 |---|---|---|---|---|
-| **M-3e**, **W-1** | `feature/dusk-dawn-times` (@kerrytooley) | In progress since 31 Dec 2026. Built, not yet pushed; PR to follow | Dusk/dawn picker on the survey details form that fills in start, sunset/sunrise and end times. Bundles GB outcode centroids from OS Code-Point Open (`apps/mobile/src/data/outcodes.json`), which M-3b can reuse to centre its map | Changes to `CreateSurvey.tsx`, `TimePickerInput.tsx`, `DatePickerInput.tsx` or `InputField.tsx` |
+| **M-3e**, **W-1** | `feature/dusk-dawn-times` (@kerrytooley) | In review since 31 Dec 2026: #47 | Dusk/dawn picker on the survey details form that fills in start, sunset/sunrise and end times. Bundles GB outcode centroids from OS Code-Point Open (`apps/mobile/src/data/outcodes.json`), which M-3b can reuse to centre its map | Changes to `CreateSurvey.tsx`, `TimePickerInput.tsx`, `DatePickerInput.tsx` or `InputField.tsx` |
 
 | **M-2b**, **M-3b**, **W-1** switched to the pin, **F-8** for the pin | `feature/site-pin` (@kerrytooley) | In progress since 31 Dec 2026. Builds on `feature/dusk-dawn-times`, so it merges after it | Optional site pin placed on a map from the create survey page. Suggests the postcode from the pin and uses the pin for sunset/sunrise. Raises the iOS minimum to 17 | Changes to `CreateSurvey.tsx`, `surveyTimes.ts`, `ReviewSurveyDetailsScreen.tsx`, the survey model and repositories, `app.json`, `pnpm-lock.yaml`, `build-e2e.mjs` or `e2e/src/support/seed.ts` |
 
