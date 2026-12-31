@@ -61,13 +61,16 @@ export function runtime(): void {
   const hidden = new Set<string>();
   const openGroups = new Set<string>();
   const hiddenPins = new Set<string>();
-  const PIN_COLOR = '#ff5252';
+  const PIN_COLOR = '#FF383C';
   const PIN_PATH = 'M12 0C7.03 0 3 4.03 3 9c0 6.75 9 15 9 15s9-8.25 9-15c0-4.97-4.03-9-9-9z';
   const PIN_SVG = '<svg viewBox="-1 -1 26 26" aria-hidden="true"><path d="' + PIN_PATH + '" fill="' + PIN_COLOR
     + '" stroke="#ffffff" stroke-width="1.5"/><circle cx="12" cy="9" r="3.2" fill="#ffffff"/></svg>';
   let activeFigureId = model.figures.length ? model.figures[0].figureId : '';
 
+
   const $ = (id: string) => doc.getElementById(id)!;
+
+  if (!model.figures.length) return;
 
   // Scripts run, so swap the no-JS static report for the interactive one.
   $('static-report').hidden = true;
@@ -83,16 +86,21 @@ export function runtime(): void {
     return null;
   }
 
-  // ---- Header -----------------------------------------------------------
-  $('survey-title').textContent = model.survey.name || 'Survey report';
-  const metaBits: string[] = [];
-  if (model.survey.postcode) metaBits.push(model.survey.postcode);
-  if (model.survey.date) metaBits.push(new Date(model.survey.date).toLocaleDateString(undefined, { timeZone: 'UTC' }));
-  metaBits.push(model.survey.status);
-  $('survey-meta').textContent = metaBits.join(' \u2022 ');
+  /** Printing uses the static figures, so keep them showing the same paths and pins. */
+  function syncStaticReport(): void {
+    const marks = $('static-report').querySelectorAll('[data-group], [data-pin]');
+    for (let i = 0; i < marks.length; i++) {
+      const groupId = marks[i].getAttribute('data-group');
+      const isHidden = groupId !== null
+        ? hidden.has(groupId)
+        : hiddenPins.has(marks[i].getAttribute('data-pin')!);
+      if (isHidden) marks[i].setAttribute('hidden', ''); else marks[i].removeAttribute('hidden');
+    }
+  }
 
   // ---- Figure navigation ------------------------------------------------
   const nav = $('figure-nav');
+  nav.hidden = model.figures.length < 2;
   model.figures.forEach((figure) => {
     const tab = doc.createElement('button');
     tab.type = 'button';
@@ -121,12 +129,21 @@ export function runtime(): void {
       .join(' \u2022 ');
   }
 
+  /** Keep in sync with overlayPoints in build-html.ts. */
+  function overlayPoints(points: Point[]): string {
+    return points
+      .map((p) => Math.round(p.x * 10000) / 10 + ',' + Math.round(p.y * 10000) / 10)
+      .join(' ');
+  }
+
   function selectFigure(figureId: string, highlightObs?: string): void {
     activeFigureId = figureId;
     const tabs = nav.querySelectorAll('.figure-tab');
     for (let i = 0; i < tabs.length; i++) {
       const el = tabs[i] as HTMLElement;
-      el.setAttribute('aria-current', el.getAttribute('data-figure') === figureId ? 'true' : 'false');
+      const active = el.getAttribute('data-figure') === figureId;
+      el.setAttribute('aria-current', active ? 'true' : 'false');
+      if (active) nav.scrollLeft = el.offsetLeft - nav.offsetLeft - 16;
     }
     renderFigure(highlightObs);
   }
@@ -156,9 +173,12 @@ export function runtime(): void {
     figure.paths.forEach((path) => {
       if (hidden.has(path.groupId)) return;
       const poly = doc.createElementNS(SVG_NS, 'polyline');
-      poly.setAttribute('points', path.points.map((p) => p.x + ',' + p.y).join(' '));
+      poly.setAttribute('points', overlayPoints(path.points));
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('stroke-linecap', 'round');
       poly.setAttribute('stroke', path.color);
-      poly.setAttribute('stroke-width', path.groupId === highlightGroup ? '4' : '2.5');
+      poly.setAttribute('stroke-width', path.groupId === highlightGroup ? '6' : '3');
       poly.setAttribute('vector-effect', 'non-scaling-stroke');
       overlay.appendChild(poly);
     });
@@ -168,7 +188,7 @@ export function runtime(): void {
     for (let i = 0; i < oldPins.length; i++) stage.removeChild(oldPins[i]);
     figure.pins.forEach((pin) => {
       if (hiddenPins.has(pin.locationId)) return;
-      // HTML (not SVG) so the pin keeps its shape; the 0..1 overlay stretches with the image.
+      // HTML (not SVG) so the pin keeps its shape; the overlay stretches with the image.
       const marker = doc.createElement('span');
       marker.className = 'pin-marker';
       marker.style.left = pin.x * 100 + '%';
@@ -180,6 +200,7 @@ export function runtime(): void {
     });
 
     renderChecklist(figure, highlightGroup);
+    syncStaticReport();
   }
 
   // ---- Per-flight-path checklist ---------------------------------------
@@ -189,12 +210,12 @@ export function runtime(): void {
 
     figure.pins.forEach((pin) => {
       const item = doc.createElement('li');
-      item.className = 'check-item';
+      const row = doc.createElement('label');
+      row.className = 'check-item';
 
       const cb = doc.createElement('input');
       cb.type = 'checkbox';
       cb.checked = !hiddenPins.has(pin.locationId);
-      cb.setAttribute('aria-label', pin.label);
       cb.addEventListener('change', () => {
         if (cb.checked) hiddenPins.delete(pin.locationId); else hiddenPins.add(pin.locationId);
         renderFigure();
@@ -210,9 +231,10 @@ export function runtime(): void {
         ? pin.label + ' — ' + pin.surveyorNames.join(', ')
         : pin.label;
 
-      item.appendChild(cb);
-      item.appendChild(swatch);
-      item.appendChild(text);
+      row.appendChild(cb);
+      row.appendChild(swatch);
+      row.appendChild(text);
+      item.appendChild(row);
       list.appendChild(item);
     });
 
@@ -230,7 +252,6 @@ export function runtime(): void {
       if (highlighted) openGroups.add(groupId);
 
       const item = doc.createElement('li');
-      item.className = 'check-group';
 
       const row = doc.createElement('label');
       row.className = 'check-item' + (highlighted ? ' highlight' : '');
@@ -251,27 +272,12 @@ export function runtime(): void {
       text.className = 'check-label';
       text.textContent = group.label;
 
-      const count = doc.createElement('span');
-      count.className = 'check-count';
-      count.textContent = String(group.members.length);
-
       row.appendChild(cb);
       row.appendChild(swatch);
       row.appendChild(text);
-      row.appendChild(count);
       item.appendChild(row);
 
       if (cb.checked) {
-        const details = doc.createElement('details');
-        details.className = 'group-details';
-        details.open = openGroups.has(groupId);
-        details.addEventListener('toggle', () => {
-          if (details.open) openGroups.add(groupId); else openGroups.delete(groupId);
-        });
-
-        const summary = doc.createElement('summary');
-        summary.textContent = group.members.length === 1 ? '1 observation' : group.members.length + ' observations';
-
         const members = doc.createElement('ul');
         members.className = 'group-members';
         group.members.forEach((member) => {
@@ -280,9 +286,21 @@ export function runtime(): void {
           members.appendChild(li);
         });
 
-        details.appendChild(summary);
-        details.appendChild(members);
-        item.appendChild(details);
+        if (group.members.length === 1) {
+          item.appendChild(members);
+        } else {
+          const details = doc.createElement('details');
+          details.className = 'group-details';
+          details.open = openGroups.has(groupId);
+          details.addEventListener('toggle', () => {
+            if (details.open) openGroups.add(groupId); else openGroups.delete(groupId);
+          });
+          const summary = doc.createElement('summary');
+          summary.textContent = group.members.length + ' observations';
+          details.appendChild(summary);
+          details.appendChild(members);
+          item.appendChild(details);
+        }
       }
 
       list.appendChild(item);

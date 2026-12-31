@@ -91,6 +91,9 @@ jobs:
           cache: pnpm
       - run: pnpm install
       - run: pnpm --filter @bapp/export test
+      # Opens the HTML report in Chromium and WebKit (Safari's engine).
+      - run: pnpm --filter @bapp/export exec playwright install --with-deps --only-shell chromium webkit
+      - run: pnpm --filter @bapp/export test:browser
 
   rules:
     runs-on: ubuntu-latest

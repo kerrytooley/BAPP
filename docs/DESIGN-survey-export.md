@@ -15,8 +15,11 @@ server-side path was prototyped on an abandoned branch and never deployed
 > - Figure kinds include `equipment` (id `equip_{locationId}`) as well as
 >   `boundary` and `frontView`.
 > - The zip is named `{name}-{postcode}-{YYYY-MM-DD}-results.zip`.
+> - The HTML is BAPP-branded: the app's logo, fonts and colours (`src/html/brand.ts`,
+>   `brand-fonts.generated.ts`, `styles.ts`), dark on screen and light when printed.
+>   It opens with a survey summary (species counts, surveyors, conditions).
 > - The HTML has figure tabs, a checklist of shared flight-path *groups* (letter,
->   colour, member count, expandable members) plus location pins, and Copy to
+>   colour, observations) plus location pins, and Copy to
 >   clipboard, with PNG download as the fallback.
 > - Export is triggered from the admin `SurveyStatusScreen`.
 > - The server path runs as Firestore triggers (`buildExportOnCompletion`,
@@ -104,13 +107,19 @@ report.zip
 
 **`flight-paths.html`** — a single self-contained file. It carries an embedded JSON
 data blob (the report data incl. raw normalized flight-path vectors) and, per
-figure: the base image, an SVG overlay (`viewBox="0 0 1 1"`, so normalized points
-need no scaling), a **checklist of observations** (`data-obs="{id}"`) whose
+figure: the base image, an SVG overlay (`viewBox="0 0 1000 1000"`; normalized points are
+scaled when drawn), a **checklist of observations** (`data-obs="{id}"`) whose
 checkboxes **stack** color-coded polylines on the image, a **legend**, and
 **Copy / Download** buttons that **flatten the current selection to a single
 lossless PNG** via `<canvas>`. On load it parses `?fig=&obs=` to scroll to a
 figure and pre-check observations (the XLSX deep-link landing). **One checklist
 per surface** (boundary and frontView live in different coordinate spaces).
+
+Phone file viewers may run no scripts and use a WebView that is years old, so the
+file also contains a static version of every figure, and its CSS must work in
+Chromium 83 (Android 11's stock WebView): no `inset`, flexbox `gap` or
+`aspect-ratio`. An ignored `inset` once pushed the overlay below the image and hid
+every flight path. See "Report rendering checks" in the README for how to test it.
 
 **`survey-data.xlsx`** (SheetJS) — Overview / Surveyor-`{id}` / Chronological
 sheets. Media columns are **deep-links** `flight-paths.html?fig=…&obs=…`. Use `?`, not

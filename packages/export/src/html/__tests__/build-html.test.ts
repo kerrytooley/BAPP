@@ -95,28 +95,27 @@ describe('buildReportHtml', () => {
   it('produces a self-contained HTML document', () => {
     const html = buildReportHtml(baseModel(), images());
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
-    expect(html).toContain('<svg id="figure-overlay" class="figure-overlay" viewBox="0 0 1 1"');
+    expect(html).toContain('<svg id="figure-overlay" class="figure-overlay" viewBox="0 0 1000 1000"');
     expect(html).toContain('id="report-data"');
     expect(html).toContain('id="checklist"');
   });
 
   it('renders a static report that works without JavaScript', () => {
     const html = buildReportHtml(baseModel(), images());
-    const staticReport = html.split('<div id="static-report">')[1].split('<main')[0];
+    const staticReport = html.split('<div id="static-report" class="page">')[1].split('<main')[0];
 
     expect(html).toContain('<h1 id="survey-title">Bat survey &lt;Alpha&gt;</h1>');
-    expect(html).toContain('AB1 2CD \u2022 01/01/2026 \u2022 completed');
+    expect(html).toMatch(/AB1 2CD<\/li>.*1 January 2026<\/li>.*status-completed">Completed<\/li>/);
     expect(staticReport).toContain('<h2>Boundary (birds-eye)</h2>');
     expect(staticReport).toContain('<img data-figure-id="boundary" src="data:image/png;base64,AAAA"');
-    expect(staticReport).toContain('<polyline points="0.1,0.2 0.3,0.4" stroke="#ff0000"');
-    expect(staticReport).toMatch(/class="check-label">1A<\/span><span class="check-count">2</);
-    expect(html).toContain('<main id="report-main" hidden>');
+    expect(staticReport).toContain('points="100,200 300,400" fill="none" stroke="#ff0000"');
+    expect(staticReport).toContain('class="check-label">1A</span>');
+    expect(html).toContain('<main id="report-main" class="page" hidden>');
   });
 
-  it('lists each lettered path\'s observations in an expandable static entry', () => {
+  it('lists each lettered path\'s observations in the static legend', () => {
     const html = buildReportHtml(baseModel(), images());
-    const staticReport = html.split('<div id="static-report">')[1].split('<main')[0];
-    expect(staticReport).toContain('<li class="check-group"><details><summary class="check-item">');
+    const staticReport = html.split('<div id="static-report" class="page">')[1].split('<main')[0];
     expect(staticReport).toContain('<li>Alex \u2022 20:00 \u2022 Noctule</li><li>Alex \u2022 20:10 \u2022 Pipistrelle</li>');
   });
 
@@ -126,6 +125,41 @@ describe('buildReportHtml', () => {
     const html = buildReportHtml(model, images());
     expect(html).toContain('<li>20:00 \u2022 Noctule</li>');
     expect(html).not.toContain('<li>Alex \u2022 20:00');
+  });
+
+  it('totals sightings by species and lists surveyors', () => {
+    const model = baseModel();
+    const [first] = model.observations;
+    model.observations = [
+      { ...first, species: null, seenCount: 0, heardCount: 1 },
+      { ...first, seenCount: 2, heardCount: 3 },
+      { ...first, seenCount: 1, heardCount: 0 },
+    ];
+    const html = buildReportHtml(model, images());
+    const row = (name: string, ...cells: number[]) =>
+      `<th scope="row">${name}</th>${cells.map((c) => `<td>${c}</td>`).join('')}`;
+    expect(html).toContain(`${row('Noctule', 2, 3, 3)}</tr><tr>${row('Unknown species', 1, 0, 1)}`);
+    expect(html).toContain(row('Total', 3, 3, 4));
+    expect(html).toContain('Alex<span class="people-detail">Lead surveyor, North elevation</span>');
+  });
+
+  it('shows recorded weather with units and leaves out readings nobody took', () => {
+    const model = baseModel();
+    expect(buildReportHtml(model, images())).not.toContain('Conditions');
+
+    model.survey.startWeather = { ...model.survey.startWeather, temperature: '14', rain: 'Light', wind: '2' };
+    model.survey.endWeather = { ...model.survey.endWeather, rain: '10' };
+    const html = buildReportHtml(model, images());
+    expect(html).toContain('Temperature</th><td>14 \u00b0C</td><td>\u2013</td>');
+    expect(html).toContain('Wind</th><td>Beaufort 2</td>');
+    expect(html).toContain('Rain</th><td>Light</td><td>10 min</td>');
+    expect(html).not.toContain('Humidity');
+  });
+
+  // Android 11's stock WebView ignores these, which once hid every flight path.
+  it('avoids CSS that old Android WebViews ignore', () => {
+    const css = buildReportHtml(baseModel(), images()).split('<style>')[1].split('</style>')[0];
+    expect(css).not.toMatch(/(^|[\s;{])(inset|gap|aspect-ratio)\s*:/m);
   });
 
   it('inlines each base image only once', () => {
@@ -142,7 +176,7 @@ describe('buildReportHtml', () => {
       pins: [{ locationId: 'loc_1', label: 'North elevation', x: 0.5, y: 0.5, surveyorNames: ['Alex'] }],
     };
     const html = buildReportHtml(model, images());
-    expect(html).toContain('<span class="pin-marker" style="left:50%;top:50%" title="North elevation (Alex)">');
+    expect(html).toContain('<span class="pin-marker" data-pin="loc_1" style="left:50%;top:50%" title="North elevation (Alex)">');
     expect(html).toContain('North elevation \u2014 Alex');
 
     model.figures[0] = { ...model.figures[0], pins: [] };
