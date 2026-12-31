@@ -16,7 +16,16 @@
 |---|---|---|---|---|
 | **M-3e**, **W-1** | `feature/dusk-dawn-times` (@kerrytooley) | In progress since 31 Dec 2026. Built, not yet pushed; PR to follow | Dusk/dawn picker on the survey details form that fills in start, sunset/sunrise and end times. Bundles GB outcode centroids from OS Code-Point Open (`apps/mobile/src/data/outcodes.json`), which M-3b can reuse to centre its map | Changes to `CreateSurvey.tsx`, `TimePickerInput.tsx`, `DatePickerInput.tsx` or `InputField.tsx` |
 
-Not claimed: the rest of Wave 1 (**M-1a**, **M-1c**) and switching W-1 to use the dropped pin (Wave 3).
+| **M-2b**, **M-3b**, **W-1** switched to the pin, **F-8** for the pin | `feature/site-pin` (@kerrytooley) | In progress since 31 Dec 2026. Builds on `feature/dusk-dawn-times`, so it merges after it | Optional site pin placed on a map from the create survey page. Suggests the postcode from the pin and uses the pin for sunset/sunrise. Raises the iOS minimum to 17 | Changes to `CreateSurvey.tsx`, `surveyTimes.ts`, `ReviewSurveyDetailsScreen.tsx`, the survey model and repositories, `app.json`, `pnpm-lock.yaml`, `build-e2e.mjs` or `e2e/src/support/seed.ts` |
+
+Not claimed: directions (**M-1a**, **M-1b**, **M-1c**), planned as the PR after the site pin, and the OS grid reference (**M-4**).
+
+**Decisions made with the site pin claim (31 Dec 2026):**
+
+- **The pin now comes before directions.** A postcode can cover several buildings or a wide rural area, so directions by postcode could send surveyors to the wrong place. Directions will use the pin when there is one.
+- **The pin is a field on the survey (`sitePin`), not in `site/details`.** This differs from the reviewed P-1e design. It's a single point, the membership rules already make it admin-only, and deletion, retention and offline use already cover it. Larger geometry, such as the red line, can still use `site/details`.
+- **Postcodes are looked up with postcodes.io** (free, no key, nothing to install). It receives the postcode or the pin's coordinates, so the privacy policy needs a line. Northern Ireland postcodes aren't looked up, because commercial use needs a paid licence.
+- **No address list.** Individual addresses need paid Royal Mail data and a server to keep the key secret.
 
 *Research date: December 2026. Prices and terms need re-checking before you commit to anything.*
 
@@ -206,12 +215,12 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 | M-1c | **Maps-app chooser** (Apple Maps / Google Maps / Waze) | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** U 3→4, promoted so iOS users aren't sent to Google. Needs `LSApplicationQueriesSchemes` and Android `<queries>` |
 | M-1b | Directions by lat/lng | 1 | 1 | 5 | Low | 8 | ✅ | Replaces the postcode once a pin exists |
 | M-1d | In-app turn-by-turn (Google Navigation SDK) | 5 | 4 | 2 | Med | −5 | ❌ | |
-| M-2b | **`expo-maps`** (Apple Maps on iOS, Google on Android) | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** try first; lighter on privacy on iOS. Needs iOS 17+; some tap callbacks need iOS 18. Satellite and drawing support must be checked in the spike |
+| M-2b 🔒 | **`expo-maps`** (Apple Maps on iOS, Google on Android) | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** try first; lighter on privacy on iOS. Needs iOS 17+; some tap callbacks need iOS 18. Satellite and drawing support must be checked in the spike |
 | M-2a | `react-native-maps` with `PROVIDER_GOOGLE` on both platforms | 3 | 1 | 5 | Med | 6 | ➕ | **Rev 2:** fallback. Same imagery on both platforms; untested on RN 0.88 with static frameworks. §3.1 |
 | M-2c | `@rnmapbox/maps` | 4 | 2 | 4 | Med | 2 | ⏸ | Real offline packs |
 | M-2d | MapLibre + licensed imagery or OS tiles | 4 | 3 | 3 | Med | −1 | ❌ | Only if F-7c is chosen |
 | M-3a | Site location as postcode text | — | — | 3 | — | — | — | Today |
-| M-3b | **Pin drop / drag on a map**, saved to `site/details` | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** risk Med→Low. Survey data under the processor terms, protected by the membership rules |
+| M-3b 🔒 | **Pin drop / drag on a map**, saved to the survey as `sitePin` ([why](#claimed-work)) | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** risk Med→Low. Survey data under the processor terms, protected by the membership rules |
 | M-3e 🔒 | **Bundled UK outcode centroids** (~3k entries) to centre the map | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** promoted. Works offline and sends nothing to a third party. **Check the ONS licence** (it may include Royal Mail/OS terms) |
 | M-3c | Places search (Autocomplete + Details) via an App Check proxy | 3 | 1 | 3 | Med | 2 | ⏸ | **Rev 2:** U 4→3, deferred. Needs a Function and Google's 30-day coordinate-caching rule. §3.2, §3.4 |
 | M-3d | Google Geocoding of the postcode | 2 | 1 | 3 | Med | 3 | ⏸ | **Rev 2:** M-3e is better |
@@ -273,8 +282,11 @@ The waves interleave sub-features across the three features and sit **on top of 
 ```mermaid
 flowchart LR
   R["Privacy release<br/>Release 0/A + F-6 EXIF"] --> W1
-  W1["Wave 1: Quick wins<br/>M-1a + M-1c, M-3e, W-1"] --> W2["Wave 2: Projects<br/>P-1e, P-3b, P-9, P-10, P-11, P-7a + P-7b"]
-  W2 --> W3["Wave 3: Pin drop<br/>M-2b spike, M-3b, M-4, M-1b, F-5, F-8"]
+  W1["Wave 1: Quick wins<br/>M-3e, W-1"] --> W2["Wave 2: Projects<br/>P-1e, P-3b, P-9, P-10, P-11, P-7a + P-7b"]
+  W1 --> PIN["Claimed: site pin<br/>M-2b, M-3b, W-1 from the pin"]
+  PIN --> DIR["Next: directions<br/>M-1a + M-1b + M-1c"]
+  PIN --> W3
+  W2 --> W3["Wave 3: rest of pin drop<br/>M-4, F-5, F-8"]
   W3 --> W4["Wave 4: Weather<br/>F-2b, W-2a, W-3b, W-4a, W-5a, W-6, W-7"]
   W2 --> W5
   W4 --> W5["Wave 5: Combined report<br/>P-7c, P-3c"]
@@ -285,9 +297,9 @@ flowchart LR
 | Wave | Contents (IDs) | Size | Why here | Unlocks |
 |---|---|---|---|---|
 | **0. Privacy release** (in progress) | Release 0/A, with **F-6 EXIF stripping pulled in** | — | Applies to today's app; settles rules, region, retention and controller | Everything |
-| **1. Quick wins** | **M-1a + M-1c** directions with a choice of maps app; 🔒 **M-3e** bundled outcode centroids and **W-1** sunset/sunrise from the centroid ([claimed](#claimed-work)) | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
+| **1. Quick wins** | **M-1a + M-1c** directions with a choice of maps app; **These directions now follow the site pin.** 🔒 **M-3e** bundled outcode centroids and **W-1** sunset/sunrise from the centroid ([claimed](#claimed-work)) | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
 | **2. Projects** | **P-1e** `projectId` + `site/details`; **P-3b** "Add another visit" (includes P-4a); **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice; **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
-| **3. Pin drop** | Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a); **M-3b** pin into `site/details`; **M-4** grid reference; **M-1b** directions by coordinates; W-1 switched to the pin; **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
+| **3. Pin drop** | 🔒 Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a), **M-3b** pin into the survey and **W-1** switched to the pin ([claimed](#claimed-work)); **M-4** grid reference; **M-1b** directions by coordinates; **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
 | **4. Weather** | **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
 | **5. Combined report** | **P-7c** (replaces P-7b behind the same choice); **P-3c** other-visits list (same composite index) | L | The report can now show grid references, sunset and weather provenance | |
 | **6. Boundaries and satellite** | **M-6c** KML/GeoJSON import; **M-9D** vector figures; **M-5** station pins; **last: M-7** satellite flight paths, **only with M-8a** | L–XL | Highest technical risk; worst offline behaviour | |
@@ -567,7 +579,7 @@ erDiagram
 
 ### 3.2 Site selection: search or drop a pin
 
-> **⚠ Revised (rev 2):** **Places search (M-3c) is deferred.** Pin drop (M-3b) is centred from **bundled UK outcode centroids** (M-3e, ~3k entries, licence to check). That works offline and sends nothing to a third party. The pin is saved to `surveys/{sid}/site/details` (§2.6). The Places flow below is kept for if search is wanted later.
+> **⚠ Revised (rev 2):** **Places search (M-3c) is deferred.** Pin drop (M-3b) is centred from **bundled UK outcode centroids** (M-3e, ~3k entries, licence to check). That works offline and sends nothing to a third party. The pin is saved to the survey as `sitePin` ([why](#claimed-work)). The Places flow below is kept for if search is wanted later.
 
 ```mermaid
 sequenceDiagram
