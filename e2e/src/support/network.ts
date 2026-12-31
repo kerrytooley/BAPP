@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 
+import { POSTCODES_PORT } from './postcodes';
+
 /**
  * Toxiproxy sits between the app and the Firebase emulators so scenarios can
  * simulate a poor mobile connection: drop the signal, or add latency. The e2e
@@ -15,11 +17,12 @@ const HOST = process.env.TOXIPROXY_HOST ?? '127.0.0.1';
 const API = `http://${HOST}:${process.env.TOXIPROXY_PORT ?? '8474'}`;
 const START_TIMEOUT_MS = 15_000;
 
-/** App-facing proxy port -> emulator port. Must match the build:e2e scripts. */
+/** App-facing proxy port -> emulator (or postcodes stand-in) port. Must match the build:e2e scripts. */
 export const PROXIES = [
     { name: 'firestore', listen: `${HOST}:18080`, upstream: `${HOST}:8080` },
     { name: 'auth', listen: `${HOST}:19099`, upstream: `${HOST}:9099` },
     { name: 'storage', listen: `${HOST}:19199`, upstream: `${HOST}:9199` },
+    { name: 'postcodes', listen: `${HOST}:18099`, upstream: `${HOST}:${POSTCODES_PORT}` },
 ] as const;
 
 let serverProcess: ChildProcess | undefined;

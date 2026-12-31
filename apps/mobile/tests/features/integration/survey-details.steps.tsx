@@ -12,6 +12,7 @@ import {
   renderWithActiveSurvey,
   type MockSurveyService,
 } from '../../helpers/testUtils';
+import { markSite, mockPostcodes } from '../../helpers/sitePin';
 import {
   mockNavigate,
   resetNavigationMock,
@@ -146,6 +147,35 @@ defineFeature(feature, (test) => {
       const { startTime, sunsetTime, endTime } = service.updateSurvey.mock.calls[0][1];
       expect(sunsetTime!.getTime() - startTime!.getTime()).toBe(15 * 60_000);
       expect(endTime!.getTime() - sunsetTime!.getTime()).toBe(90 * 60_000);
+    });
+  });
+
+  test('Admin marks the site instead of typing its postcode', ({ given, and, when, then }) => {
+    openCreateSurvey(given);
+
+    and(/^the postcode nearest the site is "(.*)"$/, (nearest: string) => {
+      mockPostcodes({ nearest });
+    });
+
+    when(/^the admin enters the survey name "(.*)"$/, (name: string) => {
+      fireEvent.changeText(screen.getByPlaceholderText('Input survey name'), name);
+    });
+
+    and('the admin marks the site on the map', () => markSite(51.4545, -2.5879));
+
+    then(/^the postcode is filled in as "(.*)"$/, async (postcode: string) => {
+      expect(await screen.findByDisplayValue(postcode)).toBeOnTheScreen();
+    });
+
+    when('the admin continues', () => {
+      fireEvent.press(screen.getByText('Continue'));
+    });
+
+    then(/^the survey is saved with the site pin and postcode "(.*)"$/, async (postcode: string) => {
+      await waitFor(() => expect(service.updateSurvey).toHaveBeenCalledWith(
+        'survey-1',
+        expect.objectContaining({ postcode, sitePin: { latitude: 51.4545, longitude: -2.5879 } }),
+      ));
     });
   });
 });

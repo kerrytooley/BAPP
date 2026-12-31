@@ -87,8 +87,8 @@ export function WeatherConditionsScreen(): React.JSX.Element {
         if (!canContinue) return;
         const updateInput = type == "start" ? { startWeather: readings } : { endWeather: readings };
         try {
-            const updatedSurvey = await service.updateSurvey(surveyId, updateInput);
-            console.log('Survey updated with weather conditions: ', updatedSurvey);
+            await service.updateSurvey(surveyId, updateInput);
+            console.log('Survey updated with weather conditions');
         } catch (e) {
             console.error('Failed to save weather conditions', e);
             haptics.error();

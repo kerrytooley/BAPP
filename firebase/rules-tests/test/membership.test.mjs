@@ -321,6 +321,7 @@ describe('flow 3: edits', () => {
     await assertSucceeds(r.update({ endWeather: { rain: 'dry' }, updatedAt: Timestamp.now() }));
     await assertFails(r.update({ status: 'active' }));
     await assertFails(r.update({ name: 'x' }));
+    await assertFails(r.update({ sitePin: { latitude: 51.4545, longitude: -2.5879 }, updatedAt: Timestamp.now() }));
     await assertFails(r.update({ adminUids: FieldValue.arrayUnion('bob') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayUnion('friend') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayRemove('alice') }));
@@ -340,6 +341,7 @@ describe('flow 3: edits', () => {
     const s = await createSurvey('alice');
     const r = db('alice').doc(`surveys/${s.sid}`);
     await assertSucceeds(r.update({ name: 'renamed', postcode: 'ZZ1 1ZZ', status: 'active' }));
+    await assertSucceeds(r.update({ sitePin: { latitude: 51.4545, longitude: -2.5879 } }));
     await assertSucceeds(r.update({ status: 'completed', expiresAt: ts(30 * DAY) }));
     await assertFails(r.update({ expiresAt: ts(60 * DAY) }));
     await assertFails(r.update({ memberUids: FieldValue.arrayUnion('friend') }));

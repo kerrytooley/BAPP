@@ -48,6 +48,18 @@ afterEach(async () => {
   await require('@services/recentSurveys').recentSurveysSettled?.();
 });
 
+// The maps are native. Tests move one with
+// fireEvent(screen.getByTestId('native-map'), 'cameraMove', {...}).
+jest.mock('expo-maps', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const map = (provider: string) => ({
+    View: (props: object) => React.createElement(View, { testID: 'native-map', provider, ...props }),
+    MapType: { HYBRID: 'HYBRID' },
+  });
+  return { AppleMaps: map('apple'), GoogleMaps: map('google') };
+});
+
 // Provide stable safe-area insets without needing a SafeAreaProvider wrapper.
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');

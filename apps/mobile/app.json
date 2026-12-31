@@ -79,6 +79,7 @@
         "expo-build-properties",
         {
           "ios": {
+            "deploymentTarget": "17.0",
             "useFrameworks": "static",
             "buildReactNativeFromSource": true
           },
@@ -92,7 +93,8 @@
       "@react-native-community/datetimepicker",
       "expo-sharing",
       "expo-status-bar",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-maps"
     ],
     "extra": {
       "eas": {

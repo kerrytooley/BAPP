@@ -57,6 +57,22 @@ describe('FieldValidator via SurveyService', () => {
             .rejects.toThrow('Choose Wet or Dry');
     });
 
+    it('accepts a site pin, and clearing it', async () => {
+        const { service, survey } = await setup();
+        const sitePin = { latitude: 51.4545, longitude: -2.5879 };
+        await expect(service.updateSurvey(survey.id, { sitePin })).resolves.toMatchObject({ sitePin });
+        await expect(service.updateSurvey(survey.id, { sitePin: null })).resolves.toMatchObject({ sitePin: null });
+    });
+
+    it.each([
+        ['latitude out of range', { latitude: 90.1, longitude: 0 }],
+        ['longitude out of range', { latitude: 0, longitude: -180.1 }],
+        ['not a number', { latitude: NaN, longitude: 0 }],
+    ])('rejects a site pin with %s', async (_case, sitePin) => {
+        const { service, survey } = await setup();
+        await expect(service.updateSurvey(survey.id, { sitePin })).rejects.toThrow('The site pin is not a valid location');
+    });
+
     it('rejects a malformed postcode and an end time before the start time', async () => {
         const { service, survey } = await setup();
         await expect(service.updateSurvey(survey.id, { postcode: 'SW1A 1AA' })).resolves.toBeDefined();

@@ -13,6 +13,7 @@ Feature: Using the app with patchy mobile signal
     Then the survey is not yet saved in the Firebase emulator
     When the phone gets signal again
     Then the survey is saved in the Firebase emulator
+    And no site pin is saved in Firebase
     When the admin has returned to the welcome screen
     And the surveyor opens the app on a different phone
     And the surveyor chooses to join as a surveyor

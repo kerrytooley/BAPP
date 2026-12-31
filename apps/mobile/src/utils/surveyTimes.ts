@@ -1,5 +1,5 @@
 import { getTimes } from "suncalc";
-import { isBlank, validatePostcode } from "@bapp/domain";
+import { isBlank, validatePostcode, type Coordinates } from "@bapp/domain";
 import outcodes from "../data/outcodes.json";
 
 export type SurveyType = "dusk" | "dawn";
@@ -19,10 +19,11 @@ const END_AFTER = { dusk: 90, dawn: 15 };
 const minutesOfDay = (time: Date) => time.getHours() * 60 + time.getMinutes();
 
 /** The rough centre of a full postcode's area, or null outside Great Britain. */
-function locate(postcode: string): number[] | null {
+export function locatePostcodeArea(postcode: string): Coordinates | null {
     if (isBlank(postcode) || validatePostcode(postcode)) return null;
     const outcode = postcode.replace(/\s/g, "").toUpperCase().slice(0, -3);
-    return (outcodes as Record<string, number[]>)[outcode] ?? null;
+    const centre = (outcodes as Record<string, number[]>)[outcode];
+    return centre ? { latitude: centre[0], longitude: centre[1] } : null;
 }
 
 /** UK clock time, whatever time zone the phone is in, to the nearest minute. */
@@ -38,15 +39,21 @@ function ukMinutesOfDay(moment: Date): number {
 }
 
 /**
- * Suggested times for a survey, calculated on the device. Null when the postcode
- * or date is missing, or the postcode isn't in the bundled (Great Britain) data.
+ * Suggested times for a survey, calculated on the device for the site pin, or
+ * failing that the postcode's area. Null when the date is missing, or there is
+ * no pin and the postcode isn't in the bundled (Great Britain) data.
  * Like the time pickers, each result is only meaningful as a time of day.
  */
-export function calculateSurveyTimes(type: SurveyType, postcode: string, date: Date | undefined): SurveyTimes | null {
-    const place = locate(postcode);
+export function calculateSurveyTimes(
+    type: SurveyType,
+    postcode: string,
+    date: Date | undefined,
+    pin: Coordinates | null = null,
+): SurveyTimes | null {
+    const place = pin ?? locatePostcodeArea(postcode);
     if (!place || !date) return null;
     const [year, month, day] = [date.getFullYear(), date.getMonth(), date.getDate()];
-    const moment = getTimes(new Date(Date.UTC(year, month, day, 12)), place[0], place[1])[sunEvent(type)];
+    const moment = getTimes(new Date(Date.UTC(year, month, day, 12)), place.latitude, place.longitude)[sunEvent(type)];
     if (!moment) return null;
     const sun = ukMinutesOfDay(moment);
     const at = (minutes: number) => {

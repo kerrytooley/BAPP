@@ -50,6 +50,23 @@ describe('FirebaseSurveyRepository weather mapping', () => {
   });
 });
 
+describe('FirebaseSurveyRepository site pin mapping', () => {
+  const repo = new FirebaseSurveyRepository();
+
+  beforeEach(() => getDocFromCache.mockReset());
+
+  it('reads a saved pin', async () => {
+    const sitePin = { latitude: 51.4545, longitude: -2.5879 };
+    getDocFromCache.mockResolvedValue(snapOf({ sitePin }));
+    expect((await repo.findById('survey-1'))?.sitePin).toEqual(sitePin);
+  });
+
+  it('reads a survey made before pins existed as having none', async () => {
+    getDocFromCache.mockResolvedValue(snapOf({ name: 'Older survey' }));
+    expect((await repo.findById('survey-1'))?.sitePin).toBeNull();
+  });
+});
+
 describe('FirebaseSurveyRepository.findById cache fallback', () => {
   const repo = new FirebaseSurveyRepository();
   const missing = { id: 'survey-1', exists: () => false, data: () => undefined };

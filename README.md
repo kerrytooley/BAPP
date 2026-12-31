@@ -8,7 +8,7 @@ Ecological bat surveys require multiple surveyors positioned at different locati
 
 ### Survey Admin Journey
 
-1. Create a survey: define site name, postcode, date, and start, sunset/sunrise and end times. Choosing a dusk or dawn survey fills the times in from the postcode and date (see [Survey times](#survey-times)); each can then be edited
+1. Create a survey: define site name, postcode, date, and start, sunset/sunrise and end times. Optionally mark the exact site on a map, which suggests its postcode (see [Site pin](#site-pin)). Choosing a dusk or dawn survey fills the times in from the site and date (see [Survey times](#survey-times)); each can then be edited
 2. Upload a boundary image (map with site perimeter marked)
 3. Define survey locations on the boundary image
 4. Share a **surveyor code** with the team (surveyors use this to join)
@@ -106,16 +106,22 @@ view (the survey boundary) and the as-seen view (the location's front-view
 photo). Each `FlightPath` therefore carries a `surface: 'boundary' | 'frontView'`
 tag identifying which image's normalized coordinate space its points live in.
 
+### Site pin
+
+**Mark the exact site on a map** on the survey details form opens a full-screen map (`expo-maps`: Apple Maps on iOS, Google Maps on Android). The admin moves the map under a fixed pin, and its position is saved as `sitePin` (`{ latitude, longitude }`, or `null`). It is optional, and the app never asks for the phone's location.
+
+The map opens on the postcode already entered, or on the UK if there isn't one. Once the pin is placed, the nearest postcode fills an empty postcode field, or is offered beside one already typed. Postcodes are looked up with [postcodes.io](https://postcodes.io), which is free and needs no key. It is sent the postcode or the pin's position and nothing else about the survey. Without a connection, or in Northern Ireland (whose postcode data needs a paid licence), nothing is suggested and the rest of the form still works.
+
 ### Survey times
 
-Choosing **Dusk** or **Dawn** on the survey details form fills in three times, calculated on the device with [`suncalc`](https://github.com/mourner/suncalc), so it works offline and sends nothing to a third party:
+Choosing **Dusk** or **Dawn** on the survey details form fills in three times, calculated on the device with [`suncalc`](https://github.com/mourner/suncalc), so it works offline:
 
 | Type | Start | End |
 |---|---|---|
 | Dusk | 15 minutes before sunset | 1.5 hours after sunset |
 | Dawn | 1.5 hours before sunrise | 15 minutes after sunrise |
 
-The position is the centre of the postcode's first half (e.g. `SW1A`), so times are approximate: usually within a minute, but several minutes out in the largest rural areas. Northern Ireland, the Channel Islands and the Isle of Man aren't covered, so times there are entered by hand. The dusk/dawn choice isn't stored; when a survey is edited, it is worked out from the saved time (before noon is dawn).
+With a [site pin](#site-pin), the times are for that exact position. Without one, they are for the centre of the postcode's first half (e.g. `SW1A`), so are approximate: usually within a minute, but several minutes out in the largest rural areas. That doesn't cover Northern Ireland, the Channel Islands or the Isle of Man, so times there need a pin or are entered by hand. The dusk/dawn choice isn't stored; when a survey is edited, it is worked out from the saved time (before noon is dawn).
 
 `apps/mobile/src/data/outcodes.json` is generated from [OS Code-Point Open](https://www.ordnancesurvey.co.uk/products/code-point-open). To refresh it, download the CSV zip and run:
 
@@ -218,7 +224,7 @@ pnpm start            # Metro only, once a dev client is already installed
 
 Re-run `npx expo prebuild` and rebuild the dev client (`pnpm ios` / `pnpm android`) whenever:
 - a native dependency is added or upgraded,
-- `app.json` or anything in `apps/mobile/plugins/` changes, or
+- `app.json`, `app.config.js` or anything in `apps/mobile/plugins/` changes, or
 - a file in `patches/` changes.
 
 JS-only changes just need Metro. Never hand-edit `ios/` or `android/`; change
@@ -230,6 +236,12 @@ crashes on launch with "The Crashlytics build ID is missing".
 plain HTTP to the emulator hosts (see [e2e/README.md](e2e/README.md#building-the-app-binary)).
 Run `npx expo prebuild --platform android` again before a normal Android build
 to remove that.
+
+**Google Maps key (Android only).** The site map needs a key with the Maps SDK
+for Android enabled, restricted to the package `com.bapp.mobile` and its signing
+certificates. Set `GOOGLE_MAPS_ANDROID_API_KEY` before `npx expo prebuild`, and
+as an EAS environment variable for EAS builds; never commit it. Without it the
+app runs, but the map is blank and a pin can't be placed. Apple Maps needs no key.
 
 ### 4. Choose a backend
 

@@ -3,6 +3,7 @@ import { browser, expect } from '@wdio/globals';
 
 import { createSurveyScreen, uploadBoundaryScreen, uploadSourceSheet, addSurveyorScreen, surveyStatusScreen } from '../screens/admin.screen';
 import { addPhotoToLibrary, pickNewestPhoto, withNativeSheets } from '../support/device';
+import { editSurveySection } from '../flows/admin';
 import { tap, enterText, scrollIntoView } from '../support/actions';
 import { eventually, surveyByAdminCode, surveyChildren } from '../support/emulators';
 import { state } from '../support/world';
@@ -14,24 +15,12 @@ function adminCode(): string {
     return state.adminCode;
 }
 
-async function edit(row: string): Promise<void> {
-    const button = surveyStatusScreen.edit(row);
-    // The setup rows are inside the collapsed "Survey setup" section.
-    if (!(await button.isExisting())) {
-        const section = surveyStatusScreen.expandable('Survey setup');
-        await scrollIntoView(section);
-        await tap(section);
-    }
-    await scrollIntoView(button);
-    await tap(button);
-}
-
 async function backOnStatus(): Promise<void> {
     await expect(surveyStatusScreen.heading()).toBeDisplayed();
 }
 
 When(/^the admin renames the survey to "(.*)"$/, async (name: string) => {
-    await edit('Survey details');
+    await editSurveySection('Survey details');
     await expect(createSurveyScreen.editHeading()).toBeDisplayed();
     await enterText(createSurveyScreen.nameInput(), name);
     await tap(createSurveyScreen.save());
@@ -43,7 +32,7 @@ Then(/^the survey is renamed to "(.*)" in Firebase$/, async (name: string) => {
 });
 
 When(/^the admin adds the surveyors "(.*)" and "(.*)"$/, async (first: string, second: string) => {
-    await edit('Surveyors & locations');
+    await editSurveySection('Surveyors & locations');
     await expect(addSurveyorScreen.editHeading()).toBeDisplayed();
     for (const name of [first, second]) {
         const before = (await nameInputs()).length;
@@ -61,7 +50,7 @@ When(/^the admin adds the surveyors "(.*)" and "(.*)"$/, async (first: string, s
 });
 
 When(/^the admin renames surveyor "(.*)" to "(.*)" and removes "(.*)"$/, async (from: string, to: string, removed: string) => {
-    await edit('Surveyors & locations');
+    await editSurveySection('Surveyors & locations');
     await expect(addSurveyorScreen.editHeading()).toBeDisplayed();
     const names = await Promise.all((await nameInputs()).map((input) => input.getText()));
     const renameAt = names.indexOf(from);
@@ -108,7 +97,7 @@ Then(/^the surveyors in Firebase are (.*)$/, async (list: string) => {
 When('the admin replaces the red line boundary from the photo library', async () => {
     const before = (await surveyByAdminCode(adminCode())).boundary as { sourceRef?: string } | null;
     state.previousBoundaryRef = before?.sourceRef;
-    await edit('Red line boundary');
+    await editSurveySection('Red line boundary');
     await addPhotoToLibrary('boundary.png');
     await withNativeSheets(async () => {
         await tap(uploadBoundaryScreen.chooseAgain());

@@ -35,6 +35,7 @@ export class InMemorySurveyRepository implements SurveyRepository {
     id: 'bift',
     name: 'BERS Survey 1',
     postcode: 'HW17 4TR',
+    sitePin: null,
     date: new Date,
     sunsetTime: new Date(Date.now() + 480000),
     startTime: new Date(Date.now() + 36000),

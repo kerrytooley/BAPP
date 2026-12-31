@@ -32,3 +32,12 @@ Feature: Capturing survey details
     And the admin chooses a dusk survey
     And the admin continues
     Then the survey is saved starting 15 minutes before sunset and ending 90 minutes after
+
+  Scenario: Admin marks the site instead of typing its postcode
+    Given the create survey screen is open
+    And the postcode nearest the site is "BS1 6WS"
+    When the admin enters the survey name "Dusk count"
+    And the admin marks the site on the map
+    Then the postcode is filled in as "BS1 6WS"
+    When the admin continues
+    Then the survey is saved with the site pin and postcode "BS1 6WS"

@@ -239,3 +239,34 @@ export async function enterMultilineText(element: ChainablePromiseElement, value
         await driver.hideKeyboard().catch(() => undefined);
     }
 }
+
+/** Drags a map from its centre, by a fraction of its width and height, slowly enough not to fling it. */
+export async function panMap(map: ChainablePromiseElement, dx: number, dy: number): Promise<void> {
+    const { x, y, width, height } = await rectOf(map);
+    const from = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+    await driver
+        .action('pointer', { parameters: { pointerType: 'touch' } })
+        .move(from)
+        .down()
+        .pause(100)
+        .move({ x: Math.round(from.x + width * dx), y: Math.round(from.y + height * dy), duration: 600 })
+        .pause(300)
+        .up()
+        .perform();
+}
+
+/** Spreads two fingers across a map, about its centre, to zoom in. */
+export async function zoomIntoMap(map: ChainablePromiseElement): Promise<void> {
+    const { x, y, width, height } = await rectOf(map);
+    const midX = Math.round(x + width / 2);
+    const midY = Math.round(y + height / 2);
+    const finger = (side: 1 | -1) => driver
+        .action('pointer', { id: side === 1 ? 'right' : 'left', parameters: { pointerType: 'touch' } })
+        .move({ x: midX + side * 30, y: midY })
+        .down()
+        .pause(100)
+        .move({ x: Math.round(midX + side * width * 0.4), y: midY, duration: 400 })
+        .pause(200)
+        .up();
+    await driver.actions([finger(1), finger(-1)]);
+}

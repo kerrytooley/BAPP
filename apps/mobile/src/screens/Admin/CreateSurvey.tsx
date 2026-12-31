@@ -12,14 +12,17 @@ import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { DatePickerInput } from "@components/DateTime/DatePickerInput";
 import { TimePickerInput } from "@components/DateTime/TimePickerInput";
-import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming } from "@bapp/domain";
+import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming, type Coordinates } from "@bapp/domain";
 import { recordRecentSurvey } from "@services/recentSurveys";
 import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
 import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
 import { Info as InfoIcon } from "@components/Common/Icons";
+import { SitePinPicker } from "@components/Location/SitePinPicker";
 import { SurveyTypePicker } from "@components/Interactive/SurveyTypePicker";
 import { calculateSurveyTimes, describeOffset, sameTimeOfDay, sunEvent, surveyTypeOf, SurveyType } from "@utils/surveyTimes";
 import { formatTime } from "@utils/dateTimeUtils";
+import { samePostcode } from "@utils/sitePin";
+import { nearestPostcode } from "@services/postcodeLookup";
 import { Text } from "react-native";
 import { colours } from "@theme/colours";
 import { fonts, textStyles } from "@theme/fonts";
@@ -31,7 +34,14 @@ type Nav = NativeStackNavigationProp<AdminStackParamList>;
 /** Times the admin picked or saved, which a postcode or date change must not overwrite. */
 interface EditedTimes { start?: boolean; sun?: boolean; end?: boolean }
 
-// Wording required by the licence of the bundled postcode data (data/outcodes.json).
+/** What was known when the pin was set, to spot a postcode that no longer matches it. */
+interface PinContext {
+    postcode: string;
+    lookup: "none" | "pending" | "failed" | "found";
+    nearest?: string;
+}
+
+// Wording required by the licences of the bundled postcode data (data/outcodes.json) and postcodes.io.
 const POSTCODE_DATA_CREDIT = "Contains Ordnance Survey data © Crown copyright and database right 2026. "
     + "Contains Royal Mail data © Royal Mail copyright and database right 2026. "
     + "Contains National Statistics data © Crown copyright and database right 2026.";
@@ -45,6 +55,9 @@ export function CreateSurvey(): React.JSX.Element {
 
     const [name, setName] = useState('');
     const [postcode, setPostcode] = useState('');
+    const [sitePin, setSitePin] = useState<Coordinates | null>(null);
+    const [pinContext, setPinContext] = useState<PinContext>({ postcode: '', lookup: "none" });
+    const [mapOpen, setMapOpen] = useState(false);
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [startTime, setStartTime] = useState<Date | undefined>(undefined);
     const [endTime, setEndTime] = useState<Date | undefined>(undefined);
@@ -89,6 +102,8 @@ export function CreateSurvey(): React.JSX.Element {
         seeded.current = true;
         setName(survey.name ?? '');
         setPostcode(survey.postcode ?? '');
+        setSitePin(survey.sitePin);
+        setPinContext({ postcode: survey.postcode ?? '', lookup: "none" });
         setDate(survey.date ?? undefined);
         setStartTime(survey.startTime ?? undefined);
         setEndTime(survey.endTime ?? undefined);
@@ -98,12 +113,12 @@ export function CreateSurvey(): React.JSX.Element {
         setOriginalTiming({ date: survey.date?.getTime(), start: survey.startTime?.getTime() });
     }, [editing, context]);
 
-    const calculated = surveyType ? calculateSurveyTimes(surveyType, postcode, date) : null;
+    const calculated = surveyType ? calculateSurveyTimes(surveyType, postcode, date, sitePin) : null;
 
-    // Unedited times are cleared when they can't be calculated, so they never belong to an earlier postcode or date.
-    const fillTimes = (type: SurveyType | undefined, forPostcode: string, forDate: Date | undefined, keep: EditedTimes) => {
+    // Unedited times are cleared when they can't be calculated, so they never belong to an earlier place or date.
+    const fillTimes = (type: SurveyType | undefined, forPostcode: string, forDate: Date | undefined, keep: EditedTimes, forPin = sitePin) => {
         if (!type) return;
-        const times = calculateSurveyTimes(type, forPostcode, forDate);
+        const times = calculateSurveyTimes(type, forPostcode, forDate, forPin);
         if (!keep.start) setStartTime(times?.start);
         if (!keep.sun) setSunsetTime(times?.sun);
         if (!keep.end) setEndTime(times?.end);
@@ -112,6 +127,24 @@ export function CreateSurvey(): React.JSX.Element {
     const changePostcode = (value: string) => {
         setPostcode(value);
         fillTimes(surveyType, value, date, edited);
+    };
+
+    // The postcode lookup can finish after more typing, or after the pin has moved again.
+    const latestPostcode = useRef(postcode);
+    latestPostcode.current = postcode;
+    const pinLookup = useRef(0);
+
+    const changePin = (pin: Coordinates | null) => {
+        setSitePin(pin);
+        fillTimes(surveyType, postcode, date, edited, pin);
+        const lookup = ++pinLookup.current;
+        setPinContext({ postcode, lookup: pin ? "pending" : "none" });
+        if (!pin) return;
+        void nearestPostcode(pin).then((nearest) => {
+            if (lookup !== pinLookup.current) return;
+            setPinContext({ postcode, lookup: nearest ? "found" : "failed", nearest: nearest ?? undefined });
+            if (nearest && isBlank(latestPostcode.current)) setPostcode(nearest);
+        });
     };
 
     const changeDate = (value: Date) => {
@@ -123,7 +156,7 @@ export function CreateSurvey(): React.JSX.Element {
         if (type === surveyType) return;
         setSurveyType(type);
         // Dusk times make no sense for a dawn survey (or the reverse), so switching replaces edits too.
-        const replaceAll = !!surveyType && !!calculateSurveyTimes(type, postcode, date);
+        const replaceAll = !!surveyType && !!calculateSurveyTimes(type, postcode, date, sitePin);
         const keep = replaceAll ? {} : edited;
         setEdited(keep);
         fillTimes(type, postcode, date, keep);
@@ -141,16 +174,32 @@ export function CreateSurvey(): React.JSX.Element {
 
     const timesHint = () => {
         if (!surveyType || calculated || (startTime && sunsetTime && endTime)) return null;
-        const needsPostcode = isBlank(postcode) || !!validatePostcode(postcode);
+        const needsPostcode = !sitePin && (isBlank(postcode) || !!validatePostcode(postcode));
         if (needsPostcode && !date) return "Add the full postcode and the date to fill in the times.";
         if (needsPostcode) return "Add the full postcode to fill in the times.";
         if (!date) return "Add the date to fill in the times.";
-        return "Times can't be calculated for this postcode. Enter them yourself.";
+        return sitePin
+            ? "Times can't be calculated for this site. Enter them yourself."
+            : "Times can't be calculated for this postcode. Mark the site on a map, or enter them yourself.";
     };
+
+    const { nearest } = pinContext;
+    const offeredPostcode = nearest && !samePostcode(postcode, nearest) ? nearest : null;
+    const pinNote = () => {
+        if (pinContext.lookup === "pending") return "Finding the nearest postcode…";
+        if (offeredPostcode) return `The nearest postcode to the pin is ${offeredPostcode}.`;
+        if (nearest) return null;
+        if (isBlank(postcode)) return pinContext.lookup === "failed" ? "Couldn't find the pin's postcode. You can enter it yourself." : null;
+        const changed = !isBlank(pinContext.postcode) && !samePostcode(postcode, pinContext.postcode);
+        return changed ? "The postcode has changed. Check the pin is still on the site." : null;
+    };
+    const pinMessage = sitePin ? pinNote() : null;
 
     const sunIsCalculated = !!calculated && !!sunsetTime && sameTimeOfDay(calculated.sun, sunsetTime);
     const sunLabel = surveyType ? (surveyType === "dusk" ? "Sunset Time" : "Sunrise Time") : "Sunrise/Sunset Time";
     const offsetText = (time: Date | undefined) => (surveyType ? describeOffset(surveyType, time, sunsetTime) : null);
+
+    const toggleCredit = () => setCreditShown((shown) => !shown);
 
     const returnToStatus = () => {
         if (editing) navigation.popTo('SurveyStatusScreen', { surveyId: editParams.surveyId });
@@ -188,12 +237,13 @@ export function CreateSurvey(): React.JSX.Element {
             const updated = await service.updateSurvey(surveyId, {
                 name: name.trim(),
                 postcode: postcode.trim() || null,
+                sitePin,
                 date: date ?? null,
                 startTime: startTime ?? null,
                 endTime: endTime ?? null,
                 sunsetTime: sunsetTime ?? null,
             });
-            console.log('Survey details updated:', updated);
+            console.log('Survey details updated');
             void recordRecentSurvey(updated, "admin");
             if (editing) returnToStatus();
             else navigation.navigate('SaveAdminCodeScreen', { surveyId });
@@ -234,6 +284,36 @@ export function CreateSurvey(): React.JSX.Element {
                 <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
                 <InputField testID="survey-name-input" showEditIcon fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
                 <InputField testID="survey-postcode-input" showEditIcon fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
+                {sitePin ? (
+                    <View style={styles.site}>
+                        <View style={styles.siteRow}>
+                            <Text style={styles.siteMarked}>Site marked</Text>
+                            <TouchableOpacity testID="change-site-pin" accessibilityRole="button" accessibilityLabel="Change site pin" hitSlop={8} onPress={() => setMapOpen(true)}>
+                                <Text style={[styles.note, styles.link]}>Change</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity testID="remove-site-pin" accessibilityRole="button" accessibilityLabel="Remove site pin" hitSlop={8} onPress={() => changePin(null)}>
+                                <Text style={[styles.note, styles.link]}>Remove</Text>
+                            </TouchableOpacity>
+                            {nearest && <CreditToggle shown={creditShown} onToggle={toggleCredit} />}
+                        </View>
+                        {pinMessage && <Text testID="site-pin-note" accessibilityLiveRegion="polite" style={styles.note}>{pinMessage}</Text>}
+                        {offeredPostcode && (
+                            <TouchableOpacity testID="use-pin-postcode" accessibilityRole="button" hitSlop={8} onPress={() => changePostcode(offeredPostcode)}>
+                                <Text style={[styles.note, styles.link]}>Use {offeredPostcode}</Text>
+                            </TouchableOpacity>
+                        )}
+                        {nearest && creditShown && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
+                    </View>
+                ) : (
+                    <Button testID="mark-site" size="medium" action="location" label="Mark the exact site on a map" style={styles.markSite} onPress={() => setMapOpen(true)} />
+                )}
+                <SitePinPicker
+                    visible={mapOpen}
+                    pin={sitePin}
+                    postcode={postcode}
+                    onSave={(pin) => { setMapOpen(false); changePin(pin); }}
+                    onCancel={() => setMapOpen(false)}
+                />
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.date = e.nativeEvent.layout.y; }}>
                     <DatePickerInput testID="survey-date-input" fieldLabel="Survey Date" value={date} onChange={changeDate} onOpen={() => scrollToField("date")} minimumDate={editing ? undefined : new Date()} error={startTime ? null : shown("start")} />
                 </View>
@@ -246,27 +326,19 @@ export function CreateSurvey(): React.JSX.Element {
                     {surveyType && calculated && (
                         <View style={styles.calculation}>
                             {sunIsCalculated ? (
-                                <Text style={styles.note}>Approximate: calculated for the postcode area.</Text>
+                                <Text style={styles.note}>{sitePin ? "Calculated for the marked site." : "Approximate: calculated for the postcode area. Mark the site for closer times."}</Text>
                             ) : (
                                 <>
                                     <Text style={styles.note}>Calculated {sunEvent(surveyType)} is {formatTime(calculated.sun)}.</Text>
                                     <TouchableOpacity testID="use-calculated-times" accessibilityRole="button" hitSlop={8} onPress={applyCalculatedTimes}>
-                                        <Text style={[styles.note, styles.calculationAction]}>Use calculated times</Text>
+                                        <Text style={[styles.note, styles.link]}>Use calculated times</Text>
                                     </TouchableOpacity>
                                 </>
                             )}
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Postcode data credits"
-                                accessibilityState={{ expanded: creditShown }}
-                                hitSlop={12}
-                                onPress={() => setCreditShown((shown) => !shown)}
-                            >
-                                <InfoIcon width={16} color={colours.inputTitle} />
-                            </TouchableOpacity>
+                            {!sitePin && <CreditToggle shown={creditShown} onToggle={toggleCredit} />}
                         </View>
                     )}
-                    {calculated && creditShown && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
+                    {calculated && !sitePin && creditShown && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.end = e.nativeEvent.layout.y; }}>
                     <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" info={offsetText(endTime)} value={endTime} onChange={editTime("end", setEndTime)} onOpen={() => scrollToField("end")} error={shown("end")} />
@@ -298,6 +370,18 @@ export function CreateSurvey(): React.JSX.Element {
     );
 }
 
+const CreditToggle = ({ shown, onToggle }: { shown: boolean; onToggle: () => void }) => (
+    <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Postcode data credits"
+        accessibilityState={{ expanded: shown }}
+        hitSlop={12}
+        onPress={onToggle}
+    >
+        <InfoIcon width={16} color={colours.inputTitle} />
+    </TouchableOpacity>
+);
+
 const styles = StyleSheet.create({
     screen: {
         ...screen.justifyScreen,
@@ -313,7 +397,24 @@ const styles = StyleSheet.create({
         columnGap: 8,
         paddingTop: 6,
     },
-    calculationAction: {
+    markSite: {
+        marginTop: 8,
+    },
+    site: {
+        width: "100%",
+        gap: 6,
+        paddingTop: 4,
+    },
+    siteRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        columnGap: 16,
+    },
+    siteMarked: {
+        ...textStyles.inputText,
+        color: colours.light,
+    },
+    link: {
         color: colours.light,
         textDecorationLine: "underline",
     },

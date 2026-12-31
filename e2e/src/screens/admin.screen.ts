@@ -22,10 +22,22 @@ export const createSurveyScreen = {
     startTimeField: 'survey-start-time-input',
     sunsetTimeField: 'survey-sunset-time-input',
     endTimeField: 'survey-end-time-input',
+    markSite: () => byTestId('mark-site'),
+    siteMarked: () => byText('Site marked'),
+    changeSitePin: () => byTestId('change-site-pin'),
+    usePostcode: (postcode: string) => byText(`Use ${postcode}`),
+    dusk: () => byTestId('survey-type-dusk'),
+    calculatedForSite: () => byText('Calculated for the marked site.'),
     continue: () => byId('Continue'),
     error: (message: string) => byText(message),
     editHeading: () => byText('Edit Survey Details'),
     save: () => byId('Save'),
+};
+
+/** The full-screen map for marking the site. */
+export const siteMapScreen = {
+    map: () => byTestId('site-map'),
+    useLocation: () => byId('Use this location'),
 };
 
 export const saveAdminCodeScreen = {

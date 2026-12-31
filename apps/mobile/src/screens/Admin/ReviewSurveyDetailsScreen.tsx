@@ -74,6 +74,10 @@ export function ReviewSurveyDetailsScreen(): React.JSX.Element {
                             {
                                 label: "Postcode",
                                 value: displayValue(survey?.postcode)
+                            },
+                            {
+                                label: "Site Pin",
+                                value: survey?.sitePin ? "Marked" : "Not set"
                             }
                         ]} />
                     <SummaryGroup
