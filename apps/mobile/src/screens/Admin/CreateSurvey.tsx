@@ -266,11 +266,7 @@ export function CreateSurvey(): React.JSX.Element {
                             </TouchableOpacity>
                         </View>
                     )}
-                    {calculated && creditShown && (
-                        <View style={styles.creditTip}>
-                            <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>
-                        </View>
-                    )}
+                    {calculated && creditShown && <Text style={styles.credit}>{POSTCODE_DATA_CREDIT}</Text>}
                 </View>
                 <View style={{ width: "100%" }} onLayout={(e) => { fieldY.current.end = e.nativeEvent.layout.y; }}>
                     <TimePickerInput testID="survey-end-time-input" fieldLabel="End Time" info={offsetText(endTime)} value={endTime} onChange={editTime("end", setEndTime)} onOpen={() => scrollToField("end")} error={shown("end")} />
@@ -322,17 +318,10 @@ const styles = StyleSheet.create({
         fontSize: fonts.size.sm,
         color: colours.inputTitle,
     },
-    creditTip: {
-        marginTop: 8,
-        padding: 12,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: colours.inputBorder,
-        backgroundColor: colours.inputBackground,
-    },
     credit: {
         ...textStyles.inputText,
         fontSize: 12,
         color: colours.inputTitle,
+        paddingTop: 6,
     },
 });
