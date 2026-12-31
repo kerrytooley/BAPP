@@ -144,7 +144,7 @@ export async function renderHtml(file: string): Promise<RenderedHtml> {
             title: document.getElementById('survey-title')?.textContent ?? '',
             headings: [...document.querySelectorAll('h2')].map((h) => h.textContent ?? ''),
             images: [...document.images].map((img) => ({ id: img.id || img.alt || img.src.slice(0, 30), width: img.naturalWidth })),
-            flightPaths: document.querySelectorAll('svg path, svg polyline').length,
+            flightPaths: document.querySelectorAll('#figure-overlay polyline').length,
         }));
         const logs = (await chrome.getLogs('browser')) as { level: string; message: string }[];
         return { ...rendered, errors: logs.filter((log) => log.level === 'SEVERE').map((log) => log.message) };

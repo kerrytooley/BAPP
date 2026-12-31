@@ -9,7 +9,10 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "generate:fonts": "node scripts/generate-brand-fonts.mjs",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:devices": "vitest run --config vitest.devices.config.ts"
   },
   "dependencies": {
     "@bapp/domain": "workspace:*",
@@ -18,6 +21,8 @@
   },
   "devDependencies": {
     "@bapp/repository": "workspace:^",
+    "playwright": "^1.66.1",
+    "subset-font": "^2.10.0",
     "typescript": "~5.3.3",
     "vitest": "^1.6.0"
   }
