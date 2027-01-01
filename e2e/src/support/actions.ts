@@ -88,11 +88,13 @@ export async function readText(
 
 /**
  * Swipes the current screen until the element is on screen. Swiping `up`
- * reveals content further down; `down` reveals content above.
+ * reveals content further down; `down` reveals content above. `gently` stops iOS
+ * flinging past an element that is only just off screen.
  */
 export async function scrollIntoView(
     element: ChainablePromiseElement,
     direction: 'up' | 'down' = 'up',
+    { gently = false } = {},
 ): Promise<void> {
     await waitForLoadingToFinish();
     // iOS reports off-screen elements; Android's tree only has what is on
@@ -101,7 +103,7 @@ export async function scrollIntoView(
     for (let attempt = 0; attempt < SCROLL_ATTEMPTS; attempt++) {
         if ((await element.isExisting()) && (await element.isDisplayed())) return;
         if (driver.isIOS) {
-            await driver.execute('mobile: swipe', { direction });
+            await driver.execute('mobile: swipe', gently ? { direction, velocity: 400 } : { direction });
         } else {
             const { width, height } = await driver.getWindowSize();
             await driver.execute('mobile: swipeGesture', {

@@ -112,6 +112,12 @@ tag identifying which image's normalized coordinate space its points live in.
 
 The map opens on the postcode already entered, or on the UK if there isn't one. Once the pin is placed, the nearest postcode fills an empty postcode field, or is offered beside one already typed. Postcodes are looked up with [postcodes.io](https://postcodes.io), which is free and needs no key. It is sent the postcode or the pin's position and nothing else about the survey. Without a connection, or in Northern Ireland (whose postcode data needs a paid licence), nothing is suggested and the rest of the form still works.
 
+### Directions
+
+**Directions**, on the surveyor's survey confirmation screen and the admin's survey status screen, opens the phone's own maps app at the [site pin](#site-pin), or at the postcode if there isn't one (and says that isn't the exact site). Surveys with neither don't show it.
+
+On iOS it lists whichever of Apple Maps, Google Maps and Waze are installed, or goes straight to Apple Maps if that's the only one. Detecting an app needs its scheme under `LSApplicationQueriesSchemes` in `app.json`, so adding one is a native change. On Android it opens a `geo:` link, and the system offers the installed apps. The chosen app is sent the pin or postcode and nothing else about the survey.
+
 ### Survey times
 
 Choosing **Dusk** or **Dawn** on the survey details form fills in three times, calculated on the device with [`suncalc`](https://github.com/mourner/suncalc), so it works offline:
@@ -361,7 +367,7 @@ real Firebase behaviour (the emulators).
 | Export | `pnpm --filter @bapp/export test` | Vitest | None (pure logic) | ✅ |
 | Mobile unit | `pnpm --filter @bapp/mobile test:unit:coverage` | Jest | In-memory; `@react-native-firebase/*` mapped to `apps/mobile/tests/jest/firebaseMock.ts`. Enforces **90%** global coverage | ✅ |
 | Mobile integration | `pnpm --filter @bapp/mobile test:integration` | Jest | In-memory + Firebase mock | ✅ |
-| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Smoke tests cover creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Journeys (`--suite <name>`) cover media upload, observations, flight paths, admin edits, report export and resuming a survey. Passing on iOS and Android |
+| End-to-end | `pnpm --filter @bapp/e2e test:ios` / `test:android` | WebdriverIO + Appium + Cucumber | **Firebase Emulator Suite** (Auth, Firestore, Storage; started by the runner), on a Release build in a simulator or emulator | ❌ Local only; see [`e2e/README.md`](e2e/README.md). Smoke tests cover creating, joining (from a different phone) and checking the status of a survey, including with lost signal and high latency. Journeys (`--suite <name>`) cover media upload, observations, flight paths, admin edits, directions, report export and resuming a survey. Passing on iOS and Android |
 
 To run everything CI runs:
 

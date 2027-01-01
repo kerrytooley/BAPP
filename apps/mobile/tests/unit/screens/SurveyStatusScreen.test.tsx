@@ -50,6 +50,16 @@ beforeEach(() => {
 });
 
 describe('SurveyStatusScreen', () => {
+    it('offers directions only when the survey has a pin or postcode', () => {
+        const { unmount } = renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        expect(screen.getByRole('button', { name: 'Directions' })).toBeOnTheScreen();
+        unmount();
+
+        service.subscribeSurveyContext = mockSubscribeContext(contextWith(buildSurvey({ postcode: null })));
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        expect(screen.queryByRole('button', { name: 'Directions' })).toBeNull();
+    });
+
     it('shows setup and surveyor skeletons until the survey has loaded', async () => {
         let emit: (ctx: SurveyContext) => void = () => { };
         service.subscribeSurveyContext = jest.fn((_id: string, cb: (ctx: SurveyContext) => void) => {

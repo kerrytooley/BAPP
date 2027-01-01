@@ -38,3 +38,24 @@ export async function openLink(url: string, { coldStart = false } = {}): Promise
     if (coldStart) await driver.terminateApp(APP_ID);
     await driver.execute('mobile: deepLink', driver.isIOS ? { url, bundleId: APP_ID } : { url, package: APP_ID });
 }
+
+// Simulators and emulators come with only these maps apps, so the app never has to offer a choice.
+const MAPS_APP_ID = { ios: 'com.apple.Maps', android: 'com.google.android.apps.maps' };
+const mapsAppId = () => (driver.isIOS ? MAPS_APP_ID.ios : MAPS_APP_ID.android);
+const IN_FRONT = 4;
+
+export async function waitForMapsInFront(): Promise<void> {
+    await driver.waitUntil(async () => (await driver.queryAppState(mapsAppId())) === IN_FRONT, {
+        timeout: 20000,
+        timeoutMsg: 'The maps app never opened',
+    });
+}
+
+export async function closeMaps(): Promise<void> {
+    await driver.terminateApp(mapsAppId());
+}
+
+/** Switches back to the app where the user left it. */
+export async function returnToApp(): Promise<void> {
+    await driver.activateApp(APP_ID);
+}
