@@ -17,7 +17,7 @@ type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
 export function SaveAdminCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
-    const { surveyId } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
+    const { surveyId, visit } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
     const adminCode = useSurveyCodes(surveyId).codes?.adminCode;
 
     return (
@@ -27,11 +27,12 @@ export function SaveAdminCodeScreen(): React.JSX.Element {
                 <KeyIllustration width={180} height={180} style={styles.illustration} />
                 <Title title="Save Your Admin Code" subtitle="Use this code to access your admin console if you delete or wipe the app. Active surveys are found in the side menu of the homepage." />
                 <Text style={styles.hint}>Anyone with the admin code can edit or delete this survey, and export the results. Surveyors will receive a different link to join.</Text>
+                {visit && <Text style={styles.hint}>This visit has its own codes. Other admins need this new admin code to open it.</Text>}
             </View>
             <View style={styles.content}>
                 <CodeShare value={adminCode} codeType="admin" />
             </View>
-            <Button label="Continue" disabled={!adminCode} onPress={() => navigation.navigate('UploadRedLineBoundaryScreen', { surveyId })} />
+            <Button label="Continue" disabled={!adminCode} onPress={() => navigation.navigate('UploadRedLineBoundaryScreen', { surveyId, ...(visit && { visit }) })} />
         </View>
     );
 }

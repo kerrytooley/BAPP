@@ -714,3 +714,56 @@ describe('AddSurveyorScreen removing a surveyor who has started', () => {
         expect(service.removeLocation).not.toHaveBeenCalled();
     });
 });
+
+describe('AddSurveyorScreen for another visit', () => {
+    const visit = { boundaryCopied: true };
+    const context = buildContext({
+        surveyors: [
+            buildSurveyor({ id: 'lead', name: 'Cara', isLead: true, locationId: 'l-1' }),
+            buildSurveyor({ id: 'extra', name: '', isLead: false, locationId: 'l-2' }),
+        ],
+        locations: [buildLocation({ id: 'l-1' }), buildLocation({ id: 'l-2' })],
+    });
+    const visitService = () => createMockService({ subscribeSurveyContext: mockSubscribeContext(context) });
+
+    beforeEach(() => setRouteParams({ surveyId: 'survey-1', visit }));
+
+    it('removes unnamed positions once confirmed', async () => {
+        const service = visitService();
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        fireEvent.press(screen.getByText('Continue'));
+        expect(screen.getByText(/1 position from the earlier visit/)).toBeOnTheScreen();
+        expect(service.removeSurveyor).not.toHaveBeenCalled();
+
+        fireEvent.press(screen.getByText('Remove and continue'));
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('ReviewSurveyDetailsScreen', { surveyId: 'survey-1', visit }));
+        expect(service.removeSurveyor).toHaveBeenCalledWith('survey-1', 'extra');
+        expect(service.removeLocation).toHaveBeenCalledWith('survey-1', 'l-2');
+        expect(service.updateSurveyor).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes back so they can be named', async () => {
+        const service = visitService();
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        fireEvent.press(screen.getByText('Continue'));
+        fireEvent.press(screen.getByText('Go back'));
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        fireEvent.changeText(screen.getByTestId('name-blank'), 'Dan');
+        fireEvent.press(screen.getByText('Continue'));
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+        expect(service.updateSurveyor).toHaveBeenCalledWith('survey-1', 'extra', { name: 'Dan' });
+        expect(service.removeSurveyor).not.toHaveBeenCalled();
+    });
+
+    it("doesn't ask in the normal flow", async () => {
+        setRouteParams({ surveyId: 'survey-1' });
+        const service = visitService();
+        renderWithActiveSurvey(<AddSurveyorScreen />, service);
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('ReviewSurveyDetailsScreen', { surveyId: 'survey-1' }));
+        expect(service.removeSurveyor).not.toHaveBeenCalled();
+    });
+});

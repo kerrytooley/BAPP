@@ -7,7 +7,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import type { ReactElement } from 'react';
 import { act, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { CreateSurvey } from '@screens/Admin/CreateSurvey';
-import { loadRecentSurveys } from '@services/recentSurveys';
+import { ValidationError } from '@bapp/domain';
+import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { hasAcceptedTerms, recordTermsAccepted } from '@services/legal';
 import {
@@ -667,5 +668,80 @@ describe('CreateSurvey terms', () => {
         fireEvent.press(screen.getByText('Continue'));
         await waitFor(() => expect(service.createSurvey).toHaveBeenCalled());
         expect(screen.queryByLabelText('I agree to the terms')).toBeNull();
+    });
+});
+
+describe('CreateSurvey for another visit', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const pin = { latitude: 51.5, longitude: -0.14 };
+    const source = buildSurvey({ sitePin: pin });
+    const added = buildSurvey({ id: 'visit-2', projectId: 'project-1' });
+    const visitService = (survey = source) => createMockService({
+        subscribeSurveyContext: mockSubscribeContext(buildContext({ survey })),
+        addVisit: jest.fn().mockResolvedValue({ survey: added, boundaryCopied: true }),
+        getSurvey: jest.fn().mockResolvedValue({ ...survey, projectId: 'project-1' }),
+    });
+
+    beforeEach(async () => {
+        setRouteParams({ visitOf: 'survey-1' });
+        await recordTermsAccepted();
+    });
+
+    it('fills in the site, leaves the times blank, and creates nothing until Continue', async () => {
+        const service = visitService();
+        renderWithActiveSurvey(<CreateSurvey />, service);
+        expect(await screen.findByDisplayValue('Dusk count')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('SW1A 1AA')).toBeOnTheScreen();
+        expect(screen.getByText('Site marked')).toBeOnTheScreen();
+        expect(screen.queryByText('13/07/2026')).toBeNull();
+        expect(screen.queryByText('20:00')).toBeNull();
+        expect(screen.getByText(/This visit will be deleted on/)).toBeOnTheScreen();
+        expect(screen.queryByTestId('visit-deletion-warning')).toBeNull();
+        expect(service.addVisit).not.toHaveBeenCalled();
+    });
+
+    it('adds the visit once, then updates it, and lists it with the earlier one', async () => {
+        await recordRecentSurvey(source, 'admin');
+        const service = visitService();
+        renderWithActiveSurvey(<CreateSurvey />, service);
+        fireEvent.press(await screen.findByText('Continue'));
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('SaveAdminCodeScreen', { surveyId: 'visit-2', visit: { boundaryCopied: true } }));
+        expect(service.addVisit).toHaveBeenCalledWith('survey-1', expect.objectContaining({ name: 'Dusk count', sitePin: pin, date: null }));
+        expect(service.createSurvey).not.toHaveBeenCalled();
+        await waitFor(async () => expect((await loadRecentSurveys()).map((e) => e.projectId)).toEqual(['project-1', 'project-1']));
+
+        service.updateSurvey.mockResolvedValue(added);
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(service.updateSurvey).toHaveBeenCalledWith('visit-2', expect.anything()));
+        expect(service.addVisit).toHaveBeenCalledTimes(1);
+    });
+
+    it('warns when the deletion date is within 30 days', async () => {
+        renderWithActiveSurvey(<CreateSurvey />, visitService({ ...source, expiresAt: new Date(Date.now() + 10.5 * DAY) }));
+        expect(await screen.findByTestId('visit-deletion-warning')).toHaveTextContent(/10 days away/);
+    });
+
+    it('warns when the visit date is on or after the deletion date', async () => {
+        renderWithActiveSurvey(<CreateSurvey />, visitService({ ...source, expiresAt: new Date(Date.now() + 60 * DAY) }));
+        fireEvent.press(await screen.findByTestId('survey-date-input'));
+        const picker = screen.UNSAFE_getByType(DateTimePicker);
+        act(() => picker.props.onChange({ type: 'set' }, new Date(Date.now() + 90 * DAY)));
+        expect(screen.getByTestId('visit-deletion-warning')).toHaveTextContent(/on or after the deletion date/);
+    });
+
+    it.each([
+        [new ValidationError("This survey's deletion date has passed"), /deletion date has passed\./],
+        [new Error('boom'), /Please try again/],
+    ])('says so when the visit is refused', async (error, message) => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const service = visitService();
+        service.addVisit.mockRejectedValue(error);
+        renderWithActiveSurvey(<CreateSurvey />, service);
+        fireEvent.press(await screen.findByText('Continue'));
+        expect(await screen.findByText(message)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('OK'));
+        expect(mockNavigate).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
     });
 });

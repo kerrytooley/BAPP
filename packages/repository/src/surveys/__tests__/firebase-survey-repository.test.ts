@@ -67,6 +67,16 @@ describe('FirebaseSurveyRepository site pin mapping', () => {
   });
 });
 
+describe('FirebaseSurveyRepository project mapping', () => {
+  it.each([
+    ['a linked survey', { projectId: 'p1' }, 'p1'],
+    ['a survey made before visits existed', {}, null],
+  ])('reads %s', async (_case, data, projectId) => {
+    getDocFromCache.mockResolvedValue(snapOf(data));
+    expect((await new FirebaseSurveyRepository().findById('survey-1'))?.projectId).toBe(projectId);
+  });
+});
+
 describe('FirebaseSurveyRepository.findById cache fallback', () => {
   const repo = new FirebaseSurveyRepository();
   const missing = { id: 'survey-1', exists: () => false, data: () => undefined };

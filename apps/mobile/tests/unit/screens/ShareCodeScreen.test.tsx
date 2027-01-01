@@ -57,3 +57,10 @@ describe('ShareCodeScreen', () => {
         expect(screen.queryByText(/All data from this survey will be deleted/)).toBeNull();
     });
 });
+
+it.each([[{ boundaryCopied: true }, true], [undefined, false]])('reminds the admin to send the new code only for another visit', async (visit, shown) => {
+    setRouteParams({ surveyId: 'survey-1', visit });
+    renderWithActiveSurvey(<ShareCodeScreen />, createMockService());
+    await screen.findByText('BAT123');
+    expect(!!screen.queryByText(/need this new code/)).toBe(shown);
+});

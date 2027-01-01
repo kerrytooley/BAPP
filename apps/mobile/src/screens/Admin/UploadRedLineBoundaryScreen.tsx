@@ -4,8 +4,10 @@ import { AdminStackParamList } from "@navigators/AdminNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { screen } from "@theme/screen"
+import { colours } from "@theme/colours";
+import { textStyles } from "@theme/fonts";
 import React, { useEffect, useState } from "react"
-import { View, StyleSheet } from "react-native"
+import { Text, View, StyleSheet } from "react-native"
 import { useSurveyService } from "@services/surveyServiceContext";
 import { Title } from "@components/Common/Titles";
 import { DocumentUpload } from "@components/Interactive/DocumentUpload";
@@ -18,26 +20,27 @@ type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
 export function UploadRedLineBoundaryScreen(): React.JSX.Element {
     const service = useSurveyService();
-    const { surveyId, editing = false } = useRoute<RouteProp<AdminStackParamList, 'UploadRedLineBoundaryScreen'>>().params;
+    const { surveyId, editing = false, visit } = useRoute<RouteProp<AdminStackParamList, 'UploadRedLineBoundaryScreen'>>().params;
     const navigation = useNavigation<Nav>();
     const [imageUri, setImageUri] = useState<string | undefined>();
     const [existingUri, setExistingUri] = useState<string | undefined>();
+    const copied = visit?.boundaryCopied === true;
     const [uploadFailed, setUploadFailed] = useState(false);
 
     useEffect(() => {
-        if (!editing) return;
+        if (!editing && !copied) return;
         service.getBoundaryImage(surveyId)
             .then((result) => { if (result.status === 'ready') setExistingUri(result.url); })
             .catch((e) => console.error("Failed to fetch boundary image", e));
-    }, [editing, service, surveyId]);
+    }, [editing, copied, service, surveyId]);
 
     const goNext = () => editing
         ? navigation.popTo('SurveyStatusScreen', { surveyId })
-        : navigation.navigate('AddSurveyorScreen', { surveyId });
+        : navigation.navigate('AddSurveyorScreen', { surveyId, ...(visit && { visit }) });
 
     const upload = useAsyncAction(async () => {
         try {
-            // Continue is only enabled once an image has been selected.
+            // Continue is only enabled once an image has been selected, or copied from the earlier visit.
             const imageBody = await createImageBody(imageUri as string);
             await service.setBoundaryImage(surveyId, imageBody.fileName, imageBody.bytes);
             console.log('Red line boundary uploaded:', imageBody.fileName);
@@ -49,6 +52,13 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
         }
     }, { loadingMessage: editing ? "Saving boundary…" : "Uploading boundary…" });
 
+    const subtitle = () => {
+        if (!visit) return "Upload an image of the red line boundary of the property";
+        return copied
+            ? "This is the boundary from the earlier visit. Continue to keep it, or choose another image."
+            : "There was no boundary to copy from the earlier visit. Upload an image of the red line boundary of the property.";
+    };
+
     const handleSkip = async () => {
         console.log('Skipped red line boundary upload');
         goNext();
@@ -58,14 +68,17 @@ export function UploadRedLineBoundaryScreen(): React.JSX.Element {
         <View style={screen.justifyScreen}>
             <View>
                 <ScreenHeader navigation={navigation} />
-                <Title title={editing ? "Edit Red Line Boundary" : "Upload Red Line Boundary"} subtitle="Upload an image of the red line boundary of the property" />
+                <Title title={editing ? "Edit Red Line Boundary" : "Upload Red Line Boundary"} subtitle={subtitle()} />
             </View>
             <View style={styles.content} >
                 <DocumentUpload value={imageUri ?? existingUri} onChange={setImageUri} />
+                {copied && imageUri &&
+                    <Text style={styles.note}>Surveyor positions are kept from the earlier visit. Check them against this image on the next screen.</Text>
+                }
             </View>
             <ButtonGroup labels={editing ? ["Save", "Cancel"] : ["Continue", "Skip"]}
-                onPress={[upload.run, handleSkip]}
-                disabled={[!imageUri, upload.pending]}
+                onPress={[copied && !imageUri ? goNext : upload.run, handleSkip]}
+                disabled={[!imageUri && !copied, upload.pending]}
                 loading={[upload.pending, false]}
                 variant={"mixed"} />
             <ConfirmModal
@@ -85,6 +98,10 @@ const styles = StyleSheet.create({
         flex: 1,
         gap: 24,
         justifyContent: "center"
-    }
+    },
+    note: {
+        ...textStyles.info,
+        color: colours.light,
+    },
 
 })

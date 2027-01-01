@@ -28,6 +28,9 @@ import { ConnectionRequiredError } from "@bapp/domain";
 import { forgetRecentSurvey } from "@services/recentSurveys";
 import { formatDeletionDate } from "@services/legal";
 import { Skeleton } from "@components/Display/Skeleton";
+import { adminVisitsOf, fullLabel, openFailedMessage, surveyLabel, visitLabel } from "@utils/visits";
+import { useRecentSurveys } from "../../hooks/useRecentSurveys";
+import { useOpenRecentSurvey } from "../../hooks/useOpenRecentSurvey";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<AdminStackParamList>,
@@ -71,6 +74,11 @@ export function SurveyStatusScreen(): React.JSX.Element {
     const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
     const [deleteStage, setDeleteStage] = useState<"confirm" | "deleting" | null>(null);
     const isAdmin = !!survey && service.isAdmin(survey);
+    const { surveys: recentSurveys } = useRecentSurveys();
+    const visits = survey ? adminVisitsOf(survey, recentSurveys) : [];
+    // Replaces this screen, so Back doesn't step through every visit viewed.
+    const { opening, failed, open, dismissFailure } = useOpenRecentSurvey((entry) =>
+        navigation.replace("SurveyStatusScreen", { surveyId: entry.surveyId }));
 
     const handleDelete = async () => {
         setDeleteStage("deleting");
@@ -155,6 +163,39 @@ export function SurveyStatusScreen(): React.JSX.Element {
                 {survey &&
                     <Card cardLabel="Date & Time">
                         {timingRows.map((row) => renderRow(row, () => editSetup("details")))}
+                    </Card>
+                }
+                {survey && isAdmin &&
+                    <Card cardLabel="Visits">
+                        {visits.map((visit) => {
+                            const current = visit.surveyId === survey.id;
+                            const label = visitLabel(visit, visits);
+                            return (
+                                <View key={visit.surveyId} style={styles.row}>
+                                    <View style={styles.rowText}>
+                                        <Text style={styles.text}>{label}</Text>
+                                        {surveyLabel(visit) !== surveyLabel(survey) && <Text style={styles.subtext}>{surveyLabel(visit)}</Text>}
+                                    </View>
+                                    {current
+                                        ? <Text style={styles.subtext}>This visit</Text>
+                                        : <TouchableOpacity
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Open ${fullLabel(visit, visits)}`}
+                                            accessibilityState={{ disabled: !!opening, busy: opening?.surveyId === visit.surveyId }}
+                                            disabled={!!opening}
+                                            hitSlop={8}
+                                            onPress={() => void open(visit)}
+                                        >
+                                            <Text style={styles.edit}>{opening?.surveyId === visit.surveyId ? "Opening…" : "Open"}</Text>
+                                        </TouchableOpacity>
+                                    }
+                                </View>
+                            );
+                        })}
+                        <Button size="medium" action="add" label="Add another visit" onPress={() => navigation.navigate("CreateSurvey", { visitOf: surveyId })} />
+                        {visits.length > 1 &&
+                            <Text style={styles.subtext}>Shows visits opened on this phone. To add one made by another admin, enter its admin code.</Text>
+                        }
                     </Card>
                 }
                 <Card cardLabel="Overall Status">
@@ -261,10 +302,17 @@ export function SurveyStatusScreen(): React.JSX.Element {
                 destructive
                 loading={deleteStage === "deleting"}
                 title={deleteStage === "deleting" ? "Deleting survey…" : "Delete this survey?"}
-                message={deleteStage === "deleting" ? undefined : "It's deleted for everyone: you and every surveyor lose it, with its photos and observations. This can't be undone. Export the report first if you want a copy."}
+                message={deleteStage === "deleting" ? undefined : `It's deleted for everyone: you and every surveyor lose it, with its photos and observations. This can't be undone. Export the report first if you want a copy.${visits.length > 1 ? " Other visits to this site aren't deleted." : ""}`}
                 confirmLabel="Delete"
                 onConfirm={() => void handleDelete()}
                 onCancel={() => setDeleteStage(null)}
+            />
+            <ConfirmModal
+                visible={failed !== null}
+                title="Couldn't open the visit"
+                message={failed ? openFailedMessage(failed, visits) : undefined}
+                confirmLabel="OK"
+                onConfirm={dismissFailure}
             />
             <ConfirmModal
                 visible={exporting || !!notice}

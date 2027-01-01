@@ -12,9 +12,10 @@ import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { DatePickerInput } from "@components/DateTime/DatePickerInput";
 import { TimePickerInput } from "@components/DateTime/TimePickerInput";
-import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming, type Coordinates } from "@bapp/domain";
-import { recordRecentSurvey } from "@services/recentSurveys";
-import { hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
+import { isBlank, validatePostcode, validateRequiredText, validateSurveyTiming, retentionDeadline, ValidationError, type Coordinates, type VisitDetails } from "@bapp/domain";
+import { recordRecentSurvey, refreshRecentSurvey } from "@services/recentSurveys";
+import { formatDeletionDate, hasAcceptedTerms, recordTermsAccepted } from "@services/legal";
+import { ConfirmModal } from "@components/Modals/ConfirmModal";
 import { TermsAcceptance } from "@components/Interactive/TermsAcceptance";
 import { Info as InfoIcon } from "@components/Common/Icons";
 import { SitePinPicker } from "@components/Location/SitePinPicker";
@@ -49,8 +50,11 @@ const POSTCODE_DATA_CREDIT = "Contains Ordnance Survey data © Crown copyright a
 export function CreateSurvey(): React.JSX.Element {
     const service = useSurveyService();
     const navigation = useNavigation<Nav>();
-    const editParams = useRoute<RouteProp<AdminStackParamList, "CreateSurvey">>().params;
-    const editing = editParams?.editing === true;
+    const params = useRoute<RouteProp<AdminStackParamList, "CreateSurvey">>().params;
+    const editParams = params && "editing" in params ? params : undefined;
+    const editing = editParams !== undefined;
+    /** The survey to add another visit to; it's also the active survey here. */
+    const visitOf = params && "visitOf" in params ? params.visitOf : undefined;
     const { context } = useActiveSurvey();
 
     const [name, setName] = useState('');
@@ -93,17 +97,20 @@ export function CreateSurvey(): React.JSX.Element {
 
     const scrollRef = useRef<ScrollViewInstance>(null);
     const fieldY = useRef<Record<string, number>>({});
-    const createdSurveyId = useRef<string | undefined>(editing ? editParams.surveyId : undefined);
+    const createdSurveyId = useRef<string | undefined>(editParams?.surveyId);
+    const boundaryCopied = useRef(false);
+    const [refusal, setRefusal] = useState<string | null>(null);
 
     const seeded = useRef(false);
     useEffect(() => {
         const survey = context?.survey;
-        if (!editing || seeded.current || !survey) return;
+        if ((!editing && !visitOf) || seeded.current || !survey) return;
         seeded.current = true;
         setName(survey.name ?? '');
         setPostcode(survey.postcode ?? '');
         setSitePin(survey.sitePin);
         setPinContext({ postcode: survey.postcode ?? '', lookup: "none" });
+        if (!editing) return;
         setDate(survey.date ?? undefined);
         setStartTime(survey.startTime ?? undefined);
         setEndTime(survey.endTime ?? undefined);
@@ -111,7 +118,7 @@ export function CreateSurvey(): React.JSX.Element {
         setSurveyType(surveyTypeOf(survey.sunsetTime));
         setEdited({ start: !!survey.startTime, sun: !!survey.sunsetTime, end: !!survey.endTime });
         setOriginalTiming({ date: survey.date?.getTime(), start: survey.startTime?.getTime() });
-    }, [editing, context]);
+    }, [editing, visitOf, context]);
 
     const calculated = surveyType ? calculateSurveyTimes(surveyType, postcode, date, sitePin) : null;
 
@@ -202,7 +209,7 @@ export function CreateSurvey(): React.JSX.Element {
     const toggleCredit = () => setCreditShown((shown) => !shown);
 
     const returnToStatus = () => {
-        if (editing) navigation.popTo('SurveyStatusScreen', { surveyId: editParams.surveyId });
+        if (editParams) navigation.popTo('SurveyStatusScreen', { surveyId: editParams.surveyId });
     };
 
     // An opening picker grows the content after a short delay; until then there
@@ -229,12 +236,27 @@ export function CreateSurvey(): React.JSX.Element {
         scrollToField(current.start ? (startTime ? "start" : "date") : current.sunset ? "sunset" : "end");
     };
 
+    const createVisit = async (sourceId: string, details: VisitDetails) => {
+        const added = await service.addVisit(sourceId, details);
+        createdSurveyId.current = added.survey.id;
+        boundaryCopied.current = added.boundaryCopied;
+        if (termsAccepted) void recordTermsAccepted();
+        // An older survey only now has the project ID that lists the two visits together.
+        void service.getSurvey(sourceId).then(refreshRecentSurvey)
+            .catch((e) => console.error("Failed to refresh the earlier visit", e));
+        return added.survey;
+    };
+
+    const createOrUpdate = async (details: VisitDetails) => {
+        const surveyId = createdSurveyId.current ?? (await service.createSurvey()).id;
+        if (termsAccepted) void recordTermsAccepted();
+        createdSurveyId.current = surveyId;
+        return service.updateSurvey(surveyId, details);
+    };
+
     const persist = useAsyncAction(async () => {
         try {
-            const surveyId = createdSurveyId.current ?? (await service.createSurvey()).id;
-            if (termsAccepted) void recordTermsAccepted();
-            createdSurveyId.current = surveyId;
-            const updated = await service.updateSurvey(surveyId, {
+            const details = {
                 name: name.trim(),
                 postcode: postcode.trim() || null,
                 sitePin,
@@ -242,16 +264,23 @@ export function CreateSurvey(): React.JSX.Element {
                 startTime: startTime ?? null,
                 endTime: endTime ?? null,
                 sunsetTime: sunsetTime ?? null,
-            });
+            };
+            const updated = visitOf && !createdSurveyId.current
+                ? await createVisit(visitOf, details)
+                : await createOrUpdate(details);
             console.log('Survey details updated');
             void recordRecentSurvey(updated, "admin");
             if (editing) returnToStatus();
-            else navigation.navigate('SaveAdminCodeScreen', { surveyId });
+            else navigation.navigate('SaveAdminCodeScreen', {
+                surveyId: createdSurveyId.current ?? updated.id,
+                ...(visitOf && { visit: { boundaryCopied: boundaryCopied.current } }),
+            });
         } catch (e) {
             haptics.error();
+            if (visitOf) setRefusal(e instanceof ValidationError ? `${e.message}.` : "Something went wrong. Please try again.");
             console.error('createSurvey failed:', e);
         }
-    }, { loadingMessage: editing ? "Saving survey…" : "Creating survey…" });
+    }, { loadingMessage: editing ? "Saving survey…" : visitOf ? "Adding visit…" : "Creating survey…" });
 
     const saveSurvey = async () => {
         if (persist.pending) return;
@@ -281,7 +310,8 @@ export function CreateSurvey(): React.JSX.Element {
                 <ScreenHeader navigation={navigation} />
             </View>
             <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (pendingScroll.current) scrollToFieldNow(pendingScroll.current); }}>
-                <Title title={editing ? "Edit Survey Details" : "Create Survey"} />
+                <Title title={editing ? "Edit Survey Details" : visitOf ? "Add Another Visit" : "Create Survey"} subtitle={visitOf ? "Check the site details, then add the date and times for this visit" : undefined} />
+                {visitOf && context && <VisitDeletion expiresAt={context.survey.expiresAt} date={date} />}
                 <InputField testID="survey-name-input" showEditIcon fieldLabel="Survey Name" placeholderText="Input survey name" value={name} onChangeText={setName} error={shown("name")} />
                 <InputField testID="survey-postcode-input" showEditIcon fieldLabel="Survey Postcode" placeholderText="Input survey postcode" value={postcode} onChangeText={changePostcode} autoCapitalize="characters" error={shown("postcode")} />
                 {sitePin ? (
@@ -366,9 +396,37 @@ export function CreateSurvey(): React.JSX.Element {
                     onPress={saveSurvey}
                 />
             }
+            <ConfirmModal
+                visible={refusal !== null}
+                title="Couldn't add the visit"
+                message={refusal ?? undefined}
+                confirmLabel="OK"
+                onConfirm={() => setRefusal(null)}
+            />
         </View>
     );
 }
+
+const DELETION_WARNING_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A visit is deleted with the earlier one, which can be sooner than the admin expects. */
+const VisitDeletion = ({ expiresAt, date }: { expiresAt: Date | null; date: Date | undefined }) => {
+    const deletion = expiresAt ?? retentionDeadline(new Date());
+    const daysLeft = Math.floor((deletion.getTime() - Date.now()) / DAY_MS);
+    const endOfVisitDay = date && new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+    const warning = endOfVisitDay && endOfVisitDay > deletion
+        ? "The visit date is on or after the deletion date. Begin a new survey instead to keep it for longer."
+        : daysLeft < DELETION_WARNING_DAYS
+            ? `That's ${daysLeft < 1 ? "less than a day" : daysLeft === 1 ? "1 day" : `${daysLeft} days`} away. Begin a new survey instead to keep it for longer.`
+            : null;
+    return (
+        <View style={styles.deletion}>
+            <Text style={styles.note}>This visit will be deleted on {formatDeletionDate(deletion)}, with the earlier visit.</Text>
+            {warning && <Text testID="visit-deletion-warning" accessibilityLiveRegion="polite" style={styles.warning}>{warning}</Text>}
+        </View>
+    );
+};
 
 const CreditToggle = ({ shown, onToggle }: { shown: boolean; onToggle: () => void }) => (
     <TouchableOpacity
@@ -389,6 +447,15 @@ const styles = StyleSheet.create({
     scroll: {
         width: "100%",
         marginBottom: 24,
+    },
+    deletion: {
+        width: "100%",
+        gap: 6,
+    },
+    warning: {
+        ...textStyles.inputText,
+        fontSize: fonts.size.sm,
+        color: colours.light,
     },
     calculation: {
         flexDirection: "row",

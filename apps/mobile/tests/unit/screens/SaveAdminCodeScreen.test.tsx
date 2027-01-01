@@ -57,3 +57,13 @@ describe('SaveAdminCodeScreen', () => {
         });
     });
 });
+
+it('reminds the admin that another visit has a new code', async () => {
+    const visit = { boundaryCopied: true };
+    setRouteParams({ surveyId: 'survey-1', visit });
+    renderWithActiveSurvey(<SaveAdminCodeScreen />, createMockService());
+    await screen.findByText('ADMIN1');
+    expect(screen.getByText(/Other admins need this new admin code/)).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Continue'));
+    expect(mockNavigate).toHaveBeenCalledWith('UploadRedLineBoundaryScreen', { surveyId: 'survey-1', visit });
+});

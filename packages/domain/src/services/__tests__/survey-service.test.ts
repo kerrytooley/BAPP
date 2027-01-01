@@ -74,6 +74,9 @@ class ProcessingMediaRepository implements MediaRepository {
   async getDownloadUrl(reference: string): Promise<string> {
     return `stub://${reference}`;
   }
+  async read(): Promise<Uint8Array> {
+    return new Uint8Array();
+  }
   async delete(reference: string): Promise<void> {
     this.deleted.push(reference);
   }
@@ -150,6 +153,172 @@ describe('SurveyService', () => {
       const backend = createBackend();
       const { service } = backend.device(null);
       await expect(service.createSurvey()).rejects.toBeInstanceOf(NotSignedInError);
+    });
+  });
+
+  describe('addVisit', () => {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const SITE = { name: 'Old Mill Barn', postcode: 'SW1A 1AA', sitePin: { latitude: 51.5, longitude: -0.14 } };
+    const DATE = new Date('2027-08-12T00:00:00Z');
+
+    async function surveyedSite(service: SurveyService) {
+      const survey = await service.createSurvey();
+      await service.updateSurvey(survey.id, {
+        ...SITE, date: new Date('2027-06-14T00:00:00Z'), status: 'active',
+        startWeather: { temperature: '12', wind: '1', humidity: '60', rain: 'Dry', cloudCover: '1' },
+      });
+      await service.setBoundaryImage(survey.id, 'plan.png', PNG);
+      const north = await service.addLocation(survey.id, {
+        name: 'North', boundaryPosition: { x: 0.2, y: 0.3 }, notes: [{ text: 'Gate locked', time: DATE }],
+      });
+      const south = await service.addLocation(survey.id, { boundaryPosition: { x: 0.7, y: 0.8 } });
+      const lead = await service.addSurveyor(survey.id, { name: 'Ana', isLead: true, locationId: north.id });
+      const second = await service.addSurveyor(survey.id, { name: 'Ben', locationId: south.id });
+      return { survey, north, south, lead, second };
+    }
+
+    const positions = ({ surveyors, locations }: SurveyContext) => surveyors.map((s) => ({
+      name: s.name, isLead: s.isLead, at: locations.find((l) => l.id === s.locationId)?.boundaryPosition ?? null,
+    })).sort((a, b) => Number(b.isLead) - Number(a.isLead));
+
+    it('creates a linked survey for the same site, with new codes and the same deletion date', async () => {
+      const { service } = createService();
+      const { survey: source } = await surveyedSite(service);
+
+      const { survey, boundaryCopied } = await service.addVisit(source.id, { ...SITE, date: DATE });
+
+      const original = await service.getSurvey(source.id);
+      expect(survey).toMatchObject({
+        ...SITE, date: DATE, status: 'draft', startTime: null, startWeather: null, endWeather: null,
+        projectId: original.projectId, expiresAt: original.expiresAt, adminUids: ['admin-device'], memberUids: ['admin-device'],
+      });
+      expect(original.projectId).toMatch(/^[0-9a-f]{32}$/);
+      expect(boundaryCopied).toBe(true);
+      const codes = [await service.getCodes(source.id), await service.getCodes(survey.id)];
+      expect(new Set(codes.flatMap((c) => [c.adminCode, c.surveyorCode])).size).toBe(4);
+    });
+
+    it("copies the boundary into the visit's own storage, so deleting one visit leaves the other whole", async () => {
+      const { service, mediaRepo } = createService();
+      const { survey: source } = await surveyedSite(service);
+      const { survey } = await service.addVisit(source.id, SITE);
+
+      expect(survey.boundary?.renderRef).toBe(`surveys/${survey.id}/boundary/plan.png`);
+      await service.deleteSurvey(source.id);
+      expect(await mediaRepo.read(survey.boundary!.renderRef!)).toEqual(PNG);
+    });
+
+    it('copies where surveyors stood, but not their names, notes or photos', async () => {
+      const { service } = createService();
+      const { survey: source, lead, north } = await surveyedSite(service);
+      const { survey } = await service.addVisit(source.id, SITE);
+
+      const visit = await service.getSurveyContext(survey.id);
+      expect(positions(visit)).toEqual([
+        { name: '', isLead: true, at: { x: 0.2, y: 0.3 } },
+        { name: '', isLead: false, at: { x: 0.7, y: 0.8 } },
+      ]);
+      expect(visit.surveyors.map((s) => s.id)).not.toContain(lead.id);
+      expect(visit.locations.map((l) => l.id)).not.toContain(north.id);
+      expect(visit.locations.every((l) => l.name === null && l.notes === null && l.frontViewImage === null)).toBe(true);
+      expect(visit.observations).toEqual([]);
+    });
+
+    it('lets the team change on either visit without touching the other', async () => {
+      const { service } = createService();
+      const { survey: source, second, south } = await surveyedSite(service);
+      const { survey } = await service.addVisit(source.id, SITE);
+      const before = positions(await service.getSurveyContext(source.id));
+      const visit = await service.getSurveyContext(survey.id);
+      const [lead, other] = [visit.surveyors.find((s) => s.isLead)!, visit.surveyors.find((s) => !s.isLead)!];
+
+      await service.updateSurveyor(survey.id, lead.id, { name: 'Cara' });
+      await service.updateLocation(survey.id, lead.locationId!, { boundaryPosition: { x: 0.5, y: 0.5 } });
+      await service.removeSurveyor(survey.id, other.id);
+      await service.removeLocation(survey.id, other.locationId!);
+      expect(positions(await service.getSurveyContext(source.id))).toEqual(before);
+
+      await service.removeSurveyor(source.id, second.id);
+      await service.removeLocation(source.id, south.id);
+      expect(positions(await service.getSurveyContext(survey.id))).toEqual([
+        { name: 'Cara', isLead: true, at: { x: 0.5, y: 0.5 } },
+      ]);
+    });
+
+    it('skips surveyors removed from the earlier visit, and always has a lead slot', async () => {
+      const { service } = createService();
+      const { survey: source, lead, north } = await surveyedSite(service);
+      await service.addObservation({ surveyId: source.id, locationId: north.id, surveyorId: lead.id });
+      await service.removeSurveyor(source.id, lead.id);
+
+      const { survey } = await service.addVisit(source.id, SITE);
+
+      expect(positions(await service.getSurveyContext(survey.id))).toEqual([
+        { name: '', isLead: true, at: null },
+        { name: '', isLead: false, at: { x: 0.7, y: 0.8 } },
+      ]);
+    });
+
+    it.each([
+      ['there is none', async (service: SurveyService, id: string) => { await service.updateSurvey(id, { boundary: null }); }],
+      ['it is still processing', async (service: SurveyService, id: string) => {
+        await service.updateSurvey(id, { boundary: { sourceRef: 'plan.pdf', renderRef: null, status: 'processing' } });
+      }],
+      ["it can't be read (offline and not on this phone)", async (service: SurveyService, id: string) => {
+        await service.updateSurvey(id, { boundary: { sourceRef: 'gone.png', renderRef: 'gone.png', status: 'ready' } });
+      }],
+    ])('leaves out the boundary and positions when %s', async (_case, arrange) => {
+      const { service } = createService();
+      const { survey: source } = await surveyedSite(service);
+      await arrange(service, source.id);
+
+      const { survey, boundaryCopied } = await service.addVisit(source.id, SITE);
+
+      expect(boundaryCopied).toBe(false);
+      expect(survey.boundary).toBeNull();
+      const visit = await service.getSurveyContext(survey.id);
+      expect(positions(visit)).toEqual([{ name: '', isLead: true, at: null }]);
+      expect(visit.locations).toEqual([]);
+    });
+
+    it('links an older survey that has no project yet, and reuses the link for later visits', async () => {
+      const { service, surveyRepo } = createService();
+      const { survey: source } = await surveyedSite(service);
+      await surveyRepo.update(source.id, { projectId: null });
+
+      const first = await service.addVisit(source.id, SITE);
+      const second = await service.addVisit(first.survey.id, SITE);
+
+      expect(first.survey.projectId).toBeTruthy();
+      expect((await service.getSurvey(source.id)).projectId).toBe(first.survey.projectId);
+      expect(second.survey.projectId).toBe(first.survey.projectId);
+    });
+
+    it('gives the visit the normal deletion date when the earlier survey has none', async () => {
+      const now = new Date('2027-03-01T10:00:00Z');
+      const { service } = createBackend().device('admin-device', { clock: () => now });
+      const { survey: source } = await surveyedSite(service);
+      await service.updateSurvey(source.id, { expiresAt: null as unknown as Date });
+
+      const { survey } = await service.addVisit(source.id, SITE);
+      expect(survey.expiresAt).toEqual(new Date(now.getTime() + SURVEY_RETENTION_DAYS * 86400000));
+    });
+
+    it('creates nothing when the deletion date has passed, the details are invalid, or the device is no admin', async () => {
+      let now = new Date('2027-03-01T10:00:00Z');
+      const backend = createBackend();
+      const { service } = backend.device('admin-device', { clock: () => now, validator: new FieldValidator() });
+      const { survey: source } = await surveyedSite(service);
+      const { surveyorCode } = await service.getCodes(source.id);
+      const surveyor = backend.device('surveyor-device').service;
+      await surveyor.joinSurvey(surveyorCode);
+      const create = vi.spyOn(backend.surveyRepo, 'create');
+
+      await expect(surveyor.addVisit(source.id, SITE)).rejects.toThrow('Only an admin');
+      await expect(service.addVisit(source.id, { ...SITE, postcode: 'nope' })).rejects.toBeInstanceOf(ValidationError);
+      now = new Date('2028-03-01T10:00:00Z');
+      await expect(service.addVisit(source.id, SITE)).rejects.toThrow('deletion date has passed');
+      expect(create).not.toHaveBeenCalled();
     });
   });
 

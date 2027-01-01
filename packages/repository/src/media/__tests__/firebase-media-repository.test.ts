@@ -190,6 +190,31 @@ describe('FirebaseMediaRepository downloads', () => {
   });
 });
 
+describe('FirebaseMediaRepository.read', () => {
+  it('returns the bytes of an image saved on this phone, without the network', async () => {
+    vi.mocked(getDownloadURL).mockClear();
+    const repo = new FirebaseMediaRepository();
+    await repo.upload(REF, JPEG);
+
+    expect(await repo.read(REF)).toEqual(JPEG);
+    expect(getDownloadURL).not.toHaveBeenCalled();
+  });
+
+  it('downloads an image not on this phone', async () => {
+    vi.mocked(getDownloadURL).mockResolvedValue('https://storage.example/front.jpg');
+    // The fake file system keeps contents as base64 text.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('/9j/4A==')));
+
+    expect(await new FirebaseMediaRepository().read(REF)).toEqual(JPEG);
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects when the image is neither saved nor reachable', async () => {
+    vi.mocked(getDownloadURL).mockRejectedValue(new Error('offline'));
+    await expect(new FirebaseMediaRepository().read(REF)).rejects.toThrow('offline');
+  });
+});
+
 describe('FirebaseMediaRepository.deleteAll', () => {
   it("deletes every object under the prefix, at any depth, and nothing else", async () => {
     for (const r of [

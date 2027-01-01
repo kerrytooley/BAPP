@@ -60,7 +60,7 @@ describe('WelcomeScreen', () => {
             renderWithService(<WelcomeScreen />, service);
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
 
             await waitFor(() =>
                 expect(mockNavigate).toHaveBeenCalledWith('Admin', { screen: 'SurveyStatusScreen', params: { surveyId: 'survey-1' } }),
@@ -91,7 +91,7 @@ describe('WelcomeScreen', () => {
             const service = createMockService({ getSurveyContext: jest.fn().mockResolvedValue(buildContext({ survey })) });
             renderWithService(<WelcomeScreen />, service);
             await openMenu();
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
             await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
             expect(service.adoptSurvey).not.toHaveBeenCalled();
         });
@@ -106,7 +106,7 @@ describe('WelcomeScreen', () => {
             renderWithService(<WelcomeScreen />, createMockService({ getSurveyContext: jest.fn().mockResolvedValue(context) }));
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
 
             await waitFor(() =>
                 expect(mockNavigate).toHaveBeenCalledWith('Surveyor', {
@@ -123,7 +123,7 @@ describe('WelcomeScreen', () => {
             }));
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
 
             await waitFor(() =>
                 expect(mockNavigate).toHaveBeenCalledWith('Surveyor', {
@@ -141,7 +141,7 @@ describe('WelcomeScreen', () => {
             }));
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
             fireEvent.press(await screen.findByText('Remove from list'));
 
             await waitFor(() => expect(screen.getByText('Surveys you create or join will appear here.')).toBeOnTheScreen());
@@ -158,11 +158,11 @@ describe('WelcomeScreen', () => {
             }));
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
             fireEvent.press(await screen.findByText('Keep'));
 
             await waitFor(() => expect(screen.queryByText('Remove from list')).not.toBeOnTheScreen());
-            expect(screen.getByLabelText('Open Dusk count - SW1A 1AA')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00')).toBeOnTheScreen();
             errorSpy.mockRestore();
         });
 
@@ -172,10 +172,10 @@ describe('WelcomeScreen', () => {
             renderWithService(<WelcomeScreen />, createMockService());
             await openMenu();
 
-            fireEvent.press(await screen.findByLabelText('Remove Dusk count - SW1A 1AA'));
+            fireEvent.press(await screen.findByLabelText('Remove Dusk count - SW1A 1AA, 13/07/2026, 20:00'));
             fireEvent.press(screen.getByText('Remove'));
 
-            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA')).not.toBeOnTheScreen(), { timeout: 10000 });
+            await waitFor(() => expect(screen.queryByLabelText('Open Dusk count - SW1A 1AA, 13/07/2026, 20:00')).not.toBeOnTheScreen(), { timeout: 10000 });
         }, 20000);
 
         it('closes the menu', async () => {

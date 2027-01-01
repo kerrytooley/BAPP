@@ -9,7 +9,7 @@ jest.mock('@services/export/exportSurvey', () => ({
 import { screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { Share } from 'react-native';
 import { ConnectionRequiredError } from '@bapp/domain';
-import { loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
+import { forgetRecentSurvey, loadRecentSurveys, recordRecentSurvey } from '@services/recentSurveys';
 import { SurveyStatusScreen } from '@screens/Admin/SurveyStatusScreen';
 import { exportSurvey } from '@services/export/exportSurvey';
 import type { SurveyContext } from '@bapp/domain';
@@ -21,6 +21,7 @@ import {
 } from '../../helpers/testUtils';
 import {
     mockNavigate,
+    mockReplace,
     resetNavigationMock,
     setRouteParams,
 } from '../../helpers/reactNavigationMock';
@@ -298,5 +299,61 @@ describe('SurveyStatusScreen deletion', () => {
         renderWithActiveSurvey(<SurveyStatusScreen />, service);
         await screen.findByText(/Dusk count/);
         expect(screen.queryByText('Delete survey')).toBeNull();
+    });
+});
+
+describe('SurveyStatusScreen visits', () => {
+    const current = buildSurvey({ projectId: 'project-1', date: new Date(2027, 5, 14), startTime: null });
+    const other = buildSurvey({ id: 'visit-2', projectId: 'project-1', date: new Date(2027, 7, 12), startTime: new Date(2027, 7, 12, 4, 30) });
+    const openOther = 'Open Dusk count - SW1A 1AA, 12/08/2027, 04:30';
+
+    beforeEach(async () => {
+        service.isAdmin.mockReset().mockReturnValue(true);
+        service.subscribeSurveyContext = mockSubscribeContext(contextWith(current));
+        for (const { surveyId, role } of await loadRecentSurveys()) await forgetRecentSurvey(surveyId, role);
+    });
+
+    it('offers another visit when there is only this one', async () => {
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        expect(await screen.findByText('This visit')).toBeOnTheScreen();
+        expect(screen.queryByText(/Shows visits opened on this phone/)).toBeNull();
+        fireEvent.press(screen.getByText('Add another visit'));
+        expect(mockNavigate).toHaveBeenCalledWith('CreateSurvey', { visitOf: 'survey-1' });
+    });
+
+    it('is only shown to admins', async () => {
+        service.isAdmin.mockReturnValue(false);
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        await screen.findByText('Date & Time');
+        expect(screen.queryByText('Add another visit')).toBeNull();
+    });
+
+    it('opens another visit in place of this one', async () => {
+        await recordRecentSurvey(other, 'admin');
+        service.getSurveyContext.mockResolvedValueOnce(contextWith(other));
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByLabelText(openOther));
+        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('SurveyStatusScreen', { surveyId: 'visit-2' }));
+        expect(screen.getByText(/enter its admin code/)).toBeOnTheScreen();
+    });
+
+    it("says so when a visit can't be opened", async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        await recordRecentSurvey(other, 'admin');
+        service.getSurveyContext.mockRejectedValueOnce(new Error('offline'));
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        fireEvent.press(await screen.findByLabelText(openOther));
+        expect(await screen.findByText(/We couldn't open Dusk count - SW1A 1AA, 12\/08\/2027, 04:30/)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('OK'));
+        expect(mockReplace).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
+    });
+
+    it("says deleting one visit leaves the others", async () => {
+        await recordRecentSurvey(other, 'admin');
+        renderWithActiveSurvey(<SurveyStatusScreen />, service);
+        await screen.findByLabelText(openOther);
+        fireEvent.press(screen.getByText('Delete survey'));
+        expect(screen.getByText(/Other visits to this site aren't deleted/)).toBeOnTheScreen();
     });
 });

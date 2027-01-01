@@ -10,6 +10,7 @@ export type MockSurveyService = jest.Mocked<
     Pick<
         SurveyService,
         | 'createSurvey'
+        | 'addVisit'
         | 'getSurveyContext'
         | 'subscribeSurveyContext'
         | 'prefetchMedia'
@@ -88,6 +89,7 @@ export const createMockService = (
     overrides: Partial<MockSurveyService> = {},
 ): MockSurveyService => ({
     createSurvey: jest.fn().mockResolvedValue(buildSurvey()),
+    addVisit: jest.fn().mockResolvedValue({ survey: buildSurvey(), boundaryCopied: true }),
     getSurveyContext: jest.fn().mockResolvedValue(buildContext()),
     subscribeSurveyContext: mockSubscribeContext(),
     prefetchMedia: jest.fn(),

@@ -11,15 +11,21 @@ import { SaveAdminCodeScreen } from "@screens/Admin/SaveAdminCodeScreen";
 import { WelcomeWalkthroughScreen } from "@screens/Admin/WelcomeWalkthroughScreen";
 import { SurveySummaryScreen } from "@screens/Surveyor/SurveySummaryScreen";
 
+/** Set while setting up another visit to a site, rather than a first survey. */
+export interface NewVisit {
+    boundaryCopied: boolean;
+}
+
 export type AdminStackParamList = {
     BeginOrContinueSurveyScreen: undefined;
     WelcomeWalkthroughScreen: undefined;
-    CreateSurvey: { surveyId: string; editing: true } | undefined;
-    SaveAdminCodeScreen: { surveyId: string };
-    UploadRedLineBoundaryScreen: { surveyId: string; editing?: boolean };
-    AddSurveyorScreen: { surveyId: string; editing?: boolean };
-    ReviewSurveyDetailsScreen: { surveyId: string };
-    ShareCodeScreen: { surveyId: string };
+    /** `visitOf`: adding another visit to that survey's site. */
+    CreateSurvey: { surveyId: string; editing: true } | { visitOf: string } | undefined;
+    SaveAdminCodeScreen: { surveyId: string; visit?: NewVisit };
+    UploadRedLineBoundaryScreen: { surveyId: string; editing?: boolean; visit?: NewVisit };
+    AddSurveyorScreen: { surveyId: string; editing?: boolean; visit?: NewVisit };
+    ReviewSurveyDetailsScreen: { surveyId: string; visit?: NewVisit };
+    ShareCodeScreen: { surveyId: string; visit?: NewVisit };
     AdminCodeScreen: undefined;
     SurveyStatusScreen: { surveyId: string };
     SurveyorResultsScreen: { surveyId: string; surveyorId: string; locationId: string; viewOnly: true };

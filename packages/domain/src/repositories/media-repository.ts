@@ -66,6 +66,12 @@ export interface MediaRepository {
   getDownloadUrl(reference: string): Promise<string>;
 
   /**
+   * The stored bytes behind a reference, e.g. to copy an image into another
+   * survey. Cache first, like `getDownloadUrl`, and rejects when that would.
+   */
+  read(reference: string): Promise<Uint8Array>;
+
+  /**
    * Delete a media group: the given reference and every artifact derived from
    * or paired with it (e.g. a boundary PDF's source alongside its rasterized
    * PNG). Best-effort and idempotent — safe to call on already-deleted refs.

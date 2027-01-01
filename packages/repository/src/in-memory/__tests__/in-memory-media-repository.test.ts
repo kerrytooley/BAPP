@@ -81,6 +81,14 @@ describe('InMemoryMediaRepository', () => {
     });
   });
 
+  describe('read', () => {
+    it('returns the stored bytes, and rejects an unknown reference', async () => {
+      const { sourceRef } = await repo.upload('test.png', new Uint8Array([1, 2, 3]));
+      expect(await repo.read(sourceRef)).toEqual(new Uint8Array([1, 2, 3]));
+      await expect(repo.read('nonexistent')).rejects.toThrow();
+    });
+  });
+
   describe('delete', () => {
     it('removes the media', async () => {
       const data = new Uint8Array([1, 2, 3]);

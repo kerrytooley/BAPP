@@ -1,4 +1,4 @@
-import type { Survey, UpdateSurveyInput } from '../models/survey';
+import type { CreateSurveyInput, Survey, UpdateSurveyInput } from '../models/survey';
 import type { LocationImageType, MediaAsset } from '../models/media';
 import type { Location, CreateLocationInput, UpdateLocationInput } from '../models/location';
 import type { Surveyor, CreateSurveyorInput, UpdateSurveyorInput } from '../models/surveyor';
@@ -12,7 +12,7 @@ import type { MediaRepository } from '../repositories/media-repository';
 import type { SurveyValidator, SurveyChange } from '../validation';
 import { ValidationError } from '../validation-error';
 import { SurveyNotFoundError } from '../survey-not-found-error';
-import { generateSurveyCode, normalizeSurveyCode } from '../codes';
+import { generateSurveyCode, normalizeSurveyCode, randomHex } from '../codes';
 import {
   CURRENT_TERMS_VERSION,
   InMemoryCodeDirectory,
@@ -45,6 +45,20 @@ export type ImageResult =
   | { status: 'failed'; error: string | null }
   | { status: 'ready'; url: string };
 
+/** What the admin enters for a new visit. Everything else is copied or left blank. */
+export type VisitDetails = Pick<
+  UpdateSurveyInput,
+  'name' | 'postcode' | 'sitePin' | 'date' | 'sunsetTime' | 'startTime' | 'endTime'
+>;
+
+export interface AddedVisit {
+  survey: Survey;
+  /** False when the earlier visit's boundary wasn't available, so the admin has to upload it. */
+  boundaryCopied: boolean;
+}
+
+const newProjectId = () => randomHex(16);
+
 export class SurveyService {
   private readonly leadCreations = new Map<string, Promise<Surveyor | null>>();
 
@@ -72,18 +86,58 @@ export class SurveyService {
    */
   async createSurvey({ termsVersion = CURRENT_TERMS_VERSION }: { termsVersion?: string } = {}): Promise<Survey> {
     await this.requireUid();
-    const codes = await this.generateCodes();
-    const now = this.clock();
-    const survey = await this.surveyRepository.create({
-      codes,
-      expiresAt: retentionDeadline(now),
+    return this.createWithCodes({ projectId: newProjectId(), termsVersion });
+  }
+
+  /**
+   * Create another visit to a survey's site, with its own codes. The boundary and
+   * surveyor positions are copied as a starting point; names never are, because
+   * the team can change between visits. Every copy is a new document, so the two
+   * visits can't affect each other. Admins only; works offline.
+   */
+  async addVisit(
+    sourceSurveyId: string,
+    details: VisitDetails,
+    { termsVersion = CURRENT_TERMS_VERSION }: { termsVersion?: string } = {},
+  ): Promise<AddedVisit> {
+    await this.requireUid();
+    const source = await this.getSurveyContext(sourceSurveyId);
+    if (!this.isAdmin(source.survey)) throw new ValidationError('Only an admin can add a visit');
+    const { expiresAt, boundary } = source.survey;
+    if (expiresAt && expiresAt.getTime() <= this.clock().getTime()) {
+      throw new ValidationError('This survey\'s deletion date has passed. Begin a new survey instead');
+    }
+    this.validator.validate(
+      { ...source, survey: { ...source.survey, ...details } },
+      { type: 'survey', surveyId: sourceSurveyId, fields: Object.keys(details) },
+    );
+
+    let { projectId } = source.survey;
+    if (!projectId) {
+      projectId = newProjectId();
+      await this.updateSurvey(sourceSurveyId, { projectId });
+    }
+
+    // Read before creating, so a slow download can't leave a half-made visit.
+    const image = await this.readImage(boundary);
+    const survey = await this.createWithCodes({
+      ...details,
+      projectId,
       termsVersion,
-      termsAcceptedAt: now,
-      status: 'draft',
+      ...(expiresAt ? { expiresAt } : {}),
     });
-    await this.codeDirectory.put(codes.adminCode, { surveyId: survey.id, role: 'admin' });
-    await this.codeDirectory.put(codes.surveyorCode, { surveyId: survey.id, role: 'surveyor' });
-    return survey;
+    const boundaryCopied = !!image && await this.setBoundaryImage(survey.id, image.fileName, image.bytes)
+      .then(() => true, () => false);
+
+    // Positions mean nothing without the image they were placed on.
+    const surveyors = boundaryCopied ? source.surveyors : [];
+    if (!surveyors.some((s) => s.isLead)) await this.addSurveyor(survey.id, { name: '', isLead: true });
+    for (const { locationId, isLead } of surveyors) {
+      const boundaryPosition = source.locations.find((l) => l.id === locationId)?.boundaryPosition;
+      const location = boundaryPosition ? await this.addLocation(survey.id, { boundaryPosition: { ...boundaryPosition } }) : null;
+      await this.addSurveyor(survey.id, { name: '', isLead, locationId: location?.id ?? null });
+    }
+    return { survey: await this.getSurvey(survey.id), boundaryCopied };
   }
 
   /** Continue a survey as its admin, with the admin code. */
@@ -573,6 +627,34 @@ export class SurveyService {
     applyToContext(context);
     this.validator.validate(context, change);
     return context;
+  }
+
+  private async createWithCodes(
+    input: Omit<CreateSurveyInput, 'codes' | 'expiresAt' | 'termsAcceptedAt'> & { expiresAt?: Date },
+  ): Promise<Survey> {
+    const codes = await this.generateCodes();
+    const now = this.clock();
+    const survey = await this.surveyRepository.create({
+      expiresAt: retentionDeadline(now),
+      ...input,
+      codes,
+      termsAcceptedAt: now,
+      status: 'draft',
+    });
+    await this.codeDirectory.put(codes.adminCode, { surveyId: survey.id, role: 'admin' });
+    await this.codeDirectory.put(codes.surveyorCode, { surveyId: survey.id, role: 'surveyor' });
+    return survey;
+  }
+
+  /** An image's displayable bytes, or null when there are none to be had right now. */
+  private async readImage(asset: MediaAsset | null): Promise<{ fileName: string; bytes: Uint8Array } | null> {
+    if (asset?.status !== 'ready' || !asset.renderRef) return null;
+    const { renderRef } = asset;
+    try {
+      return { fileName: renderRef.slice(renderRef.lastIndexOf('/') + 1), bytes: await this.mediaRepository.read(renderRef) };
+    } catch {
+      return null;
+    }
   }
 
   private async enterWithCode(rawCode: string, role: SurveyRole): Promise<SurveyContext> {

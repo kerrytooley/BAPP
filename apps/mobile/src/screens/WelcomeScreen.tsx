@@ -12,55 +12,38 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@navigators/index";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSurveyService } from "@services/surveyServiceContext";
-import { forgetRecentSurvey, recordRecentSurvey, type RecentSurvey } from "@services/recentSurveys";
+import { forgetRecentSurvey, type RecentSurvey } from "@services/recentSurveys";
 import { useRecentSurveys } from "../hooks/useRecentSurveys";
+import { useOpenRecentSurvey } from "../hooks/useOpenRecentSurvey";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function WelcomeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
-    const service = useSurveyService();
     const insets = useSafeAreaInsets();
     const { surveys, refresh } = useRecentSurveys();
     const [menuOpen, setMenuOpen] = useState(false);
-    const [opening, setOpening] = useState<RecentSurvey | null>(null);
-    const [failed, setFailed] = useState<RecentSurvey | null>(null);
+    const { opening, failed, open, dismissFailure } = useOpenRecentSurvey((entry, context) => {
+        setMenuOpen(false);
+        if (entry.role === "admin") {
+            navigation.navigate("Admin", { screen: "SurveyStatusScreen", params: { surveyId: entry.surveyId } });
+            return;
+        }
+        const surveyor = context.surveyors.find((s) => s.id === entry.surveyorId);
+        navigation.navigate("Surveyor", {
+            screen: "CodeConfirmationScreen",
+            params: { surveyId: entry.surveyId, returning: true, surveyorId: surveyor?.id },
+        });
+    });
 
     const closeMenu = () => {
         setMenuOpen(false);
-        setFailed(null);
-    };
-
-    const openSurvey = async (entry: RecentSurvey) => {
-        setFailed(null);
-        setOpening(entry);
-        try {
-            // A survey used under 1.0: join it first, while that's still possible.
-            const adopted = entry.adopted || await service.adoptSurvey(entry.surveyId, entry.role);
-            const context = await service.getSurveyContext(entry.surveyId);
-            void recordRecentSurvey(context.survey, entry.role, entry.surveyorId, undefined, { adopted });
-            closeMenu();
-            if (entry.role === "admin") {
-                navigation.navigate("Admin", { screen: "SurveyStatusScreen", params: { surveyId: entry.surveyId } });
-                return;
-            }
-            const surveyor = context.surveyors.find((s) => s.id === entry.surveyorId);
-            navigation.navigate("Surveyor", {
-                screen: "CodeConfirmationScreen",
-                params: { surveyId: entry.surveyId, returning: true, surveyorId: surveyor?.id },
-            });
-        } catch (e) {
-            console.error("Failed to open recent survey", e);
-            setFailed(entry);
-        } finally {
-            setOpening(null);
-        }
+        dismissFailure();
     };
 
     const removeSurvey = async (entry: RecentSurvey) => {
         await forgetRecentSurvey(entry.surveyId, entry.role);
-        if (failed?.surveyId === entry.surveyId && failed.role === entry.role) setFailed(null);
+        if (failed?.surveyId === entry.surveyId && failed.role === entry.role) dismissFailure();
         await refresh();
     };
 
@@ -103,9 +86,9 @@ export function WelcomeScreen(): React.JSX.Element {
                 opening={opening}
                 failed={failed}
                 onClose={closeMenu}
-                onOpen={openSurvey}
+                onOpen={open}
                 onRemove={removeSurvey}
-                onDismissFailure={() => setFailed(null)}
+                onDismissFailure={dismissFailure}
             />
         </View>
     );

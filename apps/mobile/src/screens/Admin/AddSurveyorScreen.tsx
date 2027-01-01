@@ -21,7 +21,7 @@ import { useAsyncAction } from "../../hooks/useAsyncAction";
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
 export function AddSurveyorScreen(): React.JSX.Element {
-    const { surveyId, editing = false } = useRoute<RouteProp<AdminStackParamList, 'AddSurveyorScreen'>>().params;
+    const { surveyId, editing = false, visit } = useRoute<RouteProp<AdminStackParamList, 'AddSurveyorScreen'>>().params;
     const service = useSurveyService();
     const navigation = useNavigation<Nav>();
     const { context } = useActiveSurvey();
@@ -137,16 +137,19 @@ export function AddSurveyorScreen(): React.JSX.Element {
     const leadSurveyor = surveyors.find((surveyor) => surveyor.isLead);
     const canContinue = (leadSurveyor ? displayName(leadSurveyor) : "").trim().length > 0;
 
-    const saveSurveyors = useAsyncAction(async () => {
-        const nameOf = (s: Surveyor) => (nameDrafts[s.id] ?? s.name ?? "").trim();
-        const isBlank = (s: Surveyor) => !s.isLead && nameOf(s) === "" && !s.locationId;
+    const isUnnamed = (s: Surveyor) => !s.isLead && displayName(s).trim() === "";
+    const unnamedPositions = surveyors.filter((s) => isUnnamed(s) && s.locationId);
+    const [confirmUnnamed, setConfirmUnnamed] = useState(false);
+
+    const saveSurveyors = useAsyncAction(async (removeUnnamed: boolean) => {
+        const isBlank = (s: Surveyor) => isUnnamed(s) && (removeUnnamed || !s.locationId);
         const blank = surveyors.filter(isBlank);
         const remaining = surveyors.filter((s) => !isBlank(s));
 
         try {
-            await Promise.all(blank.map((s) => service.removeSurveyor(surveyId, s.id)));
+            await Promise.all(blank.map((s) => removeSurveyor(s.id)));
             if (blank.length) console.log('Removed blank surveyors:', blank.map((s) => s.id));
-            const saved = await Promise.all(remaining.map((s) => service.updateSurveyor(surveyId, s.id, { name: nameOf(s) })));
+            const saved = await Promise.all(remaining.map((s) => service.updateSurveyor(surveyId, s.id, { name: displayName(s).trim() })));
             console.log('Surveyor names saved:', saved);
 
             goNext();
@@ -156,9 +159,15 @@ export function AddSurveyorScreen(): React.JSX.Element {
         }
     }, { loadingMessage: "Saving surveyors…" });
 
+    // Positions copied from the earlier visit, which surveyors would see without a name.
+    const continueOrAsk = () => {
+        if (visit && unnamedPositions.length > 0) setConfirmUnnamed(true);
+        else void saveSurveyors.run(false);
+    };
+
     const goNext = () => editing
         ? navigation.popTo('SurveyStatusScreen', { surveyId })
-        : navigation.navigate('ReviewSurveyDetailsScreen', { surveyId });
+        : navigation.navigate('ReviewSurveyDetailsScreen', { surveyId, ...(visit && { visit }) });
 
 
     return (
@@ -171,7 +180,9 @@ export function AddSurveyorScreen(): React.JSX.Element {
                     title={editing ? "Edit Surveyors" : "Add Surveyors"}
                     subtitle={editing
                         ? "Names are saved when you press Save. Added surveyors, removals and locations are saved straight away."
-                        : "Add the name and site location of each surveyor for this survey"}
+                        : visit?.boundaryCopied
+                            ? "Positions are copied from the earlier visit. Name who's coming this time. You can move, add or remove anyone."
+                            : "Add the name and site location of each surveyor for this survey"}
                 />
                 <View style={styles.content} >
                     {!context &&
@@ -199,7 +210,7 @@ export function AddSurveyorScreen(): React.JSX.Element {
                     disabled={[!canContinue, saveSurveyors.pending]}
                     loading={[saveSurveyors.pending, false]}
                     onPress={[
-                        saveSurveyors.run,
+                        continueOrAsk,
                         goNext
                     ]}
                 />
@@ -221,6 +232,21 @@ export function AddSurveyorScreen(): React.JSX.Element {
                 }
                 confirmLabel="OK"
                 onConfirm={() => setShowBoundaryRequired(false)}
+            />
+            <ConfirmModal
+                visible={confirmUnnamed}
+                title="Remove unnamed surveyors?"
+                message={unnamedPositions.length === 1
+                    ? "1 position from the earlier visit has no surveyor's name. Remove it, or go back and add a name."
+                    : `${unnamedPositions.length} positions from the earlier visit have no surveyor's name. Remove them, or go back and add names.`}
+                confirmLabel="Remove and continue"
+                cancelLabel="Go back"
+                destructive
+                onConfirm={() => {
+                    setConfirmUnnamed(false);
+                    void saveSurveyors.run(true);
+                }}
+                onCancel={() => setConfirmUnnamed(false)}
             />
             <ConfirmModal
                 visible={confirmRemove !== null}

@@ -2,7 +2,7 @@ import { ScreenHeader } from "@components/Common/ScreenHeader";
 import { Button } from "@components/Common/Button";
 import { RootStackParamList } from "@navigators/index";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { CompositeNavigationProp, useNavigation } from "@react-navigation/native";
+import { CompositeNavigationProp, RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { screen } from "@theme/screen";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -24,6 +24,7 @@ type Nav = CompositeNavigationProp<
 export function ShareCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { context } = useActiveSurvey();
+    const { visit } = useRoute<RouteProp<AdminStackParamList, "ShareCodeScreen">>().params;
     const surveyorCode = useSurveyCodes(context?.survey.id, context?.survey.updatedAt.getTime()).codes?.surveyorCode;
 
     return (
@@ -37,6 +38,7 @@ export function ShareCodeScreen(): React.JSX.Element {
             </View>
             <View style={styles.content} >
                 <CodeShare value={surveyorCode} codeType='surveyor' />
+                {visit && <Text style={styles.notice}>Surveyors from the earlier visit need this new code to join this one.</Text>}
                 {/* Data handling is the admin's to agree to; surveyors just join and survey. */}
                 <Text style={styles.notice}>Surveyors who join add their name and observations to this survey, which you and they can see.</Text>
                 <Text style={styles.notice}>

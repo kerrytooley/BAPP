@@ -39,7 +39,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /** Decode base64 back to bytes (inverse of `bytesToBase64`). Used to re-read
- *  cached media off disk when resuming an interrupted upload at launch. */
+ *  cached media off disk, to resume an interrupted upload or copy an image. */
 function base64ToBytes(b64: string): Uint8Array {
   const out = new Uint8Array(Math.floor((b64.replace(/=+$/, '').length * 6) / 8));
   let bits = 0;
@@ -444,6 +444,11 @@ export class FirebaseMediaRepository implements MediaRepository {
     } finally {
       this.inFlightDownloads.delete(reference);
     }
+  }
+
+  async read(reference: string): Promise<Uint8Array> {
+    const uri = await this.getDownloadUrl(reference);
+    return base64ToBytes(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 }));
   }
 
   async delete(reference: string): Promise<void> {

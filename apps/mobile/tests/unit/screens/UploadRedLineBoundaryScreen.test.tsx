@@ -170,3 +170,39 @@ describe('UploadRedLineBoundaryScreen', () => {
         await waitFor(() => expect(screen.queryByText('Upload failed')).not.toBeOnTheScreen());
     });
 });
+
+describe('UploadRedLineBoundaryScreen for another visit', () => {
+    const copied = () => createMockService({
+        getBoundaryImage: jest.fn().mockResolvedValue({ status: 'ready', url: 'file:///copied.png' }),
+    });
+
+    it('keeps the copied boundary without uploading it again', async () => {
+        const visit = { boundaryCopied: true };
+        setRouteParams({ surveyId: 'survey-1', visit });
+        const service = copied();
+        renderWithService(<UploadRedLineBoundaryScreen />, service);
+        expect(await screen.findByText('file:///copied.png')).toBeOnTheScreen();
+
+        fireEvent.press(screen.getByText('Continue'));
+
+        expect(mockNavigate).toHaveBeenCalledWith('AddSurveyorScreen', { surveyId: 'survey-1', visit });
+        expect(service.setBoundaryImage).not.toHaveBeenCalled();
+    });
+
+    it('uploads a replacement, and asks for the positions to be checked', async () => {
+        setRouteParams({ surveyId: 'survey-1', visit: { boundaryCopied: true } });
+        const service = copied();
+        renderWithService(<UploadRedLineBoundaryScreen />, service);
+        fireEvent.press(await screen.findByText('file:///copied.png'));
+        expect(screen.getByText(/Check them against this image/)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Continue'));
+        await waitFor(() => expect(service.setBoundaryImage).toHaveBeenCalled());
+    });
+
+    it('asks for the boundary when there was none to copy', () => {
+        setRouteParams({ surveyId: 'survey-1', visit: { boundaryCopied: false } });
+        renderWithService(<UploadRedLineBoundaryScreen />, createMockService());
+        expect(screen.getByText(/There was no boundary to copy/)).toBeOnTheScreen();
+        expect(screen.getByLabelText('Continue')).toBeDisabled();
+    });
+});
