@@ -17,8 +17,9 @@
 | **M-3e**, **W-1** | `feature/dusk-dawn-times` (@kerrytooley) | Merged 31 Dec 2026: #47 | Dusk/dawn picker on the survey details form that fills in start, sunset/sunrise and end times. Bundles GB outcode centroids from OS Code-Point Open (`apps/mobile/src/data/outcodes.json`), which M-3b can reuse to centre its map | Changes to `CreateSurvey.tsx`, `TimePickerInput.tsx`, `DatePickerInput.tsx` or `InputField.tsx` |
 | **M-2b**, **M-3b**, **W-1** switched to the pin, **F-8** for the pin | `feature/site-pin` (@kerrytooley) | Draft PR open: [#50](https://github.com/kerrytooley/BAPP/pull/50). | Optional site pin placed on a map from the create survey page. Suggests the postcode from the pin and uses the pin for sunset/sunrise. Raises the iOS minimum to 17 | Changes to `CreateSurvey.tsx`, `surveyTimes.ts`, `ReviewSurveyDetailsScreen.tsx`, the survey model and repositories, `app.json`, `pnpm-lock.yaml`, `build-e2e.mjs` or `e2e/src/support/seed.ts` |
 | **M-1a**, **M-1b**, **M-1c** | `feature/directions` (@kerrytooley) | In progress, stacked on `feature/site-pin` (#50). No PR yet | Directions button that opens the user's maps app at the site pin, or at the postcode when there is no pin. On the surveyor's survey confirmation screen and the admin's Survey Status screen | Changes to `CodeConfirmationScreen.tsx`, `SurveyStatusScreen.tsx`, `app.json`, the root `README.md` or `e2e/src/support/app.ts` |
+| **P-1e** (`projectId` only), **P-3b**, **P-3c**, **P-4a**, **P-6**, **P-9**, **P-10**, **P-11** | `feature/add-visit` (@kerrytooley) | In progress, stacked on `feature/site-pin` (#50). No PR yet | "Add another visit" from Survey Status: a new survey for the same site, with the boundary and surveyor positions copied. Groups a site's visits in the home page side menu, and lists them on Survey Status | Changes to `SurveyStatusScreen.tsx`, `CreateSurvey.tsx`, `AddSurveyorScreen.tsx`, `UploadRedLineBoundaryScreen.tsx`, `SaveAdminCodeScreen.tsx`, `ShareCodeScreen.tsx`, `WelcomeScreen.tsx`, `RecentSurveysPanel.tsx`, `recentSurveys.ts`, the survey model, `survey-service.ts`, the survey and media repositories, or `e2e/src/support/seed.ts` |
 
-Not claimed: the OS grid reference (**M-4**), and Projects (Wave 2: **P-1e**, **P-3b**, **P-7a**, **P-7b**, **P-9**, **P-10**, **P-11**).
+Not claimed: the OS grid reference (**M-4**), and the whole-project export (**P-7a**, **P-7b**).
 
 **Decisions made with the site pin claim (31 Dec 2026):**
 
@@ -32,6 +33,14 @@ Not claimed: the OS grid reference (**M-4**), and Projects (Wave 2: **P-1e**, **
 - **iPhone lists the installed maps apps** out of Apple Maps, Google Maps and Waze. **Android uses a `geo:` link**, so the system offers the installed apps and no `<queries>` entry is needed.
 - **Postcode-only surveys say so.** The button notes that directions go to the postcode, not the exact site.
 - **Not on `WelcomeBackScreen`**, which §3.3 suggested: returning surveyors have just passed the confirmation screen.
+
+**Decisions made with the projects claim (1 Jan 2027):**
+
+- **`projectId` is a field on the survey, with no `site/details` document.** The site pin is already on the survey, so there is nothing for the document to hold yet. New surveys all get a `projectId`; an older one gets it when its first extra visit is added.
+- **Visits are listed from the phone's recent surveys, not from a query.** This works offline and needs no index, so **P-3c** and **P-6** come forward. A visit added by another admin appears once its admin code is entered. The combined report (**P-7c**) still needs the index.
+- **Visits are told apart by date and start time**, for admins and surveyors, because their name and postcode are usually the same.
+- **Surveyors, their number and their positions can change on every visit.** Positions are copied as unnamed slots, as new documents. Names are never copied.
+- **The whole-project export is a separate feature**, left unclaimed.
 
 *Research date: December 2026. Prices and terms need re-checking before you commit to anything.*
 
@@ -188,24 +197,24 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
-| P-1e | **Nullable `projectId` on Survey plus a `surveys/{sid}/site/details` doc**; each visit stays an ordinary survey with its own members, codes, `expiresAt` and Storage path | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** new recommendation. `projectId` is a random ID that grants nothing. §2.6 |
+| P-1e 🔒 | **Nullable `projectId` on Survey plus a `surveys/{sid}/site/details` doc**; each visit stays an ordinary survey with its own members, codes, `expiresAt` and Storage path | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** new recommendation. `projectId` is a random ID that grants nothing. §2.6 |
 | P-1a | Site → Project → Survey with top-level `sites` + `projects` collections | 5 | 1 | 4 | Med | 2 | ❌ | **Rev 2:** a second membership system; Sites outlive the 180-day retention; reference-counted cascades; concentrates sensitive data. §2.2 |
 | P-1b | `projects/{id}` entity, no reusable Site | 4 | 1 | 4 | Med | 3 | ⏸ | **Rev 2:** would still need project-level membership and codes. Reconsider only if projects need their own metadata |
 | P-1c | Grouping label only (`projectName` string, no ID, no pre-fill) | 1 | 1 | 2 | Low | 2 | ❌ | P-1e is the minimal useful version of this |
 | P-1d | Restructure `Survey` into a multi-visit survey | 5 | 1 | 4 | Low | 2 | ❌ | Breaks every screen, rule and export |
 | P-2a | Project-level `adminCode` | 2 | 1 | 2 | Med | 1 | ❌ | **Rev 2:** not needed under P-1e; `generateUniqueCode` was also removed in Release A |
 | P-2b | Project admin by account (= F-3c) | 5 | 1 | 4 | Low | 2 | ⏸ | |
-| P-3b | **"Add another visit"**: new survey, same `projectId`, pre-filled name, postcode, site doc and stations (**without surveyor names**); **new codes**; boundary image **copied** into the new survey's Storage path (works offline if it's cached) | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** replaces P-3. Date, times, weather, surveyors and observations start blank. §2.6 |
+| P-3b 🔒 | **"Add another visit"**: new survey, same `projectId`, pre-filled name, postcode, site doc and stations (**without surveyor names**); **new codes**; boundary image **copied** into the new survey's Storage path (works offline if it's cached) | 2 | 1 | 5 | Low | 7 | ✅ | **Rev 2:** replaces P-3. Date, times, weather, surveyors and observations start blank. §2.6 |
 | P-3 | Dedicated project screens (create project, project status, visit list) | 3 | 1 | 3 | Low | 2 | ⏸ | **Rev 2:** not needed for P-1e |
-| P-3c | "Other visits in this project" list on the admin status screen (query `projectId` + `memberUids array-contains uid`) | 2 | 1 | 3 | Low | 3 | ➕ | **Rev 2:** new. Needs the composite index from P-7c |
-| P-4a | Copy surveyor stations from the previous visit | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** folded into P-3b |
+| P-3c 🔒 | "Other visits in this project" list on the admin status screen (query `projectId` + `memberUids array-contains uid`) | 2 | 1 | 3 | Low | 3 | ✅ | **Rev 2:** new. Listed from the phone's recent surveys, so it no longer needs the composite index from P-7c ([why](#claimed-work)) |
+| P-4a 🔒 | Copy surveyor stations from the previous visit | 2 | 1 | 4 | Low | 5 | ✅ | **Rev 2:** folded into P-3b |
 | P-4b | Share station documents across visits | 4 | 1 | 4 | Low | 3 | ❌ | Couples delete cascades and breaks per-survey membership |
 | P-5a | Different surveyors per visit | — | — | 5 | — | — | — | Already works. Codes are per visit, so surveyors see only the visit they join |
 | P-5b | Project "people" list for quick name picking | 2 | 1 | 3 | Med | 3 | ❌ | **Rev 2:** would spread surveyor names across visits |
-| P-6 | Project entries in recents / home | 2 | 1 | 2 | Low | 1 | ⏸ | **Rev 2:** visits are ordinary surveys, so existing recents already work |
-| P-9 | **Retention: a new visit inherits the earlier visit's `expiresAt`**, so the whole project is deleted together at season end; warn the admin when the date is close | 1 | 1 | 4 | Reduces | 6 | ✅ | **Rev 2:** new. The rules already allow an earlier date. Matches the project clause in the policy draft |
-| P-10 | Co-admin hint in the UI: "co-admins join each new visit with its admin code" | 1 | 1 | 2 | Low | 2 | ✅ | **Rev 2:** new. The rules make only the creator admin of a new survey |
-| P-11 | Project share screen reminds the admin (as controller) to inform surveyors; no notice at surveyor join | 1 | 1 | 3 | Reduces | 4 | ✅ | **Rev 2:** new; consistent with pilot feedback. §6.6 |
+| P-6 🔒 | Project entries in recents / home | 2 | 1 | 2 | Low | 1 | ✅ | **Rev 2:** visits are ordinary surveys, so existing recents already work. Now grouped by site, because visits look alike in the list ([why](#claimed-work)) |
+| P-9 🔒 | **Retention: a new visit inherits the earlier visit's `expiresAt`**, so the whole project is deleted together at season end; warn the admin when the date is close | 1 | 1 | 4 | Reduces | 6 | ✅ | **Rev 2:** new. The rules already allow an earlier date. Matches the project clause in the policy draft |
+| P-10 🔒 | Co-admin hint in the UI: "co-admins join each new visit with its admin code" | 1 | 1 | 2 | Low | 2 | ✅ | **Rev 2:** new. The rules make only the creator admin of a new survey |
+| P-11 🔒 | Project share screen reminds the admin (as controller) to inform surveyors; no notice at surveyor join | 1 | 1 | 3 | Reduces | 4 | ✅ | **Rev 2:** new; consistent with pilot feedback. §6.6 |
 | P-7a | **Admin chooses the export scope: "This visit" or "Whole project".** The single-visit report stays exactly as today. | 1 | 1 | 5 | Low | 8 | ✅ | The choice appears only when `projectId` is set |
 | P-7b | "Whole project" as a **bundle**: zip of the per-visit reports plus an index page | 2 | 1 | 3 | Low | 3 | 🔁 | Ships with P-3b |
 | P-7c | "Whole project" as a **combined report**: loads each visit this device is admin of; `normalizeReport` runs once per visit; survey-effort table; per-visit weather with provenance; combined site figure | 4 | 1 | 5 | Low | 5 | ✅ | Needs a connection, or every visit cached on the device. Needs one composite index (`projectId` + `memberUids`). §2.4 |
@@ -288,14 +297,15 @@ The waves interleave sub-features across the three features and sit **on top of 
 ```mermaid
 flowchart LR
   R["Privacy release<br/>Release 0/A + F-6 EXIF"] --> W1
-  W1["Wave 1: Quick wins<br/>M-3e, W-1"] --> W2["Wave 2: Projects<br/>P-1e, P-3b, P-9, P-10, P-11, P-7a + P-7b"]
+  W1["Wave 1: Quick wins<br/>M-3e, W-1"] --> W2["Claimed: add another visit<br/>P-1e, P-3b, P-3c, P-4a, P-6, P-9, P-10, P-11"]
   W1 --> PIN["Claimed: site pin<br/>M-2b, M-3b, W-1 from the pin"]
   PIN --> DIR["Claimed: directions<br/>M-1a + M-1b + M-1c"]
   PIN --> W3
+  W2 --> EXP["Wave 2: project export<br/>P-7a + P-7b"]
   W2 --> W3["Wave 3: rest of pin drop<br/>M-4, F-5, F-8"]
   W3 --> W4["Wave 4: Weather<br/>F-2b, W-2a, W-3b, W-4a, W-5a, W-6, W-7"]
-  W2 --> W5
-  W4 --> W5["Wave 5: Combined report<br/>P-7c, P-3c"]
+  EXP --> W5
+  W4 --> W5["Wave 5: Combined report<br/>P-7c"]
   W5 --> W6["Wave 6: Boundaries and satellite<br/>M-6c, M-9D, M-5, then M-7 + M-8a"]
   W6 --> W7["Wave 7: Optional extras"]
 ```
@@ -304,10 +314,10 @@ flowchart LR
 |---|---|---|---|---|
 | **0. Privacy release** (in progress) | Release 0/A, with **F-6 EXIF stripping pulled in** | — | Applies to today's app; settles rules, region, retention and controller | Everything |
 | **1. Quick wins** | 🔒 **M-1a + M-1c** directions with a choice of maps app, now following the site pin ([claimed](#claimed-work)); 🔒 **M-3e** bundled outcode centroids and **W-1** sunset/sunrise from the centroid ([claimed](#claimed-work)) | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
-| **2. Projects** | **P-1e** `projectId` + `site/details`; **P-3b** "Add another visit" (includes P-4a); **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice; **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
+| **2. Projects** | 🔒 **P-1e** `projectId`; **P-3b** "Add another visit" (includes P-4a); **P-3c** other-visits list; **P-6** visits grouped in recents; **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice ([claimed](#claimed-work)). Not claimed: **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
 | **3. Pin drop** | 🔒 Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a), **M-3b** pin into the survey and **W-1** switched to the pin ([claimed](#claimed-work)); **M-4** grid reference; 🔒 **M-1b** directions by coordinates ([claimed](#claimed-work)); **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
 | **4. Weather** | **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
-| **5. Combined report** | **P-7c** (replaces P-7b behind the same choice); **P-3c** other-visits list (same composite index) | L | The report can now show grid references, sunset and weather provenance | |
+| **5. Combined report** | **P-7c** (replaces P-7b behind the same choice; needs the composite index) | L | The report can now show grid references, sunset and weather provenance | |
 | **6. Boundaries and satellite** | **M-6c** KML/GeoJSON import; **M-9D** vector figures; **M-5** station pins; **last: M-7** satellite flight paths, **only with M-8a** | L–XL | Highest technical risk; worst offline behaviour | |
 | **7. Optional extras** | By demand: W-8 backfill; M-9C Esri figure; M-6d draw red line; M-6e INSPIRE snap; M-3c Places search; M-3g "use my location"; W-10 oktas; P-7e visit picker; P-8 public variant; F-3c accounts | varies | Each is independent and rated above | |
 
