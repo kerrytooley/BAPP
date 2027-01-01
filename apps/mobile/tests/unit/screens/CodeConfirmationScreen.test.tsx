@@ -84,6 +84,19 @@ describe('CodeConfirmationScreen', () => {
         expect(screen.queryByTestId('confirmation-survey-date')).toBeNull();
     });
 
+    it.each([
+        ['a site pin', { postcode: null, sitePin: { latitude: 51.5, longitude: -0.1 } }, true],
+        ['a postcode', { postcode: 'SW1A 1AA', sitePin: null }, true],
+        ['neither', { postcode: null, sitePin: null }, false],
+    ])('offers directions to a survey with %s', async (_case, where, offered) => {
+        const service = createMockService({
+            subscribeSurveyContext: mockSubscribeContext(buildContext({ survey: buildSurvey({ name: 'Dusk count', ...where }) })),
+        });
+        renderWithActiveSurvey(<CodeConfirmationScreen />, service);
+        await waitFor(() => expect(screen.getByText(/^Dusk count/)).toBeOnTheScreen());
+        expect(screen.queryAllByRole('button', { name: 'Directions' })).toHaveLength(offered ? 1 : 0);
+    });
+
     it('falls back when the survey has no name', async () => {
         const service = createMockService({
             subscribeSurveyContext: mockSubscribeContext(

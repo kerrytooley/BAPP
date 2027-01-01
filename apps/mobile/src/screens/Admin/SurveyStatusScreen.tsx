@@ -28,6 +28,7 @@ import { ConnectionRequiredError } from "@bapp/domain";
 import { forgetRecentSurvey } from "@services/recentSurveys";
 import { formatDeletionDate } from "@services/legal";
 import { Skeleton } from "@components/Display/Skeleton";
+import { DirectionsButton } from "@components/Location/DirectionsButton";
 
 type Nav = CompositeNavigationProp<
     NativeStackNavigationProp<AdminStackParamList>,
@@ -151,6 +152,7 @@ export function SurveyStatusScreen(): React.JSX.Element {
             <ScrollView style={screen.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
                 <Card cardLabel="Survey">
                     <Text style={styles.text}>{String(displayValue(survey?.name))}{survey?.postcode ? ` - ${survey.postcode}` : ""}</Text>
+                    {survey && <DirectionsButton survey={survey} />}
                 </Card>
                 {survey &&
                     <Card cardLabel="Date & Time">

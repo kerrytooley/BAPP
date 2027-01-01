@@ -12,6 +12,7 @@ import { formatDate } from "@utils/dateTimeUtils";
 import ClipboardIllustration from "@assets/illustrations/clipboard.svg"
 import { textStyles } from "@theme/fonts";
 import { Skeleton } from "@components/Display/Skeleton";
+import { DirectionsButton } from "@components/Location/DirectionsButton";
 
 type Nav = NativeStackNavigationProp<SurveyorStackParamList>;
 
@@ -54,6 +55,7 @@ export function CodeConfirmationScreen(
                         </>
                         : <Skeleton testID="confirmation-survey-skeleton" accessibilityLabel="Loading survey" lines={2} lineHeight={24} centred />}
                 </View>
+                {survey && <DirectionsButton survey={survey} />}
             </View>
 
             <View style={{ alignItems: "center", gap: 16 }}>
