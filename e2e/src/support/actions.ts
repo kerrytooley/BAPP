@@ -88,7 +88,7 @@ export async function readText(
 
 /**
  * Swipes the current screen until the element is on screen. Swiping `up`
- * reveals content further down; `down` reveals content above. `gently` stops iOS
+ * reveals content further down; `down` reveals content above. `gently` avoids
  * flinging past an element that is only just off screen.
  */
 export async function scrollIntoView(
@@ -108,7 +108,7 @@ export async function scrollIntoView(
             const { width, height } = await driver.getWindowSize();
             await driver.execute('mobile: swipeGesture', {
                 left: 0, top: height * 0.3, width, height: height * 0.4,
-                direction, percent: 0.75,
+                direction, ...(gently ? { percent: 0.5, speed: 1000 } : { percent: 0.75 }),
             });
         }
     }
