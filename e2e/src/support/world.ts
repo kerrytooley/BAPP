@@ -1,3 +1,10 @@
+export interface Visit {
+    adminCode: string;
+    surveyCode: string;
+    /** As the app lists it, e.g. "12/08/2027, 04:30". */
+    label: string;
+}
+
 /** State shared between steps within a single scenario run. */
 export interface ScenarioState {
     adminCode?: string;
@@ -12,6 +19,8 @@ export interface ScenarioState {
     exportZip?: string;
     /** The boundary's Storage path before the admin replaced it. */
     previousBoundaryRef?: string;
+    /** In the add-visit journey, the two visits to the site. `surveyCode` and `adminCode` are the latest one's. */
+    visits?: { first: Visit; second?: Visit };
 }
 
 export const state: ScenarioState = {};

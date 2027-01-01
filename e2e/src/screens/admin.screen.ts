@@ -31,6 +31,7 @@ export const createSurveyScreen = {
     continue: () => byId('Continue'),
     error: (message: string) => byText(message),
     editHeading: () => byText('Edit Survey Details'),
+    visitHeading: () => byText('Add Another Visit'),
     save: () => byId('Save'),
 };
 
@@ -51,6 +52,7 @@ export const saveAdminCodeScreen = {
 export const uploadBoundaryScreen = {
     heading: () => byText('Upload Red Line Boundary'),
     upload: () => byId('Tap to upload'),
+    notCopied: () => byLabelPrefix('There was no boundary to copy from the earlier visit'),
     chooseAgain: () => byId('Tap to choose again'),
     continue: () => byId('Continue'),
     skip: () => byId('Skip'),
@@ -73,6 +75,7 @@ export const addSurveyorScreen = {
     editLocation: () => byId('Edit Surveyor Location'),
     continue: () => byId('Continue'),
     save: () => byId('Save'),
+    removeUnnamed: () => byId('Remove and continue'),
 };
 
 export const locationSheet = {
@@ -113,5 +116,7 @@ export const surveyStatusScreen = {
     // Setup rows ("Survey details", "Red line boundary", "Surveyors & locations").
     edit: (rowLabel: string) => byId(`Edit ${rowLabel}`),
     export: () => byId('Export & Share Survey Report'),
+    addVisit: () => byId('Add another visit'),
+    openVisit: (label: string) => byId(`Open ${label}`),
     exporting: () => byText('Generating export…'),
 };

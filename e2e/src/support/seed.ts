@@ -30,16 +30,21 @@ export interface SeededSurveySetup {
     name: string;
     postcode: string;
     lead: string;
+    /** The other surveyors, in order. */
+    team?: string[];
     /** Scheduled a year from today, at these local `HH:MM` times. */
     schedule?: SeededSchedule;
-    /** With the fixture red line boundary in Storage and the lead pinned on it. */
+    /** With the fixture red line boundary in Storage and every surveyor pinned on it. */
     boundary?: boolean;
     /** The exact site, as marked on the map. */
     sitePin?: { latitude: number; longitude: number };
+    /** Shared by every visit to the same site. */
+    projectId?: string;
 }
 
 export interface SeededSurvey {
     id: string;
+    projectId: string;
     adminCode: string;
     surveyorCode: string;
 }
@@ -70,7 +75,7 @@ async function legacyCodesOn(): Promise<boolean> {
 
 /**
  * Write a survey as an admin's phone would leave it after setup: the survey,
- * its codes and join codes, and the lead surveyor (pinned on the boundary, if
+ * its codes and join codes, and the surveyors (pinned on the boundary, if
  * there is one). Unless `forScenario` is false, fills in the scenario state
  * as the app-driven setup does.
  */
@@ -84,6 +89,7 @@ export async function seedSurvey(setup: SeededSurveySetup, { forScenario = true 
     let surveyorCode = randomString(CODE_ALPHABET, 6);
     while (surveyorCode === adminCode) surveyorCode = randomString(CODE_ALPHABET, 6);
     const codes = { adminCode, surveyorCode };
+    const projectId = setup.projectId ?? randomString(AUTO_ID_ALPHABET, 20);
 
     let schedule: Record<string, Date | null> = { date: null, startTime: null, sunsetTime: null, endTime: null };
     if (setup.schedule) {
@@ -98,23 +104,29 @@ export async function seedSurvey(setup: SeededSurveySetup, { forScenario = true 
     }
 
     let boundary: Plain = null;
-    let locationId: string | null = null;
+    const surveyors = [setup.lead, ...(setup.team ?? [])].map((name) => ({
+        id: randomString(AUTO_ID_ALPHABET, 20), name, locationId: null as string | null,
+    }));
     const child = { surveyId: id, data: {}, expiresAt, createdAt: now, updatedAt: now };
     if (setup.boundary) {
         const ref = `surveys/${id}/boundary/${randomUUID().toUpperCase()}.png`;
         await uploadObject(ref, BOUNDARY_FIXTURE, 'image/png');
         boundary = { sourceRef: ref, renderRef: ref, status: 'ready', error: null };
-        locationId = randomString(AUTO_ID_ALPHABET, 20);
-        await writeDocument(`surveys/${id}/locations/${locationId}`, {
-            ...child, id: locationId, name: null, notes: null, boundaryPosition: { x: 0.5, y: 0.5 },
-            frontViewImage: null, equipmentImage: null, equipmentInformation: null,
-        });
+        for (const [i, surveyor] of surveyors.entries()) {
+            const locationId = randomString(AUTO_ID_ALPHABET, 20);
+            surveyor.locationId = locationId;
+            await writeDocument(`surveys/${id}/locations/${locationId}`, {
+                ...child, id: locationId, name: null, notes: null, boundaryPosition: { x: 0.5 + i / 8, y: 0.5 },
+                frontViewImage: null, equipmentImage: null, equipmentInformation: null,
+            });
+        }
     }
 
     await writeDocument(`surveys/${id}`, {
         name: setup.name,
         postcode: setup.postcode,
         sitePin: setup.sitePin ?? null,
+        projectId,
         ...schedule,
         boundary,
         status: 'draft',
@@ -135,12 +147,13 @@ export async function seedSurvey(setup: SeededSurveySetup, { forScenario = true 
     await writeDocument(`surveys/${id}/private/codes`, { ...codes, expiresAt });
     await writeDocument(`joinCodes/${adminCode}`, { surveyId: id, role: 'admin', expiresAt });
     await writeDocument(`joinCodes/${surveyorCode}`, { surveyId: id, role: 'surveyor', expiresAt });
-    const leadId = randomString(AUTO_ID_ALPHABET, 20);
-    await writeDocument(`surveys/${id}/surveyors/${leadId}`, {
-        ...child, id: leadId, name: setup.lead, isLead: true, status: 'pending', locationId,
-    });
+    for (const [i, surveyor] of surveyors.entries()) {
+        await writeDocument(`surveys/${id}/surveyors/${surveyor.id}`, {
+            ...child, ...surveyor, isLead: i === 0, status: 'pending',
+        });
+    }
 
-    if (!forScenario) return { id, adminCode, surveyorCode };
+    if (!forScenario) return { id, projectId, adminCode, surveyorCode };
     Object.assign(state, {
         surveyDate: schedule.date ? formatDate(schedule.date) : undefined,
         adminCode,
@@ -150,5 +163,5 @@ export async function seedSurvey(setup: SeededSurveySetup, { forScenario = true 
         lead: setup.lead,
         hasBoundary: !!setup.boundary,
     });
-    return { id, adminCode, surveyorCode };
+    return { id, projectId, adminCode, surveyorCode };
 }
