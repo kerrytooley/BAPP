@@ -67,9 +67,13 @@ export function groupVisits(surveys: RecentSurvey[]): VisitGroup[] {
     return [...groups].map(([key, visits]) => ({ key, latest: visits[0], visits: [...visits].sort(byVisitDate) }));
 }
 
-/** This survey and the other visits to its site this device has opened as admin. */
+/** Oldest first, with undated visits still last. */
+const chronological = (a: RecentSurvey, b: RecentSurvey) =>
+    Number(!a.surveyDate) - Number(!b.surveyDate) || byVisitDate(b, a);
+
+/** This survey, then the other visits to its site this device has opened as admin, in date order. */
 export function adminVisitsOf(survey: Survey, recent: RecentSurvey[]): RecentSurvey[] {
     const others = recent.filter((e) => e.role === "admin" && !!survey.projectId
         && e.projectId === survey.projectId && e.surveyId !== survey.id);
-    return [toRecentSurvey(survey, "admin"), ...others].sort(byVisitDate);
+    return [toRecentSurvey(survey, "admin"), ...others.sort(chronological)];
 }

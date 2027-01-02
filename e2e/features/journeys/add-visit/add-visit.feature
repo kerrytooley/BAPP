@@ -69,6 +69,8 @@ Feature: Adding another visit to a site
     Then the admin sees the first visit
     When the admin switches to the second visit from the Visits card
     Then the admin sees the second visit
+    When the admin goes back to the visit they came from
+    Then the admin sees the first visit
 
   Scenario: Another admin sees only the visits they have the code for
     Given the site "Dusk count" in "SW1A 1AA" has visits starting at "20:00" and "04:30"

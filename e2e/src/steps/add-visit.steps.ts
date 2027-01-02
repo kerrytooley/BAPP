@@ -197,6 +197,11 @@ When('the admin goes back without creating the visit', async () => {
     await expect(surveyStatusScreen.heading()).toBeDisplayed();
 });
 
+When('the admin goes back to the visit they came from', async () => {
+    await tap(byId('Go back'));
+    await expect(surveyStatusScreen.heading()).toBeDisplayed();
+});
+
 Then('there is still only one visit in Firebase', async () => {
     expect(await listIds('surveys')).toHaveLength(1);
 });
@@ -244,12 +249,8 @@ async function expectVisitStatus(which: 'first' | 'second'): Promise<void> {
 
 Then(/^the admin sees the (first|second) visit$/, expectVisitStatus);
 
-const openFromCard = (which: 'first' | 'second') => {
-    const { label } = visit(which);
-    return label === 'No date yet'
-        ? welcomeScreen.openRecentSurvey(`${siteLabel()}, ${label}`)
-        : surveyStatusScreen.openVisit(`${siteLabel()}, ${label}`);
-};
+const openFromCard = (which: 'first' | 'second') =>
+    surveyStatusScreen.openVisit(`${siteLabel()}, ${visit(which).label}`);
 
 When(/^the admin switches to the (first|second) visit from the Visits card$/, async (which: 'first' | 'second') => {
     // The step before scrolled down to the code, below the Visits card.

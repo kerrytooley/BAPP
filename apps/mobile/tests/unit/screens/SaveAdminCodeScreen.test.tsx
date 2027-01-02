@@ -58,12 +58,19 @@ describe('SaveAdminCodeScreen', () => {
     });
 });
 
-it('reminds the admin that another visit has a new code', async () => {
+it('keeps the explanation short for another visit, with the rest behind an info button', async () => {
     const visit = { boundaryCopied: true };
     setRouteParams({ surveyId: 'survey-1', visit });
     renderWithActiveSurvey(<SaveAdminCodeScreen />, createMockService());
     await screen.findByText('ADMIN1');
-    expect(screen.getByText(/Other admins need this new admin code/)).toBeOnTheScreen();
+    expect(screen.getByText(/Other admins need this code to open it/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Anyone with the admin code/)).toBeNull();
+    expect(screen.queryByText(/if you delete or wipe the app/)).toBeNull();
+    fireEvent.press(screen.getByLabelText('About your admin code'));
+    expect(screen.getByText(/Anyone with the admin code/)).toBeOnTheScreen();
+    expect(screen.getByText(/if you delete or wipe the app/)).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId('info-tooltip-backdrop'));
+    expect(screen.queryByText(/Anyone with the admin code/)).toBeNull();
     fireEvent.press(screen.getByText('Continue'));
     expect(mockNavigate).toHaveBeenCalledWith('UploadRedLineBoundaryScreen', { surveyId: 'survey-1', visit });
 });

@@ -9,7 +9,7 @@ import { CompositeNavigationProp, RouteProp, useNavigation, useRoute } from "@re
 import { screen } from "@theme/screen";
 import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
-import React, { useState } from "react";
+import React, { Fragment, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSurveyService } from "@services/surveyServiceContext";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
@@ -66,7 +66,12 @@ export function SurveyStatusScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
     const { surveyId } = useRoute<RouteProp<AdminStackParamList, "SurveyStatusScreen">>().params;
     const service = useSurveyService();
-    const { context } = useActiveSurvey();
+    const { context: active } = useActiveSurvey();
+    // Another visit opened on top of this screen takes over the active survey,
+    // so keep this one's last copy to show until Back returns here.
+    const held = useRef(active);
+    if (active?.survey.id === surveyId) held.current = active;
+    const context = held.current?.survey.id === surveyId ? held.current : null;
     const survey = context?.survey;
     const surveyorCode = useSurveyCodes(survey?.id, survey?.updatedAt.getTime()).codes?.surveyorCode;
     const surveyors = context?.surveyors;
@@ -76,9 +81,9 @@ export function SurveyStatusScreen(): React.JSX.Element {
     const isAdmin = !!survey && service.isAdmin(survey);
     const { surveys: recentSurveys } = useRecentSurveys();
     const visits = survey ? adminVisitsOf(survey, recentSurveys) : [];
-    // Replaces this screen, so Back doesn't step through every visit viewed.
+    // Pushed, so Back returns to this visit.
     const { opening, failed, open, dismissFailure } = useOpenRecentSurvey((entry) =>
-        navigation.replace("SurveyStatusScreen", { surveyId: entry.surveyId }));
+        navigation.push("SurveyStatusScreen", { surveyId: entry.surveyId }));
 
     const handleDelete = async () => {
         setDeleteStage("deleting");
@@ -171,30 +176,33 @@ export function SurveyStatusScreen(): React.JSX.Element {
                             const current = visit.surveyId === survey.id;
                             const label = visitLabel(visit, visits);
                             return (
-                                <View key={visit.surveyId} style={styles.row}>
-                                    <View style={styles.rowText}>
-                                        <Text style={styles.text}>{label}</Text>
-                                        {surveyLabel(visit) !== surveyLabel(survey) && <Text style={styles.subtext}>{surveyLabel(visit)}</Text>}
+                                <Fragment key={visit.surveyId}>
+                                    <View style={styles.row}>
+                                        <View style={styles.rowText}>
+                                            <Text style={styles.text}>{label}</Text>
+                                            {surveyLabel(visit) !== surveyLabel(survey) && <Text style={styles.subtext}>{surveyLabel(visit)}</Text>}
+                                        </View>
+                                        {current
+                                            ? <Text style={styles.subtext}>This visit</Text>
+                                            : <TouchableOpacity
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`See visit ${fullLabel(visit, visits)}`}
+                                                accessibilityState={{ disabled: !!opening, busy: opening?.surveyId === visit.surveyId }}
+                                                disabled={!!opening}
+                                                hitSlop={8}
+                                                onPress={() => void open(visit)}
+                                            >
+                                                <Text style={styles.edit}>{opening?.surveyId === visit.surveyId ? "Opening…" : "See visit"}</Text>
+                                            </TouchableOpacity>
+                                        }
                                     </View>
-                                    {current
-                                        ? <Text style={styles.subtext}>This visit</Text>
-                                        : <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Open ${fullLabel(visit, visits)}`}
-                                            accessibilityState={{ disabled: !!opening, busy: opening?.surveyId === visit.surveyId }}
-                                            disabled={!!opening}
-                                            hitSlop={8}
-                                            onPress={() => void open(visit)}
-                                        >
-                                            <Text style={styles.edit}>{opening?.surveyId === visit.surveyId ? "Opening…" : "Open"}</Text>
-                                        </TouchableOpacity>
-                                    }
-                                </View>
+                                    {current && visits.length > 1 && <View testID="visits-divider" style={styles.divider} />}
+                                </Fragment>
                             );
                         })}
                         <Button size="medium" action="add" label="Add another visit" onPress={() => navigation.navigate("CreateSurvey", { visitOf: surveyId })} />
                         {visits.length > 1 &&
-                            <Text style={styles.subtext}>Shows visits opened on this phone. To add one made by another admin, enter its admin code.</Text>
+                            <Text style={styles.info}>Shows visits opened on this phone. To add one made by another admin, enter its admin code.</Text>
                         }
                     </Card>
                 }
@@ -346,6 +354,13 @@ const styles = StyleSheet.create({
         ...textStyles.inputText,
         color: colours.light,
         opacity: 0.7,
+    },
+    info: {
+        ...textStyles.info,
+    },
+    divider: {
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: colours.inputBorder,
     },
     code: {
         ...textStyles.title,

@@ -79,6 +79,18 @@ describe('adminVisitsOf', () => {
         expect(visits[0].surveyDate).toBe(toRecentSurvey(survey, 'admin').surveyDate);
     });
 
+    it('puts this visit first, then the others oldest first with undated last', () => {
+        const survey = buildSurvey({ id: 'this', projectId: 'project-1', date: new Date(2027, 8, 1) });
+        const on = (surveyId: string, month: number) =>
+            visit(surveyId, { role: 'admin', surveyDate: new Date(2027, month, 1).toISOString() });
+        const visits = adminVisitsOf(survey, [
+            visit('undated', { role: 'admin', surveyDate: null }),
+            on('october', 9),
+            on('june', 5),
+        ]);
+        expect(visits.map((v) => v.surveyId)).toEqual(['this', 'june', 'october', 'undated']);
+    });
+
     it('lists just this survey when it has no project', () => {
         const survey = buildSurvey({ id: 'this', projectId: null });
         expect(adminVisitsOf(survey, [visit('a', { role: 'admin', projectId: null })]).map((v) => v.surveyId)).toEqual(['this']);

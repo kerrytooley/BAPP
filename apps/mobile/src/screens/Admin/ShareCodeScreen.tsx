@@ -11,6 +11,7 @@ import { colours } from "@theme/colours";
 import { textStyles } from "@theme/fonts";
 import { Title } from "@components/Common/Titles";
 import { CodeShare } from "@components/Interactive/CodeShare";
+import { InfoTooltip } from "@components/Common/InfoTooltip";
 import { AdminStackParamList } from "@navigators/AdminNavigator";
 import { useActiveSurvey } from "@services/ActiveSurveyProvider";
 import { useSurveyCodes } from "../../hooks/useSurveyCodes";
@@ -27,6 +28,14 @@ export function ShareCodeScreen(): React.JSX.Element {
     const { visit } = useRoute<RouteProp<AdminStackParamList, "ShareCodeScreen">>().params;
     const surveyorCode = useSurveyCodes(context?.survey.id, context?.survey.updatedAt.getTime()).codes?.surveyorCode;
 
+    // Data handling is the admin's to agree to; surveyors just join and survey.
+    const dataNotices = [
+        "Surveyors who join add their name and observations to this survey, which you and they can see.",
+        context?.survey.expiresAt
+            ? `All data from this survey will be deleted on ${formatDeletionDate(context.survey.expiresAt)}. Download the report before then to keep a copy.`
+            : "Surveys are deleted automatically. Download the report to keep a copy.",
+    ];
+
     return (
         <View style={screen.justifyScreen} >
             <View style={{ width: "100%" }} >
@@ -38,14 +47,13 @@ export function ShareCodeScreen(): React.JSX.Element {
             </View>
             <View style={styles.content} >
                 <CodeShare value={surveyorCode} codeType='surveyor' />
-                {visit && <Text style={styles.notice}>Surveyors from the earlier visit need this new code to join this one.</Text>}
-                {/* Data handling is the admin's to agree to; surveyors just join and survey. */}
-                <Text style={styles.notice}>Surveyors who join add their name and observations to this survey, which you and they can see.</Text>
-                <Text style={styles.notice}>
-                    {context?.survey.expiresAt
-                        ? `All data from this survey will be deleted on ${formatDeletionDate(context.survey.expiresAt)}. Download the report before then to keep a copy.`
-                        : "Surveys are deleted automatically. Download the report to keep a copy."}
-                </Text>
+                {visit
+                    ? <View style={styles.visitNotice}>
+                        <Text style={[styles.notice, styles.visitNoticeText]}>Surveyors from the earlier visit will need this new code to join this one.</Text>
+                        <InfoTooltip title="About survey data" paragraphs={dataNotices} />
+                    </View>
+                    : dataNotices.map((notice) => <Text key={notice} style={styles.notice}>{notice}</Text>)
+                }
             </View>
             <Button label="Return Home" variant="light" onPress={() => navigation.navigate("Welcome")} />
         </View>
@@ -71,5 +79,14 @@ const styles = StyleSheet.create({
     notice: {
         ...textStyles.info,
         color: colours.light,
-    }
+    },
+    visitNotice: {
+        width: "100%",
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 12,
+    },
+    visitNoticeText: {
+        flex: 1,
+    },
 })

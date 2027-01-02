@@ -117,6 +117,7 @@ export const surveyStatusScreen = {
     edit: (rowLabel: string) => byId(`Edit ${rowLabel}`),
     export: () => byId('Export & Share Survey Report'),
     addVisit: () => byId('Add another visit'),
-    openVisit: (label: string) => byId(`Open ${label}`),
+    // Ends with the visit's date and start time, or when it was added.
+    openVisit: (label: string) => byLabelPrefix(`See visit ${label}`),
     exporting: () => byText('Generating export…'),
 };
