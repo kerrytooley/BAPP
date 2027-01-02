@@ -4,6 +4,7 @@ Feature: Adding another visit to a site
   I want to set up the next visit from one I've already done
   So that I don't enter the site again, whoever comes this time
 
+  @membership-rules
   Scenario: Admin adds a visit that keeps the site, boundary and positions
     Given the site "Dusk count" in "SW1A 1AA" has a visit by "Alice" and "Bob", positioned on its red line boundary
     When the admin opens the first visit and starts another

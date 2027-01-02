@@ -7,13 +7,14 @@ import {
   listAll,
   type FirebaseStorageTypes,
 } from '@react-native-firebase/storage';
+import { waitForPendingWrites } from '@react-native-firebase/firestore';
 // The caching design uses the functional `/legacy` API (getInfoAsync/…), except
 // for downloads: native download tasks crash, hang or fail on iOS under SDK 58,
 // so those use fetch and write the bytes with the File API.
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
-import { getFirebaseStorage } from '../config/firebase-app';
-import { describeError, repoLog } from '../config/logger';
+import { getDb, getFirebaseStorage } from '../config/firebase-app';
+import { describeError, errorCode, repoLog } from '../config/logger';
 import { isPdf, isHeic, needsNormalization, derivedImagePath, type Rasterizer } from './boundary-media';
 
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -299,19 +300,32 @@ export class FirebaseMediaRepository implements MediaRepository {
     // by manifestLock. A failed persist must not block the upload itself.
     const persisted = (alreadyPersisted ? Promise.resolve() : this.persistPending(reference, contentType))
       .catch(() => undefined);
-    const task = uploadBytesResumable(
-      storageRef(getFirebaseStorage(), reference),
-      bytes,
-      { contentType },
-    );
-    if (onProgress) {
-      task.on('state_changed', (snapshot: FirebaseStorageTypes.TaskSnapshot) => {
-        if (snapshot.totalBytes > 0) {
-          onProgress(snapshot.bytesTransferred / snapshot.totalBytes);
-        }
-      });
-    }
-    task.then(
+    const send = async () => {
+      const task = uploadBytesResumable(
+        storageRef(getFirebaseStorage(), reference),
+        bytes,
+        { contentType },
+      );
+      if (onProgress) {
+        task.on('state_changed', (snapshot: FirebaseStorageTypes.TaskSnapshot) => {
+          if (snapshot.totalBytes > 0) {
+            onProgress(snapshot.bytesTransferred / snapshot.totalBytes);
+          }
+        });
+      }
+      await task;
+    };
+    // Storage checks membership against the survey document, so an upload for a
+    // survey created moments ago is refused until that write lands. Wait for it,
+    // then try once more, unless the image was deleted in the meantime.
+    const sendAfterPendingWrites = async (error: unknown) => {
+      if (errorCode(error) !== 'unauthorized') throw error;
+      await persisted;
+      await waitForPendingWrites(getDb());
+      if (!(reference in await this.readManifest(PENDING_MANIFEST_PATH))) throw error;
+      await send();
+    };
+    send().catch(sendAfterPendingWrites).then(
       () => {
         // Reached Storage — no longer pending. Wait for the persist so its late
         // copy/record can't land after (and outlive) this cleanup.

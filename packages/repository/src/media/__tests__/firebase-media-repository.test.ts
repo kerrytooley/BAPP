@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // In-memory stand-in for expo-file-system: path → base64/text contents.
-const { files, uploads, remote } = vi.hoisted(() => ({
+const { files, uploads, remote, writes } = vi.hoisted(() => ({
+  writes: { landed: undefined as undefined | (() => void) },
   files: new Map<string, string>(),
   remote: new Set<string>(),
-  uploads: [] as { reference: string; finish: () => Promise<void>; fail: () => Promise<void> }[],
+  uploads: [] as { reference: string; finish: () => Promise<void>; fail: (code?: string) => Promise<void> }[],
 }));
 
 vi.mock('expo-file-system/legacy', () => ({
@@ -54,7 +55,7 @@ vi.mock('@react-native-firebase/storage', () => ({
     uploads.push({
       reference,
       finish: async () => { resolve(); await flush(); },
-      fail: async () => { reject(new Error('offline')); await flush(); },
+      fail: async (code) => { reject(Object.assign(new Error('offline'), code ? { code } : {})); await flush(); },
     });
     return { on: vi.fn(), then: done.then.bind(done) };
   }),
@@ -77,7 +78,11 @@ vi.mock('@react-native-firebase/storage', () => ({
   }),
 }));
 
-vi.mock('../../config/firebase-app', () => ({ getFirebaseStorage: vi.fn(() => ({})) }));
+vi.mock('@react-native-firebase/firestore', () => ({
+  waitForPendingWrites: vi.fn(() => new Promise<void>((res) => { writes.landed = res; })),
+}));
+
+vi.mock('../../config/firebase-app', () => ({ getDb: vi.fn(() => ({})), getFirebaseStorage: vi.fn(() => ({})) }));
 
 import { getDownloadURL } from '@react-native-firebase/storage';
 import { FirebaseMediaRepository } from '../firebase-media-repository';
@@ -127,6 +132,42 @@ describe('FirebaseMediaRepository pending uploads', () => {
     expect(uploads.map((u) => u.reference)).toEqual([REF, REF]);
     expect(files.has(CACHE_COPY)).toBe(true);
     expect(manifest()).toHaveProperty([REF]);
+  });
+
+  it('sends an upload again once the new survey it belongs to has synced', async () => {
+    await new FirebaseMediaRepository().upload(REF, JPEG);
+    await uploads[0].fail('storage/unauthorized');
+    expect(uploads).toHaveLength(1);
+
+    writes.landed!();
+    await settle();
+    expect(uploads.map((u) => u.reference)).toEqual([REF, REF]);
+
+    await uploads[1].finish();
+    await settle();
+    expect(manifest()).not.toHaveProperty([REF]);
+  });
+
+  it('keeps an upload refused twice for the next launch', async () => {
+    await new FirebaseMediaRepository().upload(REF, JPEG);
+    await uploads[0].fail('storage/unauthorized');
+    writes.landed!();
+    await settle();
+    await uploads[1].fail('storage/unauthorized');
+
+    expect(uploads).toHaveLength(2);
+    expect(manifest()).toHaveProperty([REF]);
+  });
+
+  it('does not send an image again that was deleted while waiting', async () => {
+    const repo = new FirebaseMediaRepository();
+    await repo.upload(REF, JPEG);
+    await uploads[0].fail('storage/unauthorized');
+    await repo.delete(REF);
+    writes.landed!();
+    await settle();
+
+    expect(uploads).toHaveLength(1);
   });
 
   it('prunes manifest entries whose durable copy is gone', async () => {
