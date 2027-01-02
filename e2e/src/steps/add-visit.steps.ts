@@ -75,7 +75,9 @@ Given(
     },
 );
 
-Given(/^the admin has added another visit led by "(.*)"$/, addVisitLedBy);
+// Adds a whole visit in one step. On Android each tap can wait 10s for the app to
+// go idle, which doesn't fit in the default 120s.
+Given(/^the admin has added another visit led by "(.*)"$/, { timeout: 300_000 }, addVisitLedBy);
 
 When('the admin opens the first visit and starts another', async () => {
     await openVisitWithCode('first');
@@ -147,9 +149,16 @@ When(/^the admin adds the surveyor "(.*)" to the visit$/, async (name: string) =
     const before = (await nameInputs()).length;
     await scrollIntoView(addSurveyorScreen.addSurveyor());
     await tap(addSurveyorScreen.addSurveyor());
-    await browser.waitUntil(async () => (await nameInputs()).length > before, { timeoutMsg: 'No new surveyor card appeared' });
-    const added = addSurveyorScreen.surveyorNameInputs()[before];
-    await scrollIntoView(added);
+    // Android only lists the cards on screen, so there the count can't show the
+    // new one. It's always the last card, just above the button.
+    if (driver.isIOS) {
+        await browser.waitUntil(async () => (await nameInputs()).length > before, { timeoutMsg: 'No new surveyor card appeared' });
+    } else {
+        await browser.pause(1000);
+    }
+    await scrollIntoView(addSurveyorScreen.addSurveyor());
+    const added = addSurveyorScreen.surveyorNameInputs()[(await nameInputs()).length - 1];
+    await scrollIntoView(added, 'down');
     await enterText(added, name);
 });
 
