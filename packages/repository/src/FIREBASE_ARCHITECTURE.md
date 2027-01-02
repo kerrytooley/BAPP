@@ -262,6 +262,17 @@ Only the creating install can create a survey at that id, so a former member who
 knows a deleted survey's id can't re-create it and inherit any children or media
 still awaiting deletion.
 
+**Visits share a `projectId`, not membership.** Surveys of one site carry the
+same random `projectId`. It groups them on screen and grants nothing: each visit
+has its own codes, members and children, so joining one gives no access to
+another, and no query lists a project's surveys. The app groups the visits it has
+opened (`recentSurveys.ts`). A visit's boundary is copied to its own storage path,
+so deleting one visit never affects another, and it takes the earlier visit's
+`expiresAt` so visits don't extend how long the site's details are kept. Surveys
+made before this have no `projectId`; adding a visit sets it. Known gap: two
+admins who each add the first visit to the same older survey while offline can
+set different ids, which leaves those visits in separate groups.
+
 **Flows**
 
 1. **Create (offline-capable).** The creating device generates both codes and

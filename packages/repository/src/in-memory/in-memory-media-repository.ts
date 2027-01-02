@@ -123,6 +123,12 @@ export class InMemoryMediaRepository implements MediaRepository {
     return `data:${mimeTypeFor(reference)};base64,${base64}`;
   }
 
+  async read(reference: string): Promise<Uint8Array> {
+    const buffer = this.store.get(reference);
+    if (!buffer) throw new Error(`Media ${reference} not found`);
+    return new Uint8Array(buffer.slice(0));
+  }
+
   async delete(reference: string): Promise<void> {
     // Holistic: remove the reference and any artifact derived from it (a PDF
     // source's rasterized PNG, or vice versa). Idempotent.

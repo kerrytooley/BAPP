@@ -60,6 +60,7 @@ function fromSurveyDoc(snap: FirebaseFirestoreTypes.DocumentSnapshot): Survey {
   const d = (snap.data() ?? {}) as FirebaseFirestoreTypes.DocumentData;
   return {
     id: snap.id,
+    projectId: d.projectId ?? null,
     name: d.name ?? null,
     postcode: d.postcode ?? null,
     sitePin: d.sitePin ?? null,

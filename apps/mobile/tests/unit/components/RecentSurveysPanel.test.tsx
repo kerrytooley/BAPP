@@ -92,3 +92,61 @@ describe('RecentSurveysPanel', () => {
         expect(handlers.onDismissFailure).toHaveBeenCalled();
     });
 });
+
+describe('RecentSurveysPanel visits', () => {
+    const day = (hours = 0) => new Date(2027, 7, 12, hours, 30).toISOString();
+    const visit = (surveyId: string, overrides: Partial<RecentSurvey> = {}) => survey({
+        surveyId, role: 'surveyor', projectId: 'project-1', surveyDate: day(), startTime: null, ...overrides,
+    });
+    const dawn = visit('dawn', { startTime: day(4) });
+    const dusk = visit('dusk', { startTime: day(20) });
+
+    it('adds the date to a survey with one visit', () => {
+        const handlers = renderPanel({ surveys: [dawn] });
+        expect(screen.getByText('12/08/2027, 04:30')).toBeOnTheScreen();
+        fireEvent.press(screen.getByLabelText('Open Dusk count - SW1A 1AA, 12/08/2027, 04:30'));
+        expect(handlers.onOpen).toHaveBeenCalledWith(dawn);
+    });
+
+    it.each(['admin', 'surveyor'] as const)('groups an %s\'s visits, closed until tapped, and opens the right one', (role) => {
+        const visits = [{ ...dawn, role }, { ...dusk, role }];
+        const handlers = renderPanel({ surveys: visits });
+        const heading = screen.getByLabelText('Dusk count - SW1A 1AA, 2 visits');
+        expect(heading).toBeCollapsed();
+        expect(screen.queryByText('12/08/2027, 20:30')).toBeNull();
+
+        fireEvent.press(heading);
+        expect(screen.getByLabelText('Dusk count - SW1A 1AA, 2 visits')).toBeExpanded();
+        fireEvent.press(screen.getByLabelText('Open Dusk count - SW1A 1AA, 12/08/2027, 20:30'));
+        expect(handlers.onOpen).toHaveBeenCalledWith(visits[1]);
+
+        fireEvent.press(screen.getByLabelText('Dusk count - SW1A 1AA, 2 visits'));
+        expect(screen.queryByText('12/08/2027, 20:30')).toBeNull();
+    });
+
+    it("shows a visit's own name when it differs from the heading", () => {
+        renderPanel({ surveys: [dawn, visit('renamed', { name: 'Mill annexe' })] });
+        fireEvent.press(screen.getByLabelText('Dusk count - SW1A 1AA, 2 visits'));
+        expect(screen.getByText('Mill annexe - SW1A 1AA')).toBeOnTheScreen();
+    });
+
+    it('removes one visit, naming which', () => {
+        const handlers = renderPanel({ surveys: [dawn, dusk] });
+        fireEvent.press(screen.getByLabelText('Dusk count - SW1A 1AA, 2 visits'));
+        fireEvent.press(screen.getByLabelText('Remove Dusk count - SW1A 1AA, 12/08/2027, 04:30'));
+        expect(screen.getByText(/^Dusk count - SW1A 1AA, 12\/08\/2027, 04:30 will be removed/)).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Remove'));
+        expect(handlers.onRemove).toHaveBeenCalledWith(dawn);
+    });
+
+    it("names the visit that couldn't be opened", () => {
+        renderPanel({ surveys: [dawn, dusk], failed: dusk });
+        expect(screen.getByText(/We couldn't open Dusk count - SW1A 1AA, 12\/08\/2027, 20:30\./)).toBeOnTheScreen();
+    });
+
+    it('counts a group as one of the 10 shown', () => {
+        const others = Array.from({ length: 10 }, (_, i) => visit(`s${i}`, { projectId: `other-${i}`, name: `Survey ${i}` }));
+        renderPanel({ surveys: [dawn, dusk, ...others] });
+        expect(screen.getByText('See more (1)')).toBeOnTheScreen();
+    });
+});

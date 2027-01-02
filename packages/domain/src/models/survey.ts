@@ -19,6 +19,12 @@ export interface Coordinates {
 
 export interface Survey {
   id: string;
+  /**
+   * Groups the visits to one site: visits share a random id. It isn't a secret
+   * and grants no access. Null only for a survey made before visits existed that
+   * hasn't had one added (see SurveyService.addVisit).
+   */
+  projectId: string | null;
   name: string | null;
   postcode: string | null;
   /** The exact site, as marked on a map by the admin. A postcode can cover several sites. */
@@ -53,6 +59,7 @@ export type CreateSurveyInput = {
   expiresAt: Date;
   termsVersion: string;
   termsAcceptedAt: Date;
+  projectId?: string | null;
   name?: string | null;
   postcode?: string | null;
   sitePin?: Coordinates | null;
@@ -78,6 +85,7 @@ export type NewSurveyFields = Omit<Survey, 'id' | 'createdAt' | 'updatedAt' | 'm
  */
 export function applySurveyDefaults(input: CreateSurveyInput): NewSurveyFields {
   return {
+    projectId: input.projectId ?? null,
     name: input.name ?? null,
     postcode: input.postcode ?? null,
     sitePin: input.sitePin ?? null,
@@ -128,6 +136,7 @@ export function surveySchedule(
 }
 
 export type UpdateSurveyInput = Partial<{
+  projectId: string | null;
   name: string | null;
   postcode: string | null;
   sitePin: Coordinates | null;

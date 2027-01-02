@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { colours } from "@theme/colours";
 import { fonts, textStyles } from "@theme/fonts";
-import { Close } from "@components/Common/Icons";
+import { ChevronDown, Close } from "@components/Common/Icons";
 import { BatLoader } from "@components/Display/BatLoader";
 import { Button } from "@components/Common/Button";
 import { ConfirmDialog } from "@components/Modals/ConfirmModal";
 import { SwipeToDeleteRow } from "@components/Observation/SwipeToDeleteRow";
 import type { RecentRole, RecentSurvey } from "@services/recentSurveys";
+import { fullLabel, groupVisits, openFailedMessage, surveyLabel, visitLabel, type VisitGroup } from "@utils/visits";
 
 const PANEL_WIDTH = 320;
 const PAGE_SIZE = 10;
@@ -27,9 +28,6 @@ export interface RecentSurveysPanelProps {
     onRemove: (survey: RecentSurvey) => void;
     onDismissFailure: () => void;
 }
-
-export const surveyLabel = (survey: RecentSurvey) =>
-    [survey.name?.trim() || "Untitled survey", survey.postcode?.trim()].filter(Boolean).join(" - ");
 
 export const RecentSurveysPanel = ({
     visible, surveys, opening, failed, onClose, onOpen, onRemove, onDismissFailure,
@@ -69,7 +67,7 @@ export const RecentSurveysPanel = ({
                     {failed &&
                         <View style={styles.failure} accessibilityRole="alert">
                             <Text style={styles.failureText}>
-                                {`We couldn't open ${surveyLabel(failed)}. It may have expired or been deleted, or you may be offline.`}
+                                {openFailedMessage(failed, surveys)}
                             </Text>
                             <Button size="medium" variant="light" label="Remove from list" onPress={() => onRemove(failed)} />
                             <Button size="medium" label="Keep" onPress={onDismissFailure} />
@@ -96,7 +94,7 @@ export const RecentSurveysPanel = ({
                     <View style={StyleSheet.absoluteFill}>
                         <ConfirmDialog
                             title="Remove from recent surveys?"
-                            message={`${surveyLabel(confirmRemove)} will be removed from this list. The survey itself isn't deleted.`}
+                            message={`${fullLabel(confirmRemove, surveys)} will be removed from this list. The survey itself isn't deleted.`}
                             confirmLabel="Remove"
                             destructive
                             onConfirm={() => {
@@ -122,44 +120,77 @@ interface RecentSectionProps {
 
 const RecentSection = ({ title, surveys, opening, onOpen, onRemove }: RecentSectionProps) => {
     const [expanded, setExpanded] = useState(false);
+    const [openGroups, setOpenGroups] = useState<string[]>([]);
     if (surveys.length === 0) return null;
-    const shown = expanded ? surveys : surveys.slice(0, PAGE_SIZE);
+    const groups = groupVisits(surveys);
+    const shown = expanded ? groups : groups.slice(0, PAGE_SIZE);
+    const toggleGroup = (key: string) =>
+        setOpenGroups((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]));
+
+    const renderSurvey = (survey: RecentSurvey, group?: VisitGroup) => {
+        const label = fullLabel(survey, surveys);
+        const visit = visitLabel(survey, surveys);
+        const name = surveyLabel(survey);
+        const isOpening = opening?.surveyId === survey.surveyId && opening.role === survey.role;
+        // Under a heading the site's name is already shown, unless this visit's differs.
+        const showName = !group || name !== surveyLabel(group.latest);
+        return (
+            <SwipeToDeleteRow
+                key={`${survey.role}-${survey.surveyId}`}
+                style={styles.swipe}
+                deleteAccessibilityLabel={`Remove ${label}`}
+                onDelete={() => onRemove(survey)}
+            >
+                <View style={[styles.row, group && styles.visitRow]}>
+                    <TouchableOpacity
+                        style={styles.rowButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${label}`}
+                        accessibilityState={{ disabled: !!opening, busy: isOpening }}
+                        disabled={!!opening}
+                        onPress={() => onOpen(survey)}
+                    >
+                        {showName && <Text style={styles.rowText} numberOfLines={2}>{name}</Text>}
+                        {visit && <Text style={showName ? styles.detail : styles.rowText}>{visit}</Text>}
+                        {survey.expiresAt && (
+                            <Text style={styles.detail}>Deleted on {formatDeletionDate(new Date(survey.expiresAt))}</Text>
+                        )}
+                    </TouchableOpacity>
+                    {isOpening && <BatLoader size={28} testID="recent-survey-opening" />}
+                </View>
+            </SwipeToDeleteRow>
+        );
+    };
 
     return (
         <View style={styles.section}>
             <Text style={styles.sectionTitle}>{title}</Text>
-            {shown.map((survey) => {
-                const label = surveyLabel(survey);
-                const isOpening = opening?.surveyId === survey.surveyId && opening.role === survey.role;
+            {shown.map((group) => {
+                if (group.visits.length === 1) return renderSurvey(group.latest);
+                const open = openGroups.includes(group.key);
+                const count = `${group.visits.length} visits`;
                 return (
-                    <SwipeToDeleteRow
-                        key={`${survey.role}-${survey.surveyId}`}
-                        style={styles.swipe}
-                        deleteAccessibilityLabel={`Remove ${label}`}
-                        onDelete={() => onRemove(survey)}
-                    >
-                        <View style={styles.row}>
-                            <TouchableOpacity
-                                style={styles.rowButton}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Open ${label}`}
-                                accessibilityState={{ disabled: !!opening, busy: isOpening }}
-                                disabled={!!opening}
-                                onPress={() => onOpen(survey)}
-                            >
-                                <Text style={styles.rowText} numberOfLines={2}>{label}</Text>
-                                {survey.expiresAt && (
-                                    <Text style={styles.deletion}>Deleted on {formatDeletionDate(new Date(survey.expiresAt))}</Text>
-                                )}
-                            </TouchableOpacity>
-                            {isOpening && <BatLoader size={28} testID="recent-survey-opening" />}
-                        </View>
-                    </SwipeToDeleteRow>
+                    <View key={group.key}>
+                        <TouchableOpacity
+                            style={styles.row}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${surveyLabel(group.latest)}, ${count}`}
+                            accessibilityState={{ expanded: open }}
+                            onPress={() => toggleGroup(group.key)}
+                        >
+                            <View style={styles.rowButton}>
+                                <Text style={styles.rowText} numberOfLines={2}>{surveyLabel(group.latest)}</Text>
+                                <Text style={styles.detail}>{count}</Text>
+                            </View>
+                            <ChevronDown style={open ? styles.chevronOpen : undefined} />
+                        </TouchableOpacity>
+                        {open && group.visits.map((visit) => renderSurvey(visit, group))}
+                    </View>
                 );
             })}
-            {surveys.length > PAGE_SIZE &&
+            {groups.length > PAGE_SIZE &&
                 <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded((e) => !e)}>
-                    <Text style={styles.more}>{expanded ? "Show less" : `See more (${surveys.length - PAGE_SIZE})`}</Text>
+                    <Text style={styles.more}>{expanded ? "Show less" : `See more (${groups.length - PAGE_SIZE})`}</Text>
                 </TouchableOpacity>
             }
         </View>
@@ -234,7 +265,13 @@ const styles = StyleSheet.create({
         ...textStyles.inputText,
         color: colours.light,
     },
-    deletion: {
+    visitRow: {
+        paddingLeft: 16,
+    },
+    chevronOpen: {
+        transform: [{ rotate: "180deg" }],
+    },
+    detail: {
         ...textStyles.inputText,
         fontSize: fonts.size.sm,
         color: colours.placeholderText,

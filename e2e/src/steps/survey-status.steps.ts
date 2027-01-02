@@ -68,6 +68,7 @@ Then('the survey status shows:', async (table: DataTable) => {
 Then(
     /^the survey status shows "(.*)" with "(.*)"$/,
     async (status: string, progress: string) => {
+        await scrollIntoView(surveyStatusScreen.text(progress), 'up', { gently: true });
         await expect(surveyStatusScreen.text(status)).toBeDisplayed();
         await expect(surveyStatusScreen.text(progress)).toBeDisplayed();
     },

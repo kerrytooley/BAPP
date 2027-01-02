@@ -5,6 +5,7 @@ import {
     pruneExpired,
     RECENT_SURVEYS_KEY,
     recordRecentSurvey,
+    refreshRecentSurvey,
     removeRecent,
     upsertRecent,
     type RecentSurvey,
@@ -127,5 +128,24 @@ describe('concurrent updates to the recent list', () => {
         ]);
 
         expect((await loadRecentSurveys()).map((e) => e.surveyId)).toEqual(['kept']);
+    });
+});
+
+describe('refreshRecentSurvey', () => {
+    it('updates the details without changing the order, surveyor or membership', async () => {
+        const first = buildSurvey({ id: 'first' });
+        await recordRecentSurvey(first, 'surveyor', 's-1', new Date(Date.now() - 60_000));
+        await recordRecentSurvey(buildSurvey({ id: 'second' }), 'admin');
+
+        await refreshRecentSurvey({ ...first, projectId: 'project-1' });
+
+        const list = await loadRecentSurveys();
+        expect(list.map((e) => e.surveyId)).toEqual(['second', 'first']);
+        expect(list[1]).toEqual(expect.objectContaining({ projectId: 'project-1', surveyorId: 's-1', adopted: true }));
+    });
+
+    it("doesn't list a survey that was removed", async () => {
+        await refreshRecentSurvey(buildSurvey({ id: 'removed' }));
+        expect((await loadRecentSurveys()).map((e) => e.surveyId)).not.toContain('removed');
     });
 });

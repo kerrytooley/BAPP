@@ -18,6 +18,11 @@ export interface RecentSurvey {
      * no membership) lack it until the device adopts the survey.
      */
     adopted?: boolean;
+    /** Shared by visits to the same site. */
+    projectId?: string | null;
+    /** As last seen on this device. Absent for entries saved before visits. */
+    surveyDate?: string | null;
+    startTime?: string | null;
 }
 
 export const RECENT_SURVEYS_KEY = "bapp.recentSurveys.v1";
@@ -115,6 +120,23 @@ export function loadRecentSurveys(now: Date = new Date()): Promise<RecentSurvey[
     });
 }
 
+const surveyFields = (survey: Survey) => ({
+    name: survey.name,
+    postcode: survey.postcode,
+    surveyCreatedAt: survey.createdAt.toISOString(),
+    expiresAt: survey.expiresAt?.toISOString(),
+    projectId: survey.projectId,
+    surveyDate: survey.date?.toISOString() ?? null,
+    startTime: survey.startTime?.toISOString() ?? null,
+});
+
+export const toRecentSurvey = (survey: Survey, role: RecentRole, now: Date = new Date()): RecentSurvey => ({
+    surveyId: survey.id,
+    role,
+    lastOpenedAt: now.toISOString(),
+    ...surveyFields(survey),
+});
+
 export async function recordRecentSurvey(
     survey: Survey,
     role: RecentRole,
@@ -124,19 +146,18 @@ export async function recordRecentSurvey(
 ): Promise<void> {
     try {
         await update((list) => upsertRecent(list, {
-            surveyId: survey.id,
-            role,
-            name: survey.name,
-            postcode: survey.postcode,
+            ...toRecentSurvey(survey, role, now),
             surveyorId,
-            surveyCreatedAt: survey.createdAt.toISOString(),
-            lastOpenedAt: now.toISOString(),
-            expiresAt: survey.expiresAt?.toISOString(),
             adopted,
         }));
     } catch (e) {
         console.error("Failed to record recent survey", e);
     }
+}
+
+/** Update a listed survey's details without counting it as opened. */
+export async function refreshRecentSurvey(survey: Survey): Promise<void> {
+    await update((list) => list.map((e) => (e.surveyId === survey.id ? { ...e, ...surveyFields(survey) } : e)));
 }
 
 /** Entries this device hasn't adopted yet (written by 1.0). */

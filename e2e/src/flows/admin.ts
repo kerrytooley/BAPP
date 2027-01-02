@@ -89,7 +89,16 @@ export async function pinLocation(opener: ChainablePromiseElement, fx = 0.5, fy 
     const layer = locationSheet.pinLayer();
     await layer.waitForDisplayed({ timeout: 20000 });
     // The sheet is still sliding up when the layer first appears, and a tap
-    // during the animation drops no pin, so tap until Save is enabled.
+    // during the animation drops no pin. A surveyor who already has a pin has
+    // Save enabled from the start, so wait for the sheet to stop as well as
+    // tapping until Save is enabled.
+    let lastY = NaN;
+    await browser.waitUntil(async () => {
+        const y = await layer.getLocation('y');
+        const stopped = y === lastY;
+        lastY = y;
+        return stopped;
+    }, { timeout: 15000, interval: 300, timeoutMsg: 'The location sheet never stopped moving' });
     await browser.waitUntil(
         async () => {
             await tapWithin(layer, fx, fy);

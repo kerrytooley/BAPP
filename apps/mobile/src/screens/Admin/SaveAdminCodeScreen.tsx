@@ -11,13 +11,17 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSurveyCodes } from "../../hooks/useSurveyCodes";
 import { CodeShare } from "@components/Interactive/CodeShare";
+import { InfoTooltip } from "@components/Common/InfoTooltip";
 import KeyIllustration from "@assets/illustrations/key.svg"
 
 type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
+const ACCESS_TEXT = "Use this code to access your admin console if you delete or wipe the app. Active surveys are found in the side menu of the homepage.";
+const SHARING_TEXT = "Anyone with the admin code can edit or delete this survey, and export the results. Surveyors will receive a different link to join.";
+
 export function SaveAdminCodeScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
-    const { surveyId } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
+    const { surveyId, visit } = useRoute<RouteProp<AdminStackParamList, "SaveAdminCodeScreen">>().params;
     const adminCode = useSurveyCodes(surveyId).codes?.adminCode;
 
     return (
@@ -25,13 +29,19 @@ export function SaveAdminCodeScreen(): React.JSX.Element {
             <View style={{ width: "100%" }}>
                 <ScreenHeader navigation={navigation} />
                 <KeyIllustration width={180} height={180} style={styles.illustration} />
-                <Title title="Save Your Admin Code" subtitle="Use this code to access your admin console if you delete or wipe the app. Active surveys are found in the side menu of the homepage." />
-                <Text style={styles.hint}>Anyone with the admin code can edit or delete this survey, and export the results. Surveyors will receive a different link to join.</Text>
+                <Title title="Save Your Admin Code" subtitle={visit ? undefined : ACCESS_TEXT} />
+                {visit
+                    ? <View style={styles.visitHint}>
+                        <Text style={styles.visitHintText}>This visit has its own code. Other admins need this code to open it. Surveyors will also get a new link.</Text>
+                        <InfoTooltip title="About your admin code" paragraphs={[ACCESS_TEXT, SHARING_TEXT]} />
+                    </View>
+                    : <Text style={styles.hint}>{SHARING_TEXT}</Text>
+                }
             </View>
             <View style={styles.content}>
                 <CodeShare value={adminCode} codeType="admin" />
             </View>
-            <Button label="Continue" disabled={!adminCode} onPress={() => navigation.navigate('UploadRedLineBoundaryScreen', { surveyId })} />
+            <Button label="Continue" disabled={!adminCode} onPress={() => navigation.navigate('UploadRedLineBoundaryScreen', { surveyId, ...(visit && { visit }) })} />
         </View>
     );
 }
@@ -66,5 +76,16 @@ const styles = StyleSheet.create({
         color: colours.light,
         textAlign: "left",
         paddingTop: 24
-    }
+    },
+    visitHint: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 12,
+        paddingTop: 24,
+    },
+    visitHintText: {
+        ...textStyles.inputText,
+        color: colours.light,
+        flex: 1,
+    },
 });

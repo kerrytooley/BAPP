@@ -103,6 +103,9 @@ async function setEnabled(enabled: boolean): Promise<void> {
 /** Drop the connection: open connections close and new ones are refused. */
 export const loseSignal = () => setEnabled(false);
 
+/** Stop photos and boundaries downloading, as on a signal too weak for them. */
+export const blockMedia = async () => void (await api('POST', '/proxies/storage', { enabled: false }));
+
 export const restoreSignal = () => setEnabled(true);
 
 /** Add about `ms` of round-trip latency (half each way, +/- 10% jitter) to the emulators. */

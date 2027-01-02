@@ -24,7 +24,8 @@ type AnyNavigationState = NavigationState | PartialState<NavigationState>;
 
 /**
  * Walk from the root navigation state down through nested navigators to the
- * focused leaf route and return its `surveyId` param (if any). This is what the
+ * focused leaf route and return its `surveyId` param (if any), or the survey a new visit
+ * is being added to (`visitOf`). This is what the
  * ActiveSurveyProvider subscribes to, so it always tracks the survey the user
  * is currently looking at.
  */
@@ -36,8 +37,8 @@ export function findActiveSurveyId(state: AnyNavigationState | undefined): strin
     const nested = findActiveSurveyId(route.state as AnyNavigationState);
     if (nested !== undefined) return nested;
   }
-  const params = route.params as { surveyId?: string } | undefined;
-  return params?.surveyId;
+  const params = route.params as { surveyId?: string; visitOf?: string } | undefined;
+  return params?.surveyId ?? params?.visitOf;
 }
 
 const navigationRef = createNavigationContainerRef<RootStackParamList>();

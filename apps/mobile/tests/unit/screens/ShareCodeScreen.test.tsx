@@ -57,3 +57,21 @@ describe('ShareCodeScreen', () => {
         expect(screen.queryByText(/All data from this survey will be deleted/)).toBeNull();
     });
 });
+
+it('for another visit, shows only the new code reminder, with the data notices behind an info button', async () => {
+    setRouteParams({ surveyId: 'survey-1', visit: { boundaryCopied: true } });
+    renderWithActiveSurvey(<ShareCodeScreen />, createMockService());
+    await screen.findByText('BAT123');
+    expect(screen.getByText(/will need this new code/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Surveyors who join/)).toBeNull();
+    fireEvent.press(screen.getByLabelText('About survey data'));
+    expect(screen.getByText(/Surveyors who join/)).toBeOnTheScreen();
+    expect(screen.getByText(/deleted/)).toBeOnTheScreen();
+});
+
+it('has no new code reminder or info button for a first survey', async () => {
+    renderWithActiveSurvey(<ShareCodeScreen />, createMockService());
+    await screen.findByText('BAT123');
+    expect(screen.queryByText(/need this new code/)).toBeNull();
+    expect(screen.queryByLabelText('About survey data')).toBeNull();
+});

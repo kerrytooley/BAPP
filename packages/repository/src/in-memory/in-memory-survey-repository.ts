@@ -33,6 +33,7 @@ const DEFAULT_IDENTITY: Identity = { currentUid: () => 'local-device' };
 export class InMemorySurveyRepository implements SurveyRepository {
   private store = new Map<string, Survey>().set('bift', {
     id: 'bift',
+    projectId: null,
     name: 'BERS Survey 1',
     postcode: 'HW17 4TR',
     sitePin: null,

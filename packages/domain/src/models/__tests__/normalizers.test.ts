@@ -18,6 +18,7 @@ describe('applySurveyDefaults', () => {
   it('applies business defaults for a minimal input', () => {
     const fields = applySurveyDefaults(CREATE);
     expect(fields).toEqual({
+      projectId: null,
       name: null,
       postcode: null,
       sitePin: null,

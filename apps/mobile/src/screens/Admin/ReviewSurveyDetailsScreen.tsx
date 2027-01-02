@@ -21,7 +21,7 @@ type Nav = NativeStackNavigationProp<AdminStackParamList>;
 
 export function ReviewSurveyDetailsScreen(): React.JSX.Element {
     const navigation = useNavigation<Nav>();
-    const { surveyId } = useRoute<RouteProp<AdminStackParamList, "ReviewSurveyDetailsScreen">>().params;
+    const { surveyId, visit } = useRoute<RouteProp<AdminStackParamList, "ReviewSurveyDetailsScreen">>().params;
     const service = useSurveyService();
     const { context } = useActiveSurvey();
 
@@ -114,7 +114,7 @@ export function ReviewSurveyDetailsScreen(): React.JSX.Element {
             <Button
                 variant="light"
                 label="Complete Survey Setup"
-                onPress={() => navigation.navigate("ShareCodeScreen", { surveyId })} />
+                onPress={() => navigation.navigate("ShareCodeScreen", { surveyId, ...(visit && { visit }) })} />
         </View>
     )
 }

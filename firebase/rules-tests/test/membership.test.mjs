@@ -311,6 +311,32 @@ describe('flow 2: join with a code', () => {
   });
 });
 
+// ---------------------------------------------------------------- Visits
+describe('visits to one site (surveys sharing a projectId)', () => {
+  it('a visit may be created with the earlier visit\'s deletion date, unless it has passed', async () => {
+    await createSurvey('alice', { expiresAt: ts(2 * DAY), extra: { projectId: 'p1' } });
+    await assertFails(createBatch(db('alice'), 'alice', { expiresAt: ts(-1 * DAY), extra: { projectId: 'p1' } }).b.commit());
+  });
+  it('membership of one visit gives no access to another', async () => {
+    const first = await createSurvey('alice', { extra: { projectId: 'p1' } });
+    const second = await createSurvey('alice', { extra: { projectId: 'p1' } });
+    await join('bob', first);
+    await join('carol', first, 'admin');
+    for (const uid of ['bob', 'carol']) {
+      const d = db(uid);
+      await assertSucceeds(d.doc(`surveys/${first.sid}`).get());
+      await assertFails(d.doc(`surveys/${second.sid}`).get());
+      await assertFails(d.doc(`surveys/${second.sid}/private/codes`).get());
+      await assertFails(d.collection('surveys').where('projectId', '==', 'p1').get());
+    }
+  });
+  it('claiming a projectId gives no access to the surveys that share it', async () => {
+    const s = await createSurvey('alice', { extra: { projectId: 'p1' } });
+    await createSurvey('mallory', { extra: { projectId: 'p1' } });
+    await assertFails(db('mallory').doc(`surveys/${s.sid}`).get());
+  });
+});
+
 // ---------------------------------------------------------------- Edit
 describe('flow 3: edits', () => {
   it('a surveyor may record weather and complete the survey, nothing else', async () => {
@@ -322,6 +348,7 @@ describe('flow 3: edits', () => {
     await assertFails(r.update({ status: 'active' }));
     await assertFails(r.update({ name: 'x' }));
     await assertFails(r.update({ sitePin: { latitude: 51.4545, longitude: -2.5879 }, updatedAt: Timestamp.now() }));
+    await assertFails(r.update({ projectId: 'p2', updatedAt: Timestamp.now() }));
     await assertFails(r.update({ adminUids: FieldValue.arrayUnion('bob') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayUnion('friend') }));
     await assertFails(r.update({ memberUids: FieldValue.arrayRemove('alice') }));
@@ -342,6 +369,7 @@ describe('flow 3: edits', () => {
     const r = db('alice').doc(`surveys/${s.sid}`);
     await assertSucceeds(r.update({ name: 'renamed', postcode: 'ZZ1 1ZZ', status: 'active' }));
     await assertSucceeds(r.update({ sitePin: { latitude: 51.4545, longitude: -2.5879 } }));
+    await assertSucceeds(r.update({ projectId: 'p1' }));
     await assertSucceeds(r.update({ status: 'completed', expiresAt: ts(30 * DAY) }));
     await assertFails(r.update({ expiresAt: ts(60 * DAY) }));
     await assertFails(r.update({ memberUids: FieldValue.arrayUnion('friend') }));
