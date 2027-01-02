@@ -18,8 +18,9 @@
 | **M-2b**, **M-3b**, **W-1** switched to the pin, **F-8** for the pin | `feature/site-pin` (@kerrytooley) | Draft PR open: [#50](https://github.com/kerrytooley/BAPP/pull/50). | Optional site pin placed on a map from the create survey page. Suggests the postcode from the pin and uses the pin for sunset/sunrise. Raises the iOS minimum to 17 | Changes to `CreateSurvey.tsx`, `surveyTimes.ts`, `ReviewSurveyDetailsScreen.tsx`, the survey model and repositories, `app.json`, `pnpm-lock.yaml`, `build-e2e.mjs` or `e2e/src/support/seed.ts` |
 | **M-1a**, **M-1b**, **M-1c** | `feature/directions` (@kerrytooley) | #51 (draft), stacked on `feature/site-pin` (#50) | Directions button that opens the user's maps app at the site pin, or at the postcode when there is no pin. On the surveyor's survey confirmation screen and the admin's Survey Status screen | Changes to `CodeConfirmationScreen.tsx`, `SurveyStatusScreen.tsx`, `app.json`, the root `README.md`, `e2e/src/support/app.ts` or `e2e/src/support/actions.ts` |
 | **P-1e** (`projectId` only), **P-3b**, **P-3c**, **P-4a**, **P-6**, **P-9**, **P-10**, **P-11** | `feature/add-visit` (@kerrytooley) | #52 (draft), stacked on `feature/site-pin` (#50) | "Add another visit" from Survey Status: a new survey for the same site, with the boundary and surveyor positions copied. Groups a site's visits in the home page side menu, and lists them on Survey Status | Changes to `SurveyStatusScreen.tsx`, `CreateSurvey.tsx`, `AddSurveyorScreen.tsx`, `UploadRedLineBoundaryScreen.tsx`, `SaveAdminCodeScreen.tsx`, `ShareCodeScreen.tsx`, `WelcomeScreen.tsx`, `RecentSurveysPanel.tsx`, `recentSurveys.ts`, the survey model, `survey-service.ts`, the survey and media repositories, `e2e/src/support/actions.ts` or `e2e/src/support/seed.ts` |
+| **F-2b**, **W-2a**, **W-3b**, **W-4a**, **W-5a**, **W-6**, **W-7** | `feature/weather-autofill` (@kerrytooley) | In progress (claimed 2 Jan 2027) | Weather auto-fill from Apple WeatherKit through a new Cloud Function (`firebase/functions`), for the postcode area, with manual fallback and soft condition warnings | Changes to `WeatherConditionsScreen.tsx`, `WeatherSummary.tsx`, `surveyTimes.ts`, the survey model, `packages/export`, `firebase.json`, `ci.yml`, `app.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `build-e2e.mjs` or `e2e/src/support/` |
 
-Not claimed: the OS grid reference (**M-4**), and the whole-project export (**P-7a**, **P-7b**).
+Not claimed: the OS grid reference (**M-4**), the whole-project export (**P-7a**, **P-7b**), weather backfill (**W-8**) and oktas (**W-10**).
 
 **Decisions made with the site pin claim (31 Dec 2026):**
 
@@ -180,7 +181,7 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 |---|---|---|---|---|---|---|---|---|
 | F-1 | Stop logging survey codes to Crashlytics; disclose Crashlytics in the privacy policy | 1 | 1 | 3 | Reduces | 4 | ☑ | **Rev 2:** done in Release 0 (`cbaf1f6`); disclosure is in the policy draft. §6.3 |
 | F-2a | Restore the compiled Cloud Functions source | 3 | 1 | 1 | Low | −2 | ❌ | **Rev 2:** the Functions API was never enabled; nothing is live, so there is nothing to restore. §1.3 |
-| F-2b | **New small Functions codebase** (`region: europe-west2`), created only when weather or project export need it | 3 | 1 | 4 | Low | 4 | ✅ | **Rev 2:** promoted. Needs the Cloud Functions API, and so the Blaze plan |
+| F-2b 🔒 | **New small Functions codebase** (`region: europe-west2`), created only when weather or project export need it | 3 | 1 | 4 | Low | 4 | ✅ | **Rev 2:** promoted. Needs the Cloud Functions API, and so the Blaze plan |
 | F-3a | Membership rules: per-survey `memberUids`/`adminUids`, a join-batch proof, scoped Storage | 4 | 1 | 5 | Reduces High | 5 | ☑ | **Rev 2:** done in Release A without Functions. Projects reuse the per-survey pattern (P-1e). §5.3 |
 | F-3b | Keep v1 loose rules | — | — | — | High | — | ❌ | **Rev 2:** no longer an option; replaced by Release A |
 | F-3c | Real accounts (Sign in with Apple/Google, or email link) | 5 | 1 | 4 | Reduces | 2 | ⏸ | Would remove the need for co-admins to join each visit with its code (P-10) |
@@ -266,7 +267,7 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 | ID | Option | Cx | $ | U | Risk | Score | Verdict | Notes / Part B ref |
 |---|---|---|---|---|---|---|---|---|
 | W-1 🔒 | **Sunset / sunrise** with `suncalc` (offline, free), from the outcode centroid (M-3e) and later the pin | 1 | 1 | 5 | Low | 8 | ✅ | Pre-fills the manual field. §4.5 |
-| W-2a | **Apple WeatherKit** via proxy (free with the Apple Developer Program, 500k calls/month; serves Android too) | 3 | 1 | 5 | Med | 6 | ✅ | Recommended free provider. Attribution required; storage terms not yet read. A new sub-processor clause is being drafted. §4.6 |
+| W-2a 🔒 | **Apple WeatherKit** via proxy (free with the Apple Developer Program, 500k calls/month; serves Android too) | 3 | 1 | 5 | Med | 6 | ✅ | Recommended free provider. Attribution required; storage terms not yet read. A new sub-processor clause is being drafted. §4.6 |
 | W-2b | Met Office DataHub (free 360 calls/day) | 2 | 1 | 4 | Low | 5 | ➕ | UK authoritative; probably no cloud cover. **The only free option callable without Functions** (W-3a) |
 | W-2c | OpenWeatherMap One Call (1,000 calls/day free; card required) | 3 | 1 | 4 | Med | 4 | ➕ | ODbL share-alike needs checking |
 | W-2d | Open-Meteo **free** tier | 2 | 1 | 5 | High | 7 | ❌ | Non-commercial only; usable only with Open-Meteo's written OK |
@@ -274,14 +275,14 @@ Each option is rated 1–5 on three axes. Legal and policy risk is shown separat
 | W-2f | Google Weather API | 2 | 1 | 4 | High | 5 | ❌ | Terms restrict storing values |
 | W-2g | Manual entry only | — | — | — | — | — | — | Today; remains the fallback |
 | W-3a | Call the provider directly from the device | 2 | 1 | 3 | Med | 3 | ➕ | **Rev 2:** worth weighing, as it avoids enabling Functions/Blaze. Only works with keyed free tiers (Met Office); the device IP is exposed to the provider |
-| W-3b | **Cloud Function proxy** with App Check (`europe-west2`), rounded coordinates, no coordinate logging | 3 | 1 | 5 | Low | 6 | ✅ | Needs F-2b. §4.4 |
+| W-3b 🔒 | **Cloud Function proxy** with App Check (`europe-west2`), rounded coordinates, no coordinate logging | 3 | 1 | 5 | Low | 6 | ✅ | Needs F-2b. §4.4 |
 | W-3c | Proxy plus a Firestore cache by geohash and hour | 4 | 1 | 2 | Low | −1 | ⏸ | Only worthwhile at scale |
-| W-4a | **Weather for the site's coordinates** (no permission prompt) | 1 | 1 | 5 | Low | 8 | ✅ | |
+| W-4a 🔒 | **Weather for the site's coordinates** (no permission prompt) | 1 | 1 | 5 | Low | 8 | ✅ | |
 | W-4b | Weather for the device GPS position | 2 | 1 | 2 | Med | 1 | ⏸ | |
-| W-5a | **Provenance nested inside `startWeather`/`endWeather`** (`source`, `provider`, `fetchedAt`, overridden fields) | 2 | 1 | 4 | Reduces | 5 | ✅ | **Rev 2:** new; fits the Release A surveyor edit allowlist with no rules change. §4.4 |
+| W-5a 🔒 | **Provenance nested inside `startWeather`/`endWeather`** (`source`, `provider`, `fetchedAt`, overridden fields) | 2 | 1 | 4 | Reduces | 5 | ✅ | **Rev 2:** new; fits the Release A surveyor edit allowlist with no rules change. §4.4 |
 | W-5b | Provenance as new top-level `startWeatherMeta`/`endWeatherMeta` | 3 | 1 | 4 | Low | 4 | ❌ | **Rev 2:** refused for surveyors unless the allowlist and its rules tests change |
-| W-6 | Connectivity hint plus a 5 s timeout, then the manual fallback (or manual by choice) | 2 | 1 | 5 | Low | 7 | ✅ | |
-| W-7 | Soft BCT condition warnings | 2 | 1 | 3 | Low | 3 | ➕ | Verify thresholds against the primary guidelines first |
+| W-6 🔒 | Connectivity hint plus a 5 s timeout, then the manual fallback (or manual by choice) | 2 | 1 | 5 | Low | 7 | ✅ | |
+| W-7 🔒 | Soft BCT condition warnings | 2 | 1 | 3 | Low | 3 | ➕ | Verify thresholds against the primary guidelines first |
 | W-8 | Backfill historical weather on reconnect | 3 | 2 | 4 | Low | 3 | ➕ | **Rev 2:** U 3→4, ⏸→➕. Suits fieldwork with no signal, if the provider's history plan is affordable |
 | W-9 | Suggested end-of-survey rain minutes | 3 | 1 | 2 | Low | 0 | ⏸ | No provider gives this directly |
 | W-10 | Show cloud in oktas as well as % | 1 | 1 | 3 | Low | 4 | ➕ | |
@@ -316,7 +317,7 @@ flowchart LR
 | **1. Quick wins** | 🔒 **M-1a + M-1c** directions with a choice of maps app, now following the site pin ([claimed](#claimed-work)); 🔒 **M-3e** bundled outcode centroids and **W-1** sunset/sunrise from the centroid ([claimed](#claimed-work)) | S | Calculated on the device or a keyless link; no permissions, no third party | Centring for Wave 3 |
 | **2. Projects** | 🔒 **P-1e** `projectId`; **P-3b** "Add another visit" (includes P-4a); **P-3c** other-visits list; **P-6** visits grouped in recents; **P-9** inherited `expiresAt`; **P-10** co-admin hint; **P-11** admin-flow notice ([claimed](#claimed-work)). Not claimed: **P-7a** export choice with the **P-7b** bundle | M | Highest organisational value; reuses the Release A per-survey pattern | Grouping for weather and the combined report |
 | **3. Pin drop** | 🔒 Time-boxed **M-2b `expo-maps`** spike (fall back to M-2a), **M-3b** pin into the survey and **W-1** switched to the pin ([claimed](#claimed-work)); **M-4** grid reference; 🔒 **M-1b** directions by coordinates ([claimed](#claimed-work)); **F-5** store declarations; **F-8** coordinate-logging guard | M | One small map screen unlocks several cheap wins | Weather coordinates |
-| **4. Weather** | **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
+| **4. Weather** | 🔒 ([claimed](#claimed-work)) **F-2b** new Functions codebase (enable the API/Blaze); **W-2a** WeatherKit (or W-2b/W-3a if no Functions; see A.4); **W-3b**; **W-4a**; **W-5a** nested provenance; **W-6**; **W-7** | M | First feature needing a server | Provenance in reports |
 | **5. Combined report** | **P-7c** (replaces P-7b behind the same choice; needs the composite index) | L | The report can now show grid references, sunset and weather provenance | |
 | **6. Boundaries and satellite** | **M-6c** KML/GeoJSON import; **M-9D** vector figures; **M-5** station pins; **last: M-7** satellite flight paths, **only with M-8a** | L–XL | Highest technical risk; worst offline behaviour | |
 | **7. Optional extras** | By demand: W-8 backfill; M-9C Esri figure; M-6d draw red line; M-6e INSPIRE snap; M-3c Places search; M-3g "use my location"; W-10 oktas; P-7e visit picker; P-8 public variant; F-3c accounts | varies | Each is independent and rated above | |
